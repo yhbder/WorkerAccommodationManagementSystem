@@ -1,0 +1,285 @@
+using Accommodation.Api.Auth;
+using Accommodation.Api.Data;
+using Accommodation.Api.Data.Entities;
+using Accommodation.Api.Infrastructure;
+using Accommodation.Contracts;
+using Accommodation.Contracts.Common;
+using Accommodation.Contracts.Maintenance;
+using Microsoft.EntityFrameworkCore;
+
+namespace Accommodation.Api.Endpoints;
+
+public static class MaintenanceEndpoints
+{
+    private const string View = "Maintenance.View";
+    private const string Edit = "Maintenance.Edit";
+    public const string TechnicianRole = "Technician";
+    public const string AttachmentEntity = "MaintenanceRequest";
+
+    public static IEndpointRouteBuilder MapMaintenance(this IEndpointRouteBuilder app)
+    {
+        var g = app.MapGroup("api/maintenance").WithTags("Maintenance");
+        g.MapGet("", ListAsync).RequireAuthorization(View)
+            .WithSummary("Paged list; filters: assignedToMe, status, buildingCode, overdue, search, sortBy/sortDesc, skip/take.");
+        g.MapGet("technicians", TechniciansAsync).RequireAuthorization(View);
+        g.MapGet("{id:guid}", GetAsync).RequireAuthorization(View);
+        g.MapPost("", CreateAsync).RequireAuthorization(Edit).WithIdempotency()
+            .WithSummary("Create a request. Send Idempotency-Key so retries are safe.");
+        g.MapPost("{id:guid}/status", ChangeStatusAsync).RequireAuthorization(Edit).WithIdempotency()
+            .WithSummary("Change status (New → Assigned → InProgress → Completed, OnHold, Cancelled). 409 on an invalid transition.");
+        return app;
+    }
+
+    private static IQueryable<MaintenanceRequest> Scoped(AppDbContext db, BuildingScope scope)
+    {
+        var q = db.MaintenanceRequests.AsNoTracking()
+            .Include(r => r.Building).Include(r => r.Room).Include(r => r.Bed).Include(r => r.Technician);
+        return scope.All ? q : q.Where(r => scope.Codes.Contains(r.Building.Code));
+    }
+
+    private static async Task<IResult> ListAsync(
+        bool? assignedToMe, MaintenanceStatus? status, string? buildingCode, bool? overdue, string? search,
+        int? skip, int? take, string? sortBy, bool? sortDesc,
+        HttpContext http, AppDbContext db, BuildingScope scope, TimeProvider clock, CancellationToken ct)
+    {
+        // Every query value is optional (the client omits what it does not filter on).
+        var filter = new MaintenanceFilter
+        {
+            AssignedToMe = assignedToMe ?? false, Status = status, BuildingCode = buildingCode, Overdue = overdue,
+            Search = search, Skip = skip ?? 0, Take = take ?? 25, SortBy = sortBy, SortDesc = sortDesc ?? false
+        };
+        var now = clock.GetUtcNow();
+        var q = Scoped(db, scope);
+
+        if (filter.AssignedToMe) { var me = http.User.UserId(); q = q.Where(r => r.TechnicianId == me); }
+        if (filter.Status is { } wantedStatus) q = q.Where(r => r.Status == wantedStatus);
+        if (!string.IsNullOrWhiteSpace(filter.BuildingCode))
+        {
+            if (!scope.Allows(filter.BuildingCode)) throw ApiProblemException.Forbidden("Building outside your scope");
+            q = q.Where(r => r.Building.Code == filter.BuildingCode);
+        }
+        if (filter.Overdue is { } onlyOverdue)
+        {
+            q = onlyOverdue
+                ? q.Where(r => r.Status != MaintenanceStatus.Completed && r.Status != MaintenanceStatus.Cancelled && r.DueAt < now)
+                : q.Where(r => r.Status == MaintenanceStatus.Completed || r.Status == MaintenanceStatus.Cancelled || r.DueAt == null || r.DueAt >= now);
+        }
+        if (!string.IsNullOrWhiteSpace(filter.Search))
+        {
+            var s = filter.Search.Trim();
+            q = q.Where(r => r.Number.Contains(s) || r.Description.Contains(s) || (r.Room != null && r.Room.Number.Contains(s)));
+        }
+
+        q = (filter.SortBy?.ToLowerInvariant(), filter.SortDesc) switch
+        {
+            ("dueat", false) => q.OrderBy(r => r.DueAt),
+            ("dueat", true) => q.OrderByDescending(r => r.DueAt),
+            ("priority", false) => q.OrderBy(r => r.Priority).ThenByDescending(r => r.ReportedAt),
+            ("priority", true) => q.OrderByDescending(r => r.Priority).ThenByDescending(r => r.ReportedAt),
+            ("status", false) => q.OrderBy(r => r.Status).ThenByDescending(r => r.ReportedAt),
+            ("status", true) => q.OrderByDescending(r => r.Status).ThenByDescending(r => r.ReportedAt),
+            ("reportedat", false) => q.OrderBy(r => r.ReportedAt),
+            _ => q.OrderByDescending(r => r.ReportedAt)
+        };
+
+        var pageTake = Math.Clamp(filter.Take <= 0 ? 25 : filter.Take, 1, 200);
+        var pageSkip = Math.Max(0, filter.Skip);
+        var total = await q.CountAsync(ct);
+        var items = await q.Skip(pageSkip).Take(pageTake).ToListAsync(ct);
+        return Results.Ok(new PagedResult<MaintenanceListItemDto>(items.Select(r => r.ToListItem(now)).ToList(), total, pageSkip, pageTake));
+    }
+
+    private static async Task<IResult> TechniciansAsync(AppDbContext db, CancellationToken ct) =>
+        Results.Ok(await db.Users.AsNoTracking()
+            .Where(u => u.IsActive && u.Roles.Any(r => r.Role.Name == TechnicianRole))
+            .OrderBy(u => u.FullName)
+            .Select(u => new LookupDto(u.Id, u.EmployeeNumber, u.FullName))
+            .ToListAsync(ct));
+
+    private static async Task<IResult> GetAsync(Guid id, AppDbContext db, BuildingScope scope, AttachmentStorage storage, TimeProvider clock, CancellationToken ct)
+    {
+        var r = await Scoped(db, scope).Include(x => x.Events).FirstOrDefaultAsync(x => x.Id == id, ct);
+        if (r is null) return Results.Problem(title: "Maintenance request not found", statusCode: 404);
+        var photos = await db.Attachments.AsNoTracking().Where(a => a.EntityType == AttachmentEntity && a.EntityId == id).OrderBy(a => a.UploadedAt).ToListAsync(ct);
+        return Results.Ok(r.ToDto(photos, storage, clock.GetUtcNow()));
+    }
+
+    private static async Task<IResult> CreateAsync(CreateMaintenanceRequest request, HttpContext http, AppDbContext db,
+        BuildingScope scope, AttachmentStorage storage, TimeProvider clock, CancellationToken ct)
+    {
+        if (string.IsNullOrWhiteSpace(request.Description))
+            throw ApiProblemException.Validation(nameof(request.Description), "Description is required.");
+        if (request.Description.Length > 2000)
+            throw ApiProblemException.Validation(nameof(request.Description), "Description must be at most 2000 characters.");
+
+        var building = await scope.EnsureAsync(request.BuildingId, ct);
+        Room? room = null;
+        Bed? bed = null;
+        if (request.RoomId is { } roomId)
+            room = await db.Rooms.FirstOrDefaultAsync(r => r.Id == roomId && r.BuildingId == building.Id, ct)
+                   ?? throw ApiProblemException.Validation(nameof(request.RoomId), "Room does not belong to the building.");
+        if (request.BedId is { } bedId)
+        {
+            bed = await db.Beds.Include(b => b.Room).FirstOrDefaultAsync(b => b.Id == bedId && b.Room.BuildingId == building.Id, ct)
+                  ?? throw ApiProblemException.Validation(nameof(request.BedId), "Bed does not belong to the building.");
+            if (room is not null && bed.RoomId != room.Id)
+                throw ApiProblemException.Validation(nameof(request.BedId), "Bed is not in the given room.");
+            room ??= bed.Room;
+        }
+
+        var now = clock.GetUtcNow();
+        var userId = http.User.UserId();
+        var userName = http.User.DisplayName();
+
+        var mr = new MaintenanceRequest
+        {
+            Id = Guid.NewGuid(),
+            BuildingId = building.Id,
+            RoomId = room?.Id,
+            BedId = bed?.Id,
+            Category = request.Category,
+            Priority = request.Priority,
+            Status = MaintenanceStatus.New,
+            Description = request.Description.Trim(),
+            ReportedByUserId = userId,
+            ReportedByName = userName,
+            ReportedAt = now,
+            DueAt = now + SlaFor(request.Priority),
+            AffectsBedAvailability = request.AffectsBedAvailability
+        };
+        mr.Events.Add(new MaintenanceEvent { Id = Guid.NewGuid(), At = now, ByUserId = userId, ByName = userName, Status = MaintenanceStatus.New, Text = "Request created" });
+
+        if (request.AffectsBedAvailability && bed is not null && bed.Status is BedStatus.Available or BedStatus.Reserved)
+        {
+            bed.Status = BedStatus.UnderMaintenance;
+            bed.StatusChangedAt = now;
+            mr.Events.Add(new MaintenanceEvent { Id = Guid.NewGuid(), At = now, ByUserId = userId, ByName = userName, Text = $"Bed {bed.Code} set to Under maintenance" });
+        }
+
+        db.MaintenanceRequests.Add(mr);
+        await SaveWithNumberAsync(db, mr, now, ct);
+
+        if (request.AttachmentIds is { Count: > 0 })
+            await LinkAttachmentsAsync(db, request.AttachmentIds, mr.Id, userId, ct);
+
+        mr.Building = building; mr.Room = room; mr.Bed = bed;
+        var photos = await db.Attachments.AsNoTracking().Where(a => a.EntityType == AttachmentEntity && a.EntityId == mr.Id).ToListAsync(ct);
+        return Results.Created($"/api/maintenance/{mr.Id}", mr.ToDto(photos, storage, now));
+    }
+
+    private static async Task<IResult> ChangeStatusAsync(Guid id, ChangeMaintenanceStatusRequest request, HttpContext http, AppDbContext db,
+        BuildingScope scope, AttachmentStorage storage, TimeProvider clock, CancellationToken ct)
+    {
+        // Events on an already-tracked request must be added through the DbSet: a pre-keyed entity discovered
+        // through the navigation would be tracked as Modified and its UPDATE would hit no row.
+        void AddEvent(MaintenanceRequest r, DateTimeOffset at, Guid byUserId, string byName, MaintenanceStatus? st, string text)
+        {
+            var e = new MaintenanceEvent { Id = Guid.NewGuid(), RequestId = r.Id, At = at, ByUserId = byUserId, ByName = byName, Status = st, Text = text };
+            db.MaintenanceEvents.Add(e);
+            r.Events.Add(e);
+        }
+
+        var mr = await db.MaintenanceRequests
+            .Include(r => r.Building).Include(r => r.Room).Include(r => r.Bed).Include(r => r.Technician).Include(r => r.Events)
+            .FirstOrDefaultAsync(r => r.Id == id, ct);
+        if (mr is null) return Results.Problem(title: "Maintenance request not found", statusCode: 404);
+        if (!scope.Allows(mr.Building.Code)) throw ApiProblemException.Forbidden("Building outside your scope");
+
+        if (!mr.IsOpen)
+            throw ApiProblemException.Conflict("Request is closed", $"Request {mr.Number} is {mr.Status} and cannot change status.");
+        if (!Allowed(mr.Status).Contains(request.Status))
+            throw ApiProblemException.Conflict("Invalid status transition", $"{mr.Status} → {request.Status} is not allowed.");
+
+        var now = clock.GetUtcNow();
+        var userId = http.User.UserId();
+        var userName = http.User.DisplayName();
+
+        if (request.Status == MaintenanceStatus.Assigned || request.TechnicianId is not null)
+        {
+            var techId = request.TechnicianId ?? mr.TechnicianId
+                         ?? throw ApiProblemException.Validation(nameof(request.TechnicianId), "A technician is required to assign the request.");
+            var tech = await db.Users.Include(u => u.Roles).ThenInclude(r => r.Role).FirstOrDefaultAsync(u => u.Id == techId && u.IsActive, ct)
+                       ?? throw ApiProblemException.Validation(nameof(request.TechnicianId), "Technician not found.");
+            if (!tech.Roles.Any(r => r.Role.Name == TechnicianRole || r.Role.GrantsAllPermissions))
+                throw ApiProblemException.Validation(nameof(request.TechnicianId), "The selected user is not a technician.");
+            if (mr.TechnicianId != tech.Id)
+                AddEvent(mr, now, userId, userName, null, $"Assigned to {tech.FullName}");
+            mr.TechnicianId = tech.Id;
+            mr.Technician = tech;
+        }
+        if (request.Status == MaintenanceStatus.InProgress && mr.TechnicianId is null)
+        {
+            // A technician who starts work on an unassigned request takes it.
+            mr.TechnicianId = userId;
+            mr.Technician = await db.Users.FirstAsync(u => u.Id == userId, ct);
+        }
+
+        if (request.Cost is { } cost)
+        {
+            if (cost < 0) throw ApiProblemException.Validation(nameof(request.Cost), "Cost cannot be negative.");
+            mr.Cost = cost;
+        }
+
+        mr.Status = request.Status;
+        AddEvent(mr, now, userId, userName, request.Status,
+            string.IsNullOrWhiteSpace(request.Note) ? $"Status changed to {request.Status}" : request.Note.Trim());
+
+        if (request.Status is MaintenanceStatus.Completed or MaintenanceStatus.Cancelled)
+        {
+            mr.CompletedAt = now;
+            if (mr.AffectsBedAvailability && mr.Bed is { Status: BedStatus.UnderMaintenance } bed)
+            {
+                bed.Status = bed.WorkerId is null ? BedStatus.Available : BedStatus.Occupied;
+                bed.StatusChangedAt = now;
+                AddEvent(mr, now, userId, userName, null, $"Bed {bed.Code} back to {bed.Status}");
+            }
+        }
+
+        await db.SaveChangesAsync(ct);
+        if (request.AttachmentIds is { Count: > 0 })
+            await LinkAttachmentsAsync(db, request.AttachmentIds, mr.Id, userId, ct);
+
+        var photos = await db.Attachments.AsNoTracking().Where(a => a.EntityType == AttachmentEntity && a.EntityId == mr.Id).OrderBy(a => a.UploadedAt).ToListAsync(ct);
+        return Results.Ok(mr.ToDto(photos, storage, now));
+    }
+
+    private static MaintenanceStatus[] Allowed(MaintenanceStatus from) => from switch
+    {
+        MaintenanceStatus.New => [MaintenanceStatus.Assigned, MaintenanceStatus.InProgress, MaintenanceStatus.OnHold, MaintenanceStatus.Cancelled],
+        MaintenanceStatus.Assigned => [MaintenanceStatus.Assigned, MaintenanceStatus.InProgress, MaintenanceStatus.OnHold, MaintenanceStatus.Cancelled],
+        MaintenanceStatus.InProgress => [MaintenanceStatus.OnHold, MaintenanceStatus.Completed, MaintenanceStatus.Cancelled],
+        MaintenanceStatus.OnHold => [MaintenanceStatus.Assigned, MaintenanceStatus.InProgress, MaintenanceStatus.Cancelled],
+        _ => []
+    };
+
+    public static TimeSpan SlaFor(MaintenancePriority p) => p switch
+    {
+        MaintenancePriority.Urgent => TimeSpan.FromHours(4),
+        MaintenancePriority.High => TimeSpan.FromHours(24),
+        MaintenancePriority.Normal => TimeSpan.FromDays(3),
+        _ => TimeSpan.FromDays(7)
+    };
+
+    /// <summary>Numbers are MR-yyyy-nnnn; a collision under concurrent inserts is retried with the next number.</summary>
+    private static async Task SaveWithNumberAsync(AppDbContext db, MaintenanceRequest mr, DateTimeOffset now, CancellationToken ct)
+    {
+        var prefix = $"MR-{now.Year}-";
+        for (var attempt = 0; attempt < 5; attempt++)
+        {
+            var last = await db.MaintenanceRequests.Where(r => r.Number.StartsWith(prefix))
+                .Select(r => r.Number).OrderByDescending(n => n).FirstOrDefaultAsync(ct);
+            var next = last is null ? 1 : int.Parse(last[prefix.Length..]) + 1;
+            mr.Number = $"{prefix}{next:0000}";
+            try { await db.SaveChangesAsync(ct); return; }
+            catch (DbUpdateException) when (attempt < 4) { /* number taken by a concurrent insert: retry */ }
+        }
+    }
+
+    private static async Task LinkAttachmentsAsync(AppDbContext db, IReadOnlyList<Guid> ids, Guid requestId, Guid userId, CancellationToken ct)
+    {
+        var list = ids.Distinct().ToList();
+        await db.Attachments
+            .Where(a => list.Contains(a.Id) && (a.EntityId == null || a.EntityId == requestId) && a.UploadedByUserId == userId)
+            .ExecuteUpdateAsync(s => s.SetProperty(a => a.EntityId, requestId).SetProperty(a => a.EntityType, AttachmentEntity), ct);
+    }
+}

@@ -1,0 +1,32 @@
+## .NET
+bin/
+obj/
+*.user
+*.suo
+*.userosscache
+*.sln.docstates
+.vs/
+.idea/
+*.swp
+TestResults/
+artifacts/
+
+## Client-side assets restored by LibMan (libman.json) - restore, don't commit
+src/Accommodation.Mobile/wwwroot/lib/bootstrap-icons/
+src/Accommodation.Mobile/wwwroot/lib/bootstrap/dist/css/bootstrap.rtl.min.css
+src/Accommodation.Mobile/wwwroot/lib/bootstrap/dist/css/bootstrap.rtl.min.css.map
+
+## MAUI / platform
+*.apk
+*.aab
+*.ipa
+*.msix
+*.keystore
+Platforms/iOS/*.mobileprovision
+
+## Secrets - never commit
+appsettings.*.local.json
+*.pfx
+
+## API uploads (local attachment store)
+src/Accommodation.Api/App_Data/

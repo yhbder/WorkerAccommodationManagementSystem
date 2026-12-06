@@ -1,0 +1,61 @@
+using Accommodation.Contracts;
+
+namespace Accommodation.Api.Data.Entities;
+
+public sealed class MaintenanceRequest
+{
+    public Guid Id { get; set; }
+    public string Number { get; set; } = "";
+    public Guid BuildingId { get; set; }
+    public Building Building { get; set; } = null!;
+    public Guid? RoomId { get; set; }
+    public Room? Room { get; set; }
+    public Guid? BedId { get; set; }
+    public Bed? Bed { get; set; }
+    public MaintenanceCategory Category { get; set; }
+    public MaintenancePriority Priority { get; set; }
+    public MaintenanceStatus Status { get; set; } = MaintenanceStatus.New;
+    public string Description { get; set; } = "";
+    public Guid? ReportedByUserId { get; set; }
+    public string? ReportedByName { get; set; }
+    public DateTimeOffset ReportedAt { get; set; }
+    public DateTimeOffset? DueAt { get; set; }
+    public Guid? TechnicianId { get; set; }
+    public AppUser? Technician { get; set; }
+    public decimal? Cost { get; set; }
+    public bool AffectsBedAvailability { get; set; }
+    public DateTimeOffset? CompletedAt { get; set; }
+    public List<MaintenanceEvent> Events { get; set; } = [];
+
+    public bool IsOpen => Status is not (MaintenanceStatus.Completed or MaintenanceStatus.Cancelled);
+}
+
+public sealed class MaintenanceEvent
+{
+    public Guid Id { get; set; }
+    public Guid RequestId { get; set; }
+    public MaintenanceRequest Request { get; set; } = null!;
+    public DateTimeOffset At { get; set; }
+    public Guid? ByUserId { get; set; }
+    public string ByName { get; set; } = "";
+    public MaintenanceStatus? Status { get; set; }
+    public string Text { get; set; } = "";
+}
+
+/// <summary>
+/// Uploaded file (photo). Uploaded first with an entity type, then linked to a maintenance
+/// request / inventory report when that record is created (EntityId set).
+/// </summary>
+public sealed class Attachment
+{
+    public Guid Id { get; set; }
+    public string EntityType { get; set; } = "";
+    public Guid? EntityId { get; set; }
+    public string FileName { get; set; } = "";
+    /// <summary>Path relative to the attachments root, e.g. 2026/12/{id}.jpg.</summary>
+    public string RelativePath { get; set; } = "";
+    public string ContentType { get; set; } = "";
+    public long SizeBytes { get; set; }
+    public DateTimeOffset UploadedAt { get; set; }
+    public Guid? UploadedByUserId { get; set; }
+}

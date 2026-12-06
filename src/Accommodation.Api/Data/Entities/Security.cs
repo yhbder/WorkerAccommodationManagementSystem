@@ -1,0 +1,97 @@
+using Accommodation.Contracts;
+
+namespace Accommodation.Api.Data.Entities;
+
+public sealed class AppUser
+{
+    public Guid Id { get; set; }
+    public string EmployeeNumber { get; set; } = "";
+    public string Email { get; set; } = "";
+    public string FullName { get; set; } = "";
+    public string PasswordHash { get; set; } = "";
+    public string? Phone { get; set; }
+    public bool IsActive { get; set; } = true;
+    /// <summary>Administrators must complete the MFA step after the password.</summary>
+    public bool MfaRequired { get; set; }
+    /// <summary>When true the user sees every building ("*" claim); otherwise only UserBuildings.</summary>
+    public bool AllBuildings { get; set; }
+    public DateTimeOffset? ValidUntil { get; set; }
+    public DateTimeOffset CreatedAt { get; set; }
+    public DateTimeOffset? LastLoginAt { get; set; }
+    public List<UserRole> Roles { get; set; } = [];
+    public List<UserBuilding> Buildings { get; set; } = [];
+    public List<RefreshToken> RefreshTokens { get; set; } = [];
+}
+
+public sealed class Role
+{
+    public Guid Id { get; set; }
+    public string Name { get; set; } = "";
+    public string? Description { get; set; }
+    /// <summary>Administrator: every permission, emitted as the "*" permission claim.</summary>
+    public bool GrantsAllPermissions { get; set; }
+    public bool IsSystem { get; set; }
+    public List<RolePermission> Permissions { get; set; } = [];
+    public List<UserRole> Users { get; set; } = [];
+}
+
+public sealed class Permission
+{
+    public Guid Id { get; set; }
+    /// <summary>"Feature.Action", e.g. "Inventory.Edit"; also "Workers.ViewSensitive".</summary>
+    public string Name { get; set; } = "";
+    public string Feature { get; set; } = "";
+    public string Action { get; set; } = "";
+    public List<RolePermission> Roles { get; set; } = [];
+}
+
+public sealed class RolePermission
+{
+    public Guid RoleId { get; set; }
+    public Role Role { get; set; } = null!;
+    public Guid PermissionId { get; set; }
+    public Permission Permission { get; set; } = null!;
+}
+
+public sealed class UserRole
+{
+    public Guid UserId { get; set; }
+    public AppUser User { get; set; } = null!;
+    public Guid RoleId { get; set; }
+    public Role Role { get; set; } = null!;
+}
+
+public sealed class UserBuilding
+{
+    public Guid UserId { get; set; }
+    public AppUser User { get; set; } = null!;
+    public Guid BuildingId { get; set; }
+    public Building Building { get; set; } = null!;
+}
+
+public sealed class RefreshToken
+{
+    public Guid Id { get; set; }
+    public Guid UserId { get; set; }
+    public AppUser User { get; set; } = null!;
+    /// <summary>SHA-256 of the opaque token handed to the client; the clear token is never stored.</summary>
+    public string TokenHash { get; set; } = "";
+    public string? Device { get; set; }
+    public DateTimeOffset CreatedAt { get; set; }
+    public DateTimeOffset ExpiresAt { get; set; }
+    public DateTimeOffset? RevokedAt { get; set; }
+    public string? ReplacedByTokenHash { get; set; }
+
+    public bool IsActive => RevokedAt is null && ExpiresAt > DateTimeOffset.UtcNow;
+}
+
+/// <summary>Replay cache for POSTs carrying an Idempotency-Key header.</summary>
+public sealed class ProcessedIdempotencyKey
+{
+    public string Key { get; set; } = "";
+    public Guid UserId { get; set; }
+    public string Route { get; set; } = "";
+    public int StatusCode { get; set; }
+    public string? ResponseBody { get; set; }
+    public DateTimeOffset CreatedAt { get; set; }
+}

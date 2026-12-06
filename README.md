@@ -1,0 +1,132 @@
+# Workers' Accommodation Management System
+
+CPC Holding. Manages workers, accommodation capacity, check-in, transfers, check-out,
+maintenance, access permissions and reporting from one platform.
+
+| Part | Project | Status |
+|---|---|---|
+| Shared contracts (DTOs, enums, feature/permission catalog) | `src/Accommodation.Contracts` | scaffolded |
+| Mobile field app (.NET MAUI Blazor Hybrid, Bootstrap 5, **no DevExpress**) | `src/Accommodation.Mobile` | scaffolded |
+| Web API (ASP.NET Core minimal API, EF Core, SQL Server LocalDB, JWT) | `src/Accommodation.Api` | scaffolded: auth, inventory, maintenance, attachments, dashboard, seeder |
+| Office web app (Blazor) | `src/Accommodation.Web` | not started |
+
+Both clients call the API; authorization and business rules are enforced on the backend.
+DevExpress packages, components, controls and reporting are excluded by requirement.
+
+## Mobile app (`Accommodation.Mobile`)
+
+Initial scope: **bed inventory** in the field (building snapshot downloaded to SQLite,
+room-by-room count with discrepancies, submitted through an idempotent sync queue) and
+**maintenance** (requests with photos, status changes, room QR scanning). English and
+Arabic with full RTL, optional Hijri dates, bottom-tab mobile shell, light/dark theme.
+
+### Prerequisites
+
+- .NET 11 SDK with MAUI workloads (`android`, `ios`, `maccatalyst`, `maui-windows`).
+- Client-side assets (Bootstrap RTL build, Bootstrap Icons) are declared in
+  `src/Accommodation.Mobile/libman.json` and are **not** committed. The
+  `Microsoft.Web.LibraryManager.Build` package restores them from cdnjs automatically on
+  every `dotnet build`, so the first build needs internet access. To restore by hand instead:
+
+```bash
+dotnet tool install -g Microsoft.Web.LibraryManager.Cli
+```
+
+```bash
+cd src/Accommodation.Mobile && libman restore
+```
+
+### Run
+
+```bash
+dotnet build src/Accommodation.Mobile -t:Run -f net11.0-windows10.0.19041.0
+```
+
+```bash
+dotnet build src/Accommodation.Mobile -t:Run -f net11.0-android
+```
+
+The API base URL is in `src/Accommodation.Mobile/AppConfig.cs` (`https://localhost:7201/`;
+the Android emulator uses `10.0.2.2` to reach the host machine). Start the API first (below),
+then sign in with one of the seeded test accounts. The full list of endpoints the app calls is in
+`Services/Api/AccommodationApiClient.cs`.
+
+### Where things live
+
+- `MauiProgram.cs` composition root; `App.xaml.cs` applies the persisted culture before first render.
+- `wwwroot/index.html` host page: picks the LTR/RTL Bootstrap build and theme before Blazor starts.
+- `Components/Layout` shell: `MainLayout` (bottom tabs / rail / sidebar), `LoginLayout`.
+- `Components/Shared` mobile components: `AppBar`, `ListItem`, `StatusChip`, `BottomSheet`, `Modal`, `Fab`, `PhotoStrip`, `ToastHost`, `OfflineBanner`, `HijriDate`.
+- `Components/Pages` screens: Home, Account (login, forgot password), Inventory (buildings, floors, rooms, room count), Maintenance (list, detail, new), Scan, More (settings, sync).
+- `Services/Auth` JWT + refresh in SecureStorage, `MauiAuthStateProvider`, `AuthHeaderHandler`.
+- `Services/Authorization` permission policies (`Feature.Action` claims, building scope).
+- `Services/Api` typed API client and problem-details handling.
+- `Services/Data` SQLite cache (`sqlite-net`), `InventoryStore`, `SyncQueue` (Idempotency-Key).
+- `Services/Device` back button, toasts, culture, theme, viewport, photos, QR scanning (`ScanPage.xaml`).
+- `Resources/Strings` `SharedResource.resx` / `.ar.resx`.
+
+## Web API (`Accommodation.Api`)
+
+ASP.NET Core minimal API (net11.0) over SQL Server with EF Core. Both clients call it; business
+rules, authorization and building scope are enforced here. No DevExpress.
+
+### Prerequisites
+
+- .NET 11 SDK. SQL Server LocalDB (`(localdb)\MSSQLLocalDB`, installed with Visual Studio) or any
+  SQL Server: change `ConnectionStrings:Default` in `src/Accommodation.Api/appsettings.Development.json`.
+- The ASP.NET Core HTTPS development certificate must be trusted so the mobile app accepts
+  `https://localhost:7201`:
+
+```bash
+dotnet dev-certs https --trust
+```
+
+### Run
+
+```bash
+dotnet run --project src/Accommodation.Api --launch-profile https
+```
+
+On start the API applies the EF Core migrations, seeds the permission catalog
+(`Features.All` × `PermissionAction`), the system roles (Administrator = `*`, Technician,
+Inventory Clerk, Camp Manager), the test users and, when the database is empty, a demo estate:
+1 site, 2 buildings × 3 floors, 20 rooms, 80 beds in all five states with workers and employers,
+10 maintenance requests. Swagger UI is at `https://localhost:7201/swagger` (Development only).
+
+Test accounts (e-mail or employee number + password) are listed under `Seed:Users` in
+`src/Accommodation.Api/appsettings.Development.json`. Administrators get an MFA challenge after
+the password; any 6-digit code is accepted in this phase. Passwords are applied only when a user
+is first created; to reseed from scratch drop the database:
+
+```bash
+dotnet ef database drop --project src/Accommodation.Api --force
+```
+
+### Migrations
+
+```bash
+dotnet ef migrations add <Name> --project src/Accommodation.Api -o Data/Migrations
+```
+
+The globally installed `dotnet-ef` 10.x works against the EF Core 11 runtime (it prints a version
+warning). Migrations are applied automatically at start-up (`Database.MigrateAsync()`).
+
+### Where things live
+
+- `Program.cs` composition root: JSON (camelCase, enums as strings), problem details, JWT bearer,
+  permission policies, static `/files` folder for attachments, Swagger, migrate + seed.
+- `Auth/` `TokenService` (access JWT with `name`, `role[]`, `permission[]`, `building[]`,
+  `sensitive`; rotating refresh tokens stored hashed; MFA challenge token), `PermissionPolicyProvider`
+  (`RequireAuthorization("Inventory.View")` with no registration), `BuildingScope` (data scope from
+  the `building` claims, `*` = all).
+- `Data/Entities` Site → Building → Floor → Room → Bed, Employer, Worker, MaintenanceRequest +
+  events, Attachment, InventoryReport + lines, users/roles/permissions/user-buildings, refresh
+  tokens, processed idempotency keys. `Data/Migrations`, `Data/Seeding/DbSeeder.cs`.
+- `Endpoints/` one static class per area: Auth, Me, Inventory (buildings, snapshot, reports,
+  rooms by QR, workers with masked national ID), Maintenance (list/detail/create/status/technicians),
+  Attachments (base64 upload → `/files/yyyy/MM/{id}.ext`), Dashboard (operational capacity =
+  total beds − under maintenance − out of service).
+- `Infrastructure/` `IdempotencyFilter` (replays the stored 2xx response for a repeated
+  `Idempotency-Key` from the same user), `ProblemExceptionHandler` (RFC 7807 for 400/403/404/409),
+  `AttachmentStorage`.
+- Uploaded files are written to `src/Accommodation.Api/App_Data/attachments` (ignored by git).

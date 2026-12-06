@@ -1,0 +1,131 @@
+using System.Text.Json.Serialization;
+using Accommodation.Api.Auth;
+using Accommodation.Api.Data;
+using Accommodation.Api.Data.Entities;
+using Accommodation.Api.Data.Seeding;
+using Accommodation.Api.Endpoints;
+using Accommodation.Api.Infrastructure;
+using Accommodation.Contracts;
+using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Identity;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.FileProviders;
+using Microsoft.IdentityModel.Tokens;
+using Microsoft.OpenApi;
+
+var builder = WebApplication.CreateBuilder(args);
+
+// --- JSON: camelCase + enums as strings, same as the clients' ApiJson.Options -----------------
+builder.Services.ConfigureHttpJsonOptions(o => o.SerializerOptions.Converters.Add(new JsonStringEnumConverter()));
+
+// --- Problem details (RFC 7807) for every non-success response ---------------------------------
+builder.Services.AddProblemDetails();
+builder.Services.AddExceptionHandler<ProblemExceptionHandler>();
+
+// --- Data ---------------------------------------------------------------------------------------
+builder.Services.AddDbContext<AppDbContext>(o =>
+    o.UseSqlServer(builder.Configuration.GetConnectionString("Default")
+                   ?? throw new InvalidOperationException("ConnectionStrings:Default is missing."),
+        sql => sql.EnableRetryOnFailure()));
+builder.Services.AddSingleton(TimeProvider.System);
+builder.Services.AddSingleton<IPasswordHasher<AppUser>, PasswordHasher<AppUser>>();
+
+// --- Auth ---------------------------------------------------------------------------------------
+builder.Services.AddOptions<JwtOptions>().BindConfiguration(JwtOptions.Section)
+    .Validate(o => o.SigningKey.Length >= 32, "Jwt:SigningKey must be at least 32 characters.").ValidateOnStart();
+builder.Services.AddScoped<TokenService>();
+builder.Services.AddHttpContextAccessor();
+builder.Services.AddScoped<BuildingScope>();
+
+var jwt = builder.Configuration.GetSection(JwtOptions.Section).Get<JwtOptions>() ?? new JwtOptions();
+builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
+    .AddJwtBearer(o =>
+    {
+        o.MapInboundClaims = false;                     // keep "sub", "name", "role" as issued
+        o.TokenValidationParameters = new TokenValidationParameters
+        {
+            ValidIssuer = jwt.Issuer,
+            ValidAudience = jwt.Audience,
+            IssuerSigningKey = new SymmetricSecurityKey(System.Text.Encoding.UTF8.GetBytes(jwt.SigningKey)),
+            NameClaimType = AppClaimTypes.Name,
+            RoleClaimType = AppClaimTypes.Role,
+            ClockSkew = TimeSpan.FromSeconds(30)
+        };
+    });
+builder.Services.AddAuthorization();
+builder.Services.AddSingleton<IAuthorizationPolicyProvider, PermissionPolicyProvider>();
+builder.Services.AddSingleton<IAuthorizationHandler, PermissionHandler>();
+
+// --- Attachments --------------------------------------------------------------------------------
+builder.Services.AddOptions<AttachmentOptions>().BindConfiguration(AttachmentOptions.Section);
+builder.Services.AddSingleton<AttachmentStorage>();
+
+// --- Seeding ------------------------------------------------------------------------------------
+builder.Services.AddOptions<SeedOptions>().BindConfiguration(SeedOptions.Section);
+builder.Services.AddScoped<DbSeeder>();
+
+// --- OpenAPI / Swagger --------------------------------------------------------------------------
+builder.Services.AddEndpointsApiExplorer();
+builder.Services.AddSwaggerGen(o =>
+{
+    o.SwaggerDoc("v1", new OpenApiInfo { Title = "CPC Workers' Accommodation API", Version = "v1" });
+    o.AddSecurityDefinition("Bearer", new OpenApiSecurityScheme
+    {
+        Type = SecuritySchemeType.Http,
+        Scheme = "bearer",
+        BearerFormat = "JWT",
+        Description = "Paste the accessToken returned by POST api/auth/login."
+    });
+    o.AddSecurityRequirement(doc => new OpenApiSecurityRequirement
+    {
+        [new OpenApiSecuritySchemeReference("Bearer", doc)] = []
+    });
+});
+
+var app = builder.Build();
+
+// --- Database: migrate + seed (Development, or when Seed:Enabled is set) -------------------------
+using (var scope = app.Services.CreateScope())
+{
+    var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+    await db.Database.MigrateAsync();
+    var seedOptions = scope.ServiceProvider.GetRequiredService<Microsoft.Extensions.Options.IOptions<SeedOptions>>().Value;
+    if (seedOptions.Enabled || app.Environment.IsDevelopment())
+        await scope.ServiceProvider.GetRequiredService<DbSeeder>().SeedAsync();
+}
+
+app.UseExceptionHandler();
+app.UseStatusCodePages();                               // problem+json for 401/403/404 without a body
+
+if (app.Environment.IsDevelopment())
+{
+    app.UseSwagger();
+    app.UseSwaggerUI(o => o.SwaggerEndpoint("/swagger/v1/swagger.json", "Accommodation API v1"));
+}
+
+app.UseHttpsRedirection();
+
+// Public attachment folder (photos). Directory is created on first start.
+var storage = app.Services.GetRequiredService<AttachmentStorage>();
+Directory.CreateDirectory(storage.RootFullPath);
+app.UseStaticFiles(new StaticFileOptions
+{
+    FileProvider = new PhysicalFileProvider(storage.RootFullPath),
+    RequestPath = storage.RequestPath
+});
+
+app.UseAuthentication();
+app.UseAuthorization();
+
+app.MapGet("/", () => Results.Redirect("/swagger")).ExcludeFromDescription();
+app.MapGet("/health", () => Results.Ok(new { status = "ok", at = DateTimeOffset.UtcNow })).WithTags("Health").AllowAnonymous();
+
+app.MapAuth();
+app.MapMe();
+app.MapInventory();
+app.MapMaintenance();
+app.MapAttachments();
+app.MapDashboard();
+
+app.Run();

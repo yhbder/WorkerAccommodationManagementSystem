@@ -1,0 +1,67 @@
+using Accommodation.Api.Data.Entities;
+using Accommodation.Api.Infrastructure;
+using Accommodation.Contracts;
+using Accommodation.Contracts.Common;
+using Accommodation.Contracts.Inventory;
+using Accommodation.Contracts.Maintenance;
+using Accommodation.Contracts.Workers;
+
+namespace Accommodation.Api.Endpoints;
+
+/// <summary>Entity → DTO projections shared by the endpoints.</summary>
+public static class Mapping
+{
+    public static IQueryable<BuildingDto> ToBuildingDtos(this IQueryable<Building> buildings) =>
+        buildings.Select(b => new BuildingDto(
+            b.Id, b.Code, b.Name, b.SiteId, b.Site.Name,
+            b.Rooms.Count,
+            b.Rooms.SelectMany(r => r.Beds).Count(),
+            b.Rooms.SelectMany(r => r.Beds).Count(x => x.Status == BedStatus.Occupied),
+            b.Rooms.SelectMany(r => r.Beds).Count(x => x.Status == BedStatus.Available),
+            b.Rooms.SelectMany(r => r.Beds).Count(x => x.Status == BedStatus.UnderMaintenance),
+            b.Rooms.SelectMany(r => r.Beds).Count(x => x.Status == BedStatus.OutOfService)));
+
+    /// <summary>Room state derived from its beds (the room has no state of its own).</summary>
+    public static BedStatus RoomStatus(IReadOnlyCollection<Bed> beds)
+    {
+        if (beds.Count == 0) return BedStatus.OutOfService;
+        if (beds.All(b => b.Status == BedStatus.OutOfService)) return BedStatus.OutOfService;
+        if (beds.Any(b => b.Status == BedStatus.UnderMaintenance)) return BedStatus.UnderMaintenance;
+        var usable = beds.Where(b => b.Status != BedStatus.OutOfService).ToList();
+        if (usable.All(b => b.Status == BedStatus.Occupied)) return BedStatus.Occupied;
+        if (usable.All(b => b.Status is BedStatus.Occupied or BedStatus.Reserved)) return BedStatus.Reserved;
+        return BedStatus.Available;
+    }
+
+    public static AttachmentDto ToDto(this Attachment a, AttachmentStorage storage) =>
+        new(a.Id, storage.UrlFor(a.RelativePath), a.ContentType, a.SizeBytes, a.UploadedAt);
+
+    public static MaintenanceListItemDto ToListItem(this MaintenanceRequest r, DateTimeOffset now) =>
+        new(r.Id, r.Number, r.Building.Code, r.Room?.Number, r.Category, r.Priority, r.Status, r.Description,
+            r.ReportedAt, r.DueAt, IsOverdue(r, now), r.Technician?.FullName);
+
+    public static MaintenanceRequestDto ToDto(this MaintenanceRequest r, IEnumerable<Attachment> photos, AttachmentStorage storage, DateTimeOffset now) =>
+        new(r.Id, r.Number, r.BuildingId, r.Building.Code, r.Building.Name,
+            r.RoomId, r.Room?.Number, r.BedId, r.Bed?.Code,
+            r.Category, r.Priority, r.Status, r.Description,
+            r.ReportedByName, r.ReportedAt, r.DueAt, IsOverdue(r, now),
+            r.TechnicianId, r.Technician?.FullName, r.Cost, r.AffectsBedAvailability,
+            photos.Select(p => p.ToDto(storage)).ToList(),
+            r.Events.OrderBy(e => e.At).Select(e => new MaintenanceEventDto(e.At, e.ByName, e.Status, e.Text)).ToList());
+
+    public static bool IsOverdue(MaintenanceRequest r, DateTimeOffset now) => r.IsOpen && r.DueAt is { } due && due < now;
+
+    public static InventoryReportDto ToDto(this InventoryReport r) =>
+        new(r.Id, r.BuildingId, r.Building.Code, r.RoomId, r.Room?.Number, r.CountedAt, r.CountedByName,
+            r.BedsCounted, r.Discrepancies, r.Resolved, r.ResolutionNote);
+
+    public static WorkerDto ToDto(this Worker w, Bed? bed, bool unmask) =>
+        new(w.Id, w.EmployeeNumber, w.FullName, w.Nationality,
+            unmask ? w.NationalId : MaskNationalId(w.NationalId), !unmask, w.Phone,
+            w.EmployerId, w.Employer.Name,
+            bed?.Id, bed?.Code, bed?.Room.Number, bed?.Room.Building.Code,
+            w.CheckedInAt, w.ExpectedCheckOut);
+
+    public static string MaskNationalId(string id) =>
+        id.Length <= 4 ? new string('*', id.Length) : new string('*', id.Length - 4) + id[^4..];
+}
