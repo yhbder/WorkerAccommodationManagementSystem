@@ -126,13 +126,10 @@
   <data name="Expected" xml:space="preserve"><value>Expected</value></data>
   <data name="Observed" xml:space="preserve"><value>Observed</value></data>
   <data name="ObservedEmployeeNumber" xml:space="preserve"><value>Employee number found in bed</value></data>
-  <data name="Snapshot" xml:space="preserve"><value>Downloaded</value></data>
-  <data name="DownloadSnapshot" xml:space="preserve"><value>Download building data</value></data>
-  <data name="NotDownloaded" xml:space="preserve"><value>Not downloaded</value></data>
-  <data name="SnapshotDownloaded" xml:space="preserve"><value>Building data downloaded</value></data>
-  <data name="SnapshotFailed" xml:space="preserve"><value>Could not download building data</value></data>
-  <data name="SnapshotTooOld" xml:space="preserve"><value>The downloaded data is too old. Download it again before submitting.</value></data>
-  <data name="SnapshotRequiredHint" xml:space="preserve"><value>Download this building's rooms and beds to count them offline.</value></data>
+  <data name="SnapshotTooOld" xml:space="preserve"><value>The data you are counting against is older than 24 hours. Connect to the network to refresh it before submitting.</value></data>
+  <data name="CachedDataFrom" xml:space="preserve"><value>Showing saved data from {0}</value></data>
+  <data name="NoCachedData" xml:space="preserve"><value>No saved data</value></data>
+  <data name="NoCachedDataHint" xml:space="preserve"><value>This building has not been opened while online yet. Connect to the network to load it.</value></data>
   <data name="ConfirmAllExpected" xml:space="preserve"><value>All as expected</value></data>
   <data name="SubmitRoom" xml:space="preserve"><value>Submit room</value></data>
   <data name="RoomSubmitted" xml:space="preserve"><value>Room count submitted</value></data>

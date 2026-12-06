@@ -230,6 +230,11 @@ input, textarea, select, [contenteditable] { -webkit-user-select: text; user-sel
 .photo-add { width: 96px; height: 96px; border-radius: .75rem; border: 2px dashed var(--bs-border-color); background: transparent; display: grid; place-items: center; color: var(--bs-secondary-color); font-size: 1.5rem; flex: 0 0 auto; }
 
 .ltr { direction: ltr; unicode-bidi: isolate; }
+
+/* QuickGrid pads a page with empty <tr>s to keep the table height stable; with Bootstrap
+   borders they show as stripes. Hide rows that carry no content. */
+.quickgrid tbody tr:not(:has(td:not(:empty))) { display: none; }
+.quickgrid th { white-space: nowrap; }
 .timeline { list-style: none; padding: 0; margin: 0; }
 .timeline li { position: relative; padding-inline-start: 1.5rem; padding-bottom: 1rem; border-inline-start: 2px solid var(--bs-border-color); margin-inline-start: .5rem; }
 .timeline li::before { content: ""; position: absolute; inset-inline-start: -7px; top: .2rem; width: 12px; height: 12px; border-radius: 50%; background: var(--bs-primary); }

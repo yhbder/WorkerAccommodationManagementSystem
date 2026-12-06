@@ -119,7 +119,7 @@ else
     protected override async Task OnInitializedAsync()
     {
         Viewport.Changed += OnViewportChanged;
-        try { _buildings = await Inventory.GetBuildingsAsync(false); } catch { }
+        try { _buildings = await Inventory.GetBuildingsAsync(); } catch { }
         await LoadAsync();
     }
 

@@ -2,17 +2,9 @@
 @attribute [Authorize(Policy = "Inventory.View")]
 @inject InventoryStore Inventory
 @inject IConnectivity Net
-@inject ToastService Toasts
 @inject IStringLocalizer<SharedResource> L
 
-<AppBar Title="@(_building?.Name ?? L["Building"])" Subtitle="@Subtitle" ShowBack="true" BackHref="/inventory">
-    <Actions>
-        @* Downloading the building for offline browsing is a read action: Inventory.View (the page policy) is enough. *@
-        <button type="button" class="btn btn-icon" @onclick="DownloadAsync" aria-label="@L["DownloadSnapshot"]" disabled="@(_downloading || Net.NetworkAccess != NetworkAccess.Internet)">
-            @if (_downloading) { <span class="spinner-border spinner-border-sm"></span> } else { <i class="bi bi-cloud-download" aria-hidden="true"></i> }
-        </button>
-    </Actions>
-</AppBar>
+<AppBar Title="@(_building?.Name ?? L["Building"])" Subtitle="@Subtitle" ShowBack="true" BackHref="/inventory" />
 
 @if (_floors is null)
 {
@@ -20,12 +12,7 @@
 }
 else if (_floors.Count == 0)
 {
-    <EmptyState Icon="bi-cloud-download" Title="@L["NotDownloaded"]" Text="@L["SnapshotRequiredHint"]">
-        <button type="button" class="btn btn-primary btn-lg" @onclick="DownloadAsync" disabled="@(_downloading || Net.NetworkAccess != NetworkAccess.Internet)">
-            @if (_downloading) { <span class="spinner-border spinner-border-sm me-2"></span> }
-            @L["DownloadSnapshot"]
-        </button>
-    </EmptyState>
+    <EmptyState Icon="bi-cloud-slash" Title="@L["NoCachedData"]" Text="@L["NoCachedDataHint"]" />
 }
 else
 {
@@ -42,9 +29,9 @@ else
                 <Primary>@(string.IsNullOrEmpty(f.Name) ? $"{L["Floor"]} {f.Number}" : f.Name)</Primary>
                 <Secondary>@f.TotalRooms @L["Rooms"] · @f.TotalBeds @L["Beds"]</Secondary>
                 <Trailing>
-                    @if (p.total > 0)
+                    @if (p.total > 0 && p.counted > 0)
                     {
-                        <span class="chip chip-sm @(p.counted == p.total ? "status-available" : p.counted > 0 ? "status-reserved" : "status-out-of-service")">@p.counted / @p.total</span>
+                        <span class="chip chip-sm @(p.counted == p.total ? "status-available" : "status-reserved")"><i class="bi bi-clipboard-check"></i> @p.counted / @p.total</span>
                     }
                 </Trailing>
             </ListItem>
@@ -58,16 +45,15 @@ else
     private CachedBuilding? _building;
     private List<CachedFloor>? _floors;
     private Dictionary<Guid, (int counted, int total)> _progress = new();
-    private bool _downloading, _tooOld;
+    private bool _tooOld;
 
-    private string? Subtitle => _building?.SnapshotAtUtc is null
-        ? L["NotDownloaded"]
-        : $"{L["Snapshot"]}: {TimeText.Ago(_building.SnapshotAtUtc.Value, L)}";
+    private string? Subtitle => _building is null ? null
+        : $"{_building.SiteName} · {_building.OccupiedBeds} / {_building.TotalBeds} {L["Beds"]}";
 
-    protected override Task OnParametersSetAsync() => LoadAsync();
-
-    private async Task LoadAsync()
+    protected override async Task OnParametersSetAsync()
     {
+        _floors = null;
+        await Inventory.EnsureBuildingAsync(BuildingId);       // live when online, cache otherwise
         _building = await Inventory.GetBuildingAsync(BuildingId);
         _floors = await Inventory.GetFloorsAsync(BuildingId);
         _tooOld = _building?.SnapshotAtUtc is { } at && DateTime.UtcNow - at > AppConfig.MaxSnapshotAge;
@@ -80,17 +66,5 @@ else
             foreach (var r in g) { if (byRoom.TryGetValue(r.RoomId, out var p)) { counted += p.counted; total += p.total; } }
             return (counted, total);
         });
-    }
-
-    private async Task DownloadAsync()
-    {
-        _downloading = true;
-        try
-        {
-            if (await Inventory.DownloadSnapshotAsync(BuildingId)) { Toasts.Success(L["SnapshotDownloaded"]); await LoadAsync(); }
-            else Toasts.Error(L["SnapshotFailed"]);
-        }
-        catch (Exception) { Toasts.Error(L["SnapshotFailed"]); }
-        finally { _downloading = false; }
     }
 }

@@ -1,0 +1,10 @@
+@* "27 / 40" with a colour that follows the occupancy ratio. *@
+<span class="chip chip-sm @Css" title="@Percent%"><i class="bi bi-person-fill" aria-hidden="true"></i> <span class="ltr">@Occupied / @Total</span></span>
+
+@code {
+    [Parameter] public int Occupied { get; set; }
+    [Parameter] public int Total { get; set; }
+
+    private int Percent => Total == 0 ? 0 : (int)Math.Round(100.0 * Occupied / Total);
+    private string Css => Percent >= 95 ? "status-maintenance" : Percent >= 80 ? "status-reserved" : "status-occupied";
+}

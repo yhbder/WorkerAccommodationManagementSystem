@@ -54,6 +54,7 @@ else
     protected override async Task OnParametersSetAsync()
     {
         _floor = await Inventory.GetFloorAsync(FloorId);
+        if (_floor is not null) await Inventory.EnsureBuildingAsync(_floor.BuildingId);   // throttled live refresh
         _building = _floor is null ? null : await Inventory.GetBuildingAsync(_floor.BuildingId);
         _rooms = await Inventory.GetRoomsAsync(FloorId);
         _progress = _floor is null ? new() : await Inventory.RoomProgressAsync(_floor.BuildingId);

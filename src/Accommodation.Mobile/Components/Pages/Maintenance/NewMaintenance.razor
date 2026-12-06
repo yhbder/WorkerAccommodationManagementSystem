@@ -83,7 +83,7 @@
                 <Trailing><StatusChip Bed="r.Status" Small="true" /></Trailing>
             </ListItem>
         }
-        @if (_rooms.Count == 0) { <div class="text-body-secondary small p-3">@L["SnapshotRequiredHint"]</div> }
+        @if (_rooms.Count == 0) { <div class="text-body-secondary small p-3">@L["NoCachedDataHint"]</div> }
     </div>
 </BottomSheet>
 
@@ -101,7 +101,7 @@
 
     protected override async Task OnInitializedAsync()
     {
-        try { _buildings = await Inventory.GetBuildingsAsync(false); } catch { }
+        try { _buildings = await Inventory.GetBuildingsAsync(); } catch { }
         if (BuildingId is not null) await OnBuildingChanged(BuildingId);
         if (RoomId is not null)
         {
@@ -114,6 +114,7 @@
     {
         Model.BuildingId = id;
         _room = null;
+        if (id is not null) await Inventory.EnsureBuildingAsync(id.Value);
         _rooms = id is null ? [] : await Inventory.GetRoomsForBuildingAsync(id.Value);
     }
 

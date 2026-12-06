@@ -131,6 +131,8 @@ else
     protected override async Task OnParametersSetAsync()
     {
         _room = await Inventory.GetRoomAsync(RoomId);
+        // Refresh the baseline the clerk counts against (throttled; observations on unchanged beds are kept).
+        if (_room is not null) await Inventory.EnsureBuildingAsync(_room.BuildingId);
         _building = _room is null ? null : await Inventory.GetBuildingAsync(_room.BuildingId);
         _beds = await Inventory.GetBedsAsync(RoomId);
     }

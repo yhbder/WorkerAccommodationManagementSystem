@@ -1,24 +1,59 @@
 using Accommodation.Contracts;
 using Accommodation.Contracts.Inventory;
 using Accommodation.Mobile.Services.Api;
+using SQLite;
 
 namespace Accommodation.Mobile.Services.Data;
 
+/// <summary>Where the data a screen is showing came from.</summary>
+public sealed record LoadInfo(bool FromCache, DateTime? AsOfUtc)
+{
+    public static readonly LoadInfo Nothing = new(true, null);
+}
+
 /// <summary>
-/// Offline-first bed inventory: download a building snapshot, walk room by room recording
-/// observed bed states and discrepancies (with or without signal), submit through the SyncQueue.
+/// Live-first inventory data with a silent offline fallback. Every read goes to the API when
+/// Connectivity reports internet and the response is written into SQLite transparently; the cache
+/// is read only when offline or when the call fails. There is no user-visible download step.
+/// Field observations (bed counts) live in SQLite until the room is submitted through the
+/// idempotent SyncQueue, so a dropped connection mid-room loses nothing.
 /// </summary>
 public sealed class InventoryStore(LocalDb db, AccommodationApiClient api, SyncQueue queue, IConnectivity net)
 {
+    /// <summary>A building fetched live within this window is not fetched again on every navigation.</summary>
+    private static readonly TimeSpan LiveThrottle = TimeSpan.FromSeconds(45);
+
+    private readonly Dictionary<Guid, (DateTime fetchedUtc, DateTime asOfUtc)> _lastLive = new();
+    private DateTime? _buildingsListedLiveUtc;
+
+    private bool Online => net.NetworkAccess == NetworkAccess.Internet;
+
+    // ---- Freshness (OfflineBanner shows "showing saved data from ...") ------------------
+    public bool LastFromCache { get; private set; }
+    public DateTime? LastAsOfUtc { get; private set; }
+    public event Action? FreshnessChanged;
+
+    private LoadInfo Report(bool fromCache, DateTime? asOfUtc)
+    {
+        if (LastFromCache != fromCache || LastAsOfUtc != asOfUtc)
+        {
+            LastFromCache = fromCache;
+            LastAsOfUtc = asOfUtc;
+            FreshnessChanged?.Invoke();
+        }
+        return new LoadInfo(fromCache, asOfUtc);
+    }
+
     // ---- Buildings ----------------------------------------------------------------
-    public async Task<List<CachedBuilding>> GetBuildingsAsync(bool refreshIfOnline = true)
+    public async Task<List<CachedBuilding>> GetBuildingsAsync()
     {
         var c = await db.GetAsync();
-        if (refreshIfOnline && net.NetworkAccess == NetworkAccess.Internet)
+        if (Online)
         {
             try
             {
                 var remote = await api.GetMyBuildingsAsync();
+                var now = DateTime.UtcNow;
                 var existing = (await c.Table<CachedBuilding>().ToListAsync()).ToDictionary(b => b.BuildingId);
                 foreach (var b in remote)
                 {
@@ -27,29 +62,70 @@ public sealed class InventoryStore(LocalDb db, AccommodationApiClient api, SyncQ
                     {
                         BuildingId = b.Id, Code = b.Code, Name = b.Name, SiteName = b.SiteName,
                         TotalRooms = b.TotalRooms, TotalBeds = b.TotalBeds, OccupiedBeds = b.OccupiedBeds,
-                        SnapshotAtUtc = cur?.SnapshotAtUtc
+                        AvailableBeds = b.AvailableBeds, BedsUnderMaintenance = b.BedsUnderMaintenance,
+                        ListedAtUtc = now, SnapshotAtUtc = cur?.SnapshotAtUtc
                     });
                 }
+                // buildings no longer in the user's scope disappear from the cache too
+                var gone = existing.Keys.Except(remote.Select(b => b.Id)).ToList();
+                foreach (var id in gone) await DeleteBuildingAsync(c, id);
+
+                _buildingsListedLiveUtc = now;
+                Report(false, now);
+                return remote.Select(b => existing.GetValueOrDefault(b.Id)).Where(b => b is not null).ToList()! is { Count: > 0 } and var _
+                    ? await c.Table<CachedBuilding>().OrderBy(b => b.Code).ToListAsync()
+                    : await c.Table<CachedBuilding>().OrderBy(b => b.Code).ToListAsync();
             }
-            catch (HttpRequestException) { /* offline or API down: serve the cache */ }
+            catch (HttpRequestException) { /* fall through to the cache */ }
             catch (TaskCanceledException) { }
         }
-        return await c.Table<CachedBuilding>().OrderBy(b => b.Code).ToListAsync();
+
+        var cached = await c.Table<CachedBuilding>().OrderBy(b => b.Code).ToListAsync();
+        Report(true, cached.Count == 0 ? null : cached.Max(b => b.ListedAtUtc ?? b.SnapshotAtUtc));
+        return cached;
     }
 
     public async Task<CachedBuilding?> GetBuildingAsync(Guid id) => await (await db.GetAsync()).FindAsync<CachedBuilding>(id);
 
-    /// <summary>Replaces the cached hierarchy for one building. Keeps today's observations on unchanged beds.</summary>
-    public async Task<bool> DownloadSnapshotAsync(Guid buildingId)
+    /// <summary>
+    /// Makes sure the building's floors/rooms/beds are current: fetched live when online (throttled),
+    /// otherwise whatever the cache holds. Returns where the data came from.
+    /// </summary>
+    public async Task<LoadInfo> EnsureBuildingAsync(Guid buildingId, bool force = false)
     {
         var c = await db.GetAsync();
-        var snap = await api.GetBuildingSnapshotAsync(buildingId);
-        if (snap is null) return false;
+        if (Online)
+        {
+            var recent = _lastLive.TryGetValue(buildingId, out var last) && DateTime.UtcNow - last.fetchedUtc < LiveThrottle;
+            if (recent && !force) return Report(false, last.asOfUtc);
 
+            try
+            {
+                var snap = await api.GetBuildingSnapshotAsync(buildingId);
+                if (snap is not null)
+                {
+                    await WriteSnapshotAsync(c, buildingId, snap);
+                    var asOf = snap.SnapshotAt.UtcDateTime;
+                    _lastLive[buildingId] = (DateTime.UtcNow, asOf);
+                    return Report(false, asOf);
+                }
+            }
+            catch (HttpRequestException) { /* fall through to the cache */ }
+            catch (TaskCanceledException) { }
+        }
+
+        var b = await c.FindAsync<CachedBuilding>(buildingId);
+        return Report(true, b?.SnapshotAtUtc);
+    }
+
+    /// <summary>Replaces the cached hierarchy for one building, keeping observations on unchanged beds.</summary>
+    private static async Task WriteSnapshotAsync(SQLiteAsyncConnection c, Guid buildingId, BuildingSnapshotDto snap)
+    {
         var cutoff = DateTime.UtcNow - AppConfig.MaxSnapshotAge;
         var previous = (await c.Table<CachedBed>().Where(b => b.BuildingId == buildingId).ToListAsync())
             .Where(b => b.ObservedStatus is not null && b.ObservedAtUtc > cutoff)
             .ToDictionary(b => b.BedId);
+        var listedAt = (await c.FindAsync<CachedBuilding>(buildingId))?.ListedAtUtc;
 
         await c.RunInTransactionAsync(tx =>
         {
@@ -89,13 +165,21 @@ public sealed class InventoryStore(LocalDb db, AccommodationApiClient api, SyncQ
             {
                 BuildingId = b.Id, Code = b.Code, Name = b.Name, SiteName = b.SiteName,
                 TotalRooms = b.TotalRooms, TotalBeds = b.TotalBeds, OccupiedBeds = b.OccupiedBeds,
-                SnapshotAtUtc = snap.SnapshotAt.UtcDateTime
+                AvailableBeds = b.AvailableBeds, BedsUnderMaintenance = b.BedsUnderMaintenance,
+                ListedAtUtc = listedAt, SnapshotAtUtc = snap.SnapshotAt.UtcDateTime
             });
         });
-        return true;
     }
 
-    // ---- Drill-down -------------------------------------------------------------------
+    private static async Task DeleteBuildingAsync(SQLiteAsyncConnection c, Guid buildingId)
+    {
+        await c.ExecuteAsync("DELETE FROM CachedFloor WHERE BuildingId = ?", buildingId);
+        await c.ExecuteAsync("DELETE FROM CachedRoom WHERE BuildingId = ?", buildingId);
+        await c.ExecuteAsync("DELETE FROM CachedBed WHERE BuildingId = ?", buildingId);
+        await c.DeleteAsync<CachedBuilding>(buildingId);
+    }
+
+    // ---- Drill-down (cache reads; call EnsureBuildingAsync first) ---------------------------
     public async Task<List<CachedFloor>> GetFloorsAsync(Guid buildingId) =>
         await (await db.GetAsync()).Table<CachedFloor>().Where(f => f.BuildingId == buildingId).OrderBy(f => f.Number).ToListAsync();
 
@@ -109,7 +193,7 @@ public sealed class InventoryStore(LocalDb db, AccommodationApiClient api, SyncQ
 
     public async Task<CachedRoom?> GetRoomAsync(Guid roomId) => await (await db.GetAsync()).FindAsync<CachedRoom>(roomId);
 
-    /// <summary>Offline fallback for a scanned room code: match against the cached snapshot.</summary>
+    /// <summary>Offline fallback for a scanned room code: match against the cached data.</summary>
     public async Task<CachedRoom?> FindRoomByQrAsync(string token) =>
         await (await db.GetAsync()).Table<CachedRoom>().Where(r => r.QrToken == token).FirstOrDefaultAsync();
 
@@ -158,7 +242,10 @@ public sealed class InventoryStore(LocalDb db, AccommodationApiClient api, SyncQ
 
     public enum SubmitOutcome { Queued, SnapshotTooOld, NothingToSubmit }
 
-    /// <summary>Queues the room's report and clears the observations for the next round.</summary>
+    /// <summary>
+    /// Queues the room's report with the SnapshotAt of the data the clerk was looking at (live fetch
+    /// time, or the cache time when offline). The API rejects a baseline older than 24 h with 409.
+    /// </summary>
     public async Task<SubmitOutcome> SubmitRoomAsync(Guid roomId, string? note)
     {
         var c = await db.GetAsync();

@@ -126,13 +126,10 @@
   <data name="Expected" xml:space="preserve"><value>المتوقع</value></data>
   <data name="Observed" xml:space="preserve"><value>الفعلي</value></data>
   <data name="ObservedEmployeeNumber" xml:space="preserve"><value>الرقم الوظيفي للموجود في السرير</value></data>
-  <data name="Snapshot" xml:space="preserve"><value>تم التنزيل</value></data>
-  <data name="DownloadSnapshot" xml:space="preserve"><value>تنزيل بيانات المبنى</value></data>
-  <data name="NotDownloaded" xml:space="preserve"><value>لم يُنزَّل</value></data>
-  <data name="SnapshotDownloaded" xml:space="preserve"><value>تم تنزيل بيانات المبنى</value></data>
-  <data name="SnapshotFailed" xml:space="preserve"><value>تعذر تنزيل بيانات المبنى</value></data>
-  <data name="SnapshotTooOld" xml:space="preserve"><value>البيانات المنزّلة قديمة جدًا. نزّلها مرة أخرى قبل الإرسال.</value></data>
-  <data name="SnapshotRequiredHint" xml:space="preserve"><value>نزّل غرف وأسرّة هذا المبنى لجردها دون اتصال.</value></data>
+  <data name="SnapshotTooOld" xml:space="preserve"><value>البيانات التي تجرد عليها أقدم من 24 ساعة. اتصل بالشبكة لتحديثها قبل الإرسال.</value></data>
+  <data name="CachedDataFrom" xml:space="preserve"><value>عرض البيانات المحفوظة من {0}</value></data>
+  <data name="NoCachedData" xml:space="preserve"><value>لا توجد بيانات محفوظة</value></data>
+  <data name="NoCachedDataHint" xml:space="preserve"><value>لم يُفتح هذا المبنى أثناء الاتصال بعد. اتصل بالشبكة لتحميله.</value></data>
   <data name="ConfirmAllExpected" xml:space="preserve"><value>الكل مطابق</value></data>
   <data name="SubmitRoom" xml:space="preserve"><value>إرسال الغرفة</value></data>
   <data name="RoomSubmitted" xml:space="preserve"><value>تم إرسال جرد الغرفة</value></data>

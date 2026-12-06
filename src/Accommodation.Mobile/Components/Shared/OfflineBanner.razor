@@ -1,15 +1,24 @@
 @implements IDisposable
 @inject IConnectivity Net
 @inject SyncQueue Sync
+@inject InventoryStore Inventory
 @inject IStringLocalizer<SharedResource> L
 
+@* One strip under the app bar: offline state, "showing saved data from ...", and the pending write queue. *@
 @if (Net.NetworkAccess != NetworkAccess.Internet)
 {
     <div class="offline-banner">
         <i class="bi bi-cloud-slash" aria-hidden="true"></i>
-        <span>@L["Offline"]</span>
+        <span>@L["Offline"]@(Inventory.LastFromCache && Inventory.LastAsOfUtc is { } at ? $" · {L["CachedDataFrom", TimeText.Ago(at, L)]}" : "")</span>
         @if (_pending > 0) { <span class="ms-auto">@L["Pending"]: @_pending</span> }
         else { <span class="ms-auto">@L["ChangesWillSync"]</span> }
+    </div>
+}
+else if (Inventory.LastFromCache && Inventory.LastAsOfUtc is { } at)
+{
+    <div class="offline-banner">
+        <i class="bi bi-clock-history" aria-hidden="true"></i>
+        <span>@L["CachedDataFrom", TimeText.Ago(at, L)]</span>
     </div>
 }
 else if (_pending > 0)
@@ -28,11 +37,13 @@ else if (_pending > 0)
     {
         Net.ConnectivityChanged += OnNetChanged;
         Sync.Changed += OnSyncChanged;
+        Inventory.FreshnessChanged += OnFreshnessChanged;
         await RefreshAsync();
     }
 
     private void OnNetChanged(object? s, ConnectivityChangedEventArgs e) => _ = InvokeAsync(RefreshAsync);
     private void OnSyncChanged() => _ = InvokeAsync(RefreshAsync);
+    private void OnFreshnessChanged() => _ = InvokeAsync(StateHasChanged);
 
     private async Task RefreshAsync()
     {
@@ -44,5 +55,6 @@ else if (_pending > 0)
     {
         Net.ConnectivityChanged -= OnNetChanged;
         Sync.Changed -= OnSyncChanged;
+        Inventory.FreshnessChanged -= OnFreshnessChanged;
     }
 }

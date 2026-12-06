@@ -15,7 +15,7 @@ DevExpress packages, components, controls and reporting are excluded by requirem
 
 ## Mobile app (`Accommodation.Mobile`)
 
-Initial scope: **bed inventory** in the field (building snapshot downloaded to SQLite,
+Initial scope: **bed inventory** in the field (live from the API, silently cached in SQLite for offline use,
 room-by-room count with discrepancies, submitted through an idempotent sync queue) and
 **maintenance** (requests with photos, status changes, room QR scanning). English and
 Arabic with full RTL, optional Hijri dates, bottom-tab mobile shell, light/dark theme.

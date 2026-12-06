@@ -1,16 +1,11 @@
 @page "/inventory"
 @attribute [Authorize(Policy = "Inventory.View")]
 @inject InventoryStore Inventory
-@inject ToastService Toasts
+@inject IConnectivity Net
 @inject IStringLocalizer<SharedResource> L
 
-<AppBar Title="@L["Inventory"]" Subtitle="@L["Buildings"]">
-    <Actions>
-        <button type="button" class="btn btn-icon" @onclick="() => LoadAsync(true)" aria-label="@L["Refresh"]" disabled="@_loading">
-            <i class="bi bi-arrow-clockwise" aria-hidden="true"></i>
-        </button>
-    </Actions>
-</AppBar>
+@* Live from the API whenever online; the cache is only a silent fallback (OfflineBanner says so). *@
+<AppBar Title="@L["Inventory"]" Subtitle="@L["Buildings"]" />
 
 @if (_buildings is null)
 {
@@ -18,9 +13,9 @@
 }
 else if (_buildings.Count == 0)
 {
-    <EmptyState Icon="bi-buildings" Title="@L["NoBuildings"]" Text="@L["NoBuildingsHint"]">
-        <button type="button" class="btn btn-primary" @onclick="() => LoadAsync(true)">@L["Refresh"]</button>
-    </EmptyState>
+    <EmptyState Icon="@(Net.NetworkAccess == NetworkAccess.Internet ? "bi-buildings" : "bi-cloud-slash")"
+                Title="@(Net.NetworkAccess == NetworkAccess.Internet ? L["NoBuildings"] : L["NoCachedData"])"
+                Text="@(Net.NetworkAccess == NetworkAccess.Internet ? L["NoBuildingsHint"] : L["NoCachedDataHint"])" />
 }
 else
 {
@@ -28,13 +23,10 @@ else
         @foreach (var b in _buildings)
         {
             <ListItem Href="@($"/inventory/buildings/{b.BuildingId}")">
-                <Leading><span class="avatar">@b.Code</span></Leading>
+                <Leading><span class="avatar ltr">@b.Code</span></Leading>
                 <Primary>@b.Name</Primary>
                 <Secondary>@b.SiteName · @b.TotalRooms @L["Rooms"] · @b.OccupiedBeds / @b.TotalBeds @L["Beds"]</Secondary>
-                <Trailing>
-                    @if (b.SnapshotAtUtc is null) { <span class="chip chip-sm status-out-of-service">@L["NotDownloaded"]</span> }
-                    else { <span class="chip chip-sm status-available"><i class="bi bi-download"></i> @TimeText.Ago(b.SnapshotAtUtc.Value, L)</span> }
-                </Trailing>
+                <Trailing><OccupancyChip Occupied="b.OccupiedBeds" Total="b.TotalBeds" /></Trailing>
             </ListItem>
         }
     </div>
@@ -42,15 +34,10 @@ else
 
 @code {
     private List<CachedBuilding>? _buildings;
-    private bool _loading;
 
-    protected override Task OnInitializedAsync() => LoadAsync(true);
-
-    private async Task LoadAsync(bool refresh)
+    protected override async Task OnInitializedAsync()
     {
-        _loading = true;
-        try { _buildings = await Inventory.GetBuildingsAsync(refresh); }
-        catch (Exception) { _buildings ??= []; Toasts.Error(L["LoadFailed"]); }
-        finally { _loading = false; }
+        try { _buildings = await Inventory.GetBuildingsAsync(); }
+        catch (Exception) { _buildings = []; }
     }
 }

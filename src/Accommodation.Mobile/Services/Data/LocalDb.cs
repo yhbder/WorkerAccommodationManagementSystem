@@ -16,7 +16,10 @@ public class CachedBuilding
     public int TotalRooms { get; set; }
     public int TotalBeds { get; set; }
     public int OccupiedBeds { get; set; }
-    public DateTime? SnapshotAtUtc { get; set; }       // null = listed but not downloaded
+    public int AvailableBeds { get; set; }
+    public int BedsUnderMaintenance { get; set; }
+    public DateTime? ListedAtUtc { get; set; }         // last live refresh of the buildings list
+    public DateTime? SnapshotAtUtc { get; set; }       // server time of the last live load of floors/rooms/beds (null = never)
 }
 
 public class CachedFloor

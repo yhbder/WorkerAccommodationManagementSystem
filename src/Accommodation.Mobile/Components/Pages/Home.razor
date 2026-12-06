@@ -78,10 +78,7 @@
                     <Leading><span class="avatar">@b.Code</span></Leading>
                     <Primary>@b.Name</Primary>
                     <Secondary>@b.OccupiedBeds / @b.TotalBeds @L["Beds"] · @b.TotalRooms @L["Rooms"]</Secondary>
-                    <Trailing>
-                        @if (b.SnapshotAtUtc is null) { <span class="chip chip-sm status-out-of-service">@L["NotDownloaded"]</span> }
-                        else { <span class="chip chip-sm status-available"><i class="bi bi-download"></i> @TimeText.Ago(b.SnapshotAtUtc.Value, L)</span> }
-                    </Trailing>
+                    <Trailing><OccupancyChip Occupied="b.OccupiedBeds" Total="b.TotalBeds" /></Trailing>
                 </ListItem>
             }
         </div>

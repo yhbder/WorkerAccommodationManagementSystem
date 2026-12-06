@@ -14,8 +14,11 @@ public static class AppConfig
         "https://accommodation-api.cpc.example.com/";
 #endif
 
-    /// <summary>Snapshots older than this cannot be submitted as an inventory report.</summary>
-    public static readonly TimeSpan MaxSnapshotAge = TimeSpan.FromHours(12);
+    /// <summary>
+    /// A room count is submitted against the data the clerk was looking at (SnapshotAt). Older
+    /// baselines are refused locally; the API applies the same 24 h rule and answers 409.
+    /// </summary>
+    public static readonly TimeSpan MaxSnapshotAge = TimeSpan.FromHours(24);
 
     public const string PrefCulture = "app_culture";
     public const string PrefThemeChoice = "app_theme_choice";
