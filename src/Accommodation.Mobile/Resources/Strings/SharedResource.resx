@@ -1,0 +1,228 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype"><value>text/microsoft-resx</value></resheader>
+  <resheader name="version"><value>2.0</value></resheader>
+  <resheader name="reader"><value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+  <resheader name="writer"><value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+
+  <!-- General -->
+  <data name="AppName" xml:space="preserve"><value>CPC Accommodation</value></data>
+  <data name="Home" xml:space="preserve"><value>Home</value></data>
+  <data name="Inventory" xml:space="preserve"><value>Inventory</value></data>
+  <data name="Maintenance" xml:space="preserve"><value>Maintenance</value></data>
+  <data name="Scan" xml:space="preserve"><value>Scan</value></data>
+  <data name="More" xml:space="preserve"><value>More</value></data>
+  <data name="MainNavigation" xml:space="preserve"><value>Main navigation</value></data>
+  <data name="Back" xml:space="preserve"><value>Back</value></data>
+  <data name="Close" xml:space="preserve"><value>Close</value></data>
+  <data name="Cancel" xml:space="preserve"><value>Cancel</value></data>
+  <data name="Save" xml:space="preserve"><value>Save</value></data>
+  <data name="Submit" xml:space="preserve"><value>Submit</value></data>
+  <data name="Retry" xml:space="preserve"><value>Retry</value></data>
+  <data name="Discard" xml:space="preserve"><value>Discard</value></data>
+  <data name="Refresh" xml:space="preserve"><value>Refresh</value></data>
+  <data name="Search" xml:space="preserve"><value>Search</value></data>
+  <data name="Filters" xml:space="preserve"><value>Filters</value></data>
+  <data name="Apply" xml:space="preserve"><value>Apply</value></data>
+  <data name="ClearFilters" xml:space="preserve"><value>Clear</value></data>
+  <data name="Select" xml:space="preserve"><value>Select…</value></data>
+  <data name="Open" xml:space="preserve"><value>Open</value></data>
+  <data name="Note" xml:space="preserve"><value>Note</value></data>
+  <data name="Version" xml:space="preserve"><value>Version</value></data>
+  <data name="Welcome" xml:space="preserve"><value>Welcome</value></data>
+  <data name="Overview" xml:space="preserve"><value>Overview</value></data>
+  <data name="Settings" xml:space="preserve"><value>Settings</value></data>
+  <data name="Language" xml:space="preserve"><value>Language</value></data>
+  <data name="Theme" xml:space="preserve"><value>Appearance</value></data>
+  <data name="Theme.system" xml:space="preserve"><value>System</value></data>
+  <data name="Theme.light" xml:space="preserve"><value>Light</value></data>
+  <data name="Theme.dark" xml:space="preserve"><value>Dark</value></data>
+  <data name="ShowHijri" xml:space="preserve"><value>Show Hijri dates</value></data>
+  <data name="ShowHijriHint" xml:space="preserve"><value>Umm al-Qura calendar shown next to Gregorian dates</value></data>
+  <data name="LoadMore" xml:space="preserve"><value>Load more</value></data>
+
+  <!-- Connectivity / sync -->
+  <data name="Offline" xml:space="preserve"><value>Offline</value></data>
+  <data name="ChangesWillSync" xml:space="preserve"><value>Changes will sync when back online</value></data>
+  <data name="Pending" xml:space="preserve"><value>Pending</value></data>
+  <data name="Syncing" xml:space="preserve"><value>Syncing</value></data>
+  <data name="SyncNow" xml:space="preserve"><value>Sync now</value></data>
+  <data name="AllSynced" xml:space="preserve"><value>Everything is synced</value></data>
+  <data name="NothingToSync" xml:space="preserve"><value>No pending operations</value></data>
+  <data name="PendingOperations" xml:space="preserve"><value>Pending sync</value></data>
+  <data name="PendingOperationsHint" xml:space="preserve"><value>Reports and requests waiting to be sent</value></data>
+  <data name="CreatedAt" xml:space="preserve"><value>Created</value></data>
+  <data name="Attempts" xml:space="preserve"><value>Attempts</value></data>
+  <data name="Op.InventoryReport" xml:space="preserve"><value>Inventory report</value></data>
+  <data name="Op.MaintenanceCreate" xml:space="preserve"><value>New maintenance request</value></data>
+  <data name="Op.MaintenanceStatus" xml:space="preserve"><value>Status change</value></data>
+  <data name="Ago.JustNow" xml:space="preserve"><value>just now</value></data>
+  <data name="Ago.Minutes" xml:space="preserve"><value>{0} min ago</value></data>
+  <data name="Ago.Hours" xml:space="preserve"><value>{0} h ago</value></data>
+  <data name="Ago.Days" xml:space="preserve"><value>{0} d ago</value></data>
+
+  <!-- Auth -->
+  <data name="SignIn" xml:space="preserve"><value>Sign in</value></data>
+  <data name="SignOut" xml:space="preserve"><value>Sign out</value></data>
+  <data name="SignOutConfirm" xml:space="preserve"><value>Pending offline changes stay on this device until you sign in again. Sign out now?</value></data>
+  <data name="EmailOrEmployeeNumber" xml:space="preserve"><value>Email or employee number</value></data>
+  <data name="Email" xml:space="preserve"><value>Email</value></data>
+  <data name="Password" xml:space="preserve"><value>Password</value></data>
+  <data name="ShowPassword" xml:space="preserve"><value>Show password</value></data>
+  <data name="ForgotPassword" xml:space="preserve"><value>Forgot password?</value></data>
+  <data name="ForgotPasswordHint" xml:space="preserve"><value>Enter your email and we will send instructions to reset your password.</value></data>
+  <data name="SendResetLink" xml:space="preserve"><value>Send instructions</value></data>
+  <data name="ResetSent" xml:space="preserve"><value>If that account exists, we sent instructions to its email address.</value></data>
+  <data name="BackToSignIn" xml:space="preserve"><value>Back to sign in</value></data>
+  <data name="EnterMfaCode" xml:space="preserve"><value>Enter the 6-digit code from your authenticator app</value></data>
+  <data name="Verify" xml:space="preserve"><value>Verify</value></data>
+  <data name="Login.InvalidCredentials" xml:space="preserve"><value>Incorrect user or password.</value></data>
+  <data name="Login.AccountSuspended" xml:space="preserve"><value>This account is suspended. Contact your administrator.</value></data>
+  <data name="Login.AccountExpired" xml:space="preserve"><value>This account has expired. Contact your administrator.</value></data>
+  <data name="Login.ServerError" xml:space="preserve"><value>The server could not complete the sign-in. Try again.</value></data>
+  <data name="Login.NoConnection" xml:space="preserve"><value>No connection to the server. Check your network.</value></data>
+  <data name="Login.InvalidCode" xml:space="preserve"><value>The code is incorrect or expired.</value></data>
+  <data name="AccessDenied" xml:space="preserve"><value>Access denied</value></data>
+  <data name="AccessDeniedHint" xml:space="preserve"><value>You do not have permission to open this screen.</value></data>
+  <data name="NotFound" xml:space="preserve"><value>Page not found</value></data>
+  <data name="NotFoundHint" xml:space="preserve"><value>The screen you were looking for does not exist.</value></data>
+  <data name="LoadFailed" xml:space="preserve"><value>Could not load data</value></data>
+  <data name="OfflineListHint" xml:space="preserve"><value>You are offline. This list needs a connection.</value></data>
+  <data name="DashboardUnavailable" xml:space="preserve"><value>Dashboard figures are unavailable offline.</value></data>
+
+  <!-- Dashboard -->
+  <data name="Dashboard.TotalBuildings" xml:space="preserve"><value>Total buildings</value></data>
+  <data name="Dashboard.TotalRooms" xml:space="preserve"><value>Total rooms</value></data>
+  <data name="Dashboard.TotalBeds" xml:space="preserve"><value>Total beds</value></data>
+  <data name="Dashboard.OccupiedBeds" xml:space="preserve"><value>Occupied beds</value></data>
+  <data name="Dashboard.AvailableBeds" xml:space="preserve"><value>Available beds</value></data>
+  <data name="Dashboard.ContractedBeds" xml:space="preserve"><value>Contracted beds</value></data>
+  <data name="Dashboard.BedsUnderMaintenance" xml:space="preserve"><value>Beds under maintenance</value></data>
+  <data name="Dashboard.OccupancyRate" xml:space="preserve"><value>Occupancy rate</value></data>
+  <data name="Dashboard.ContractsNearingExpiry" xml:space="preserve"><value>Contracts nearing expiry</value></data>
+  <data name="Dashboard.WorkersExpectedToCheckOut" xml:space="preserve"><value>Expected check-outs</value></data>
+  <data name="Dashboard.OpenMaintenanceRequests" xml:space="preserve"><value>Open maintenance requests</value></data>
+  <data name="Dashboard.OverdueMaintenanceRequests" xml:space="preserve"><value>Overdue</value></data>
+  <data name="Dashboard.OperationalCapacity" xml:space="preserve"><value>Operational capacity</value></data>
+  <data name="Dashboard.ContractualGap" xml:space="preserve"><value>Contractual gap</value></data>
+
+  <!-- Inventory -->
+  <data name="Buildings" xml:space="preserve"><value>Buildings</value></data>
+  <data name="Building" xml:space="preserve"><value>Building</value></data>
+  <data name="AllBuildings" xml:space="preserve"><value>All buildings</value></data>
+  <data name="MyBuildings" xml:space="preserve"><value>My buildings</value></data>
+  <data name="Floor" xml:space="preserve"><value>Floor</value></data>
+  <data name="Floors" xml:space="preserve"><value>Floors</value></data>
+  <data name="Room" xml:space="preserve"><value>Room</value></data>
+  <data name="Rooms" xml:space="preserve"><value>rooms</value></data>
+  <data name="NoRooms" xml:space="preserve"><value>No rooms on this floor</value></data>
+  <data name="Bed" xml:space="preserve"><value>Bed</value></data>
+  <data name="Beds" xml:space="preserve"><value>beds</value></data>
+  <data name="BedsOf" xml:space="preserve"><value>{0} of {1} beds counted</value></data>
+  <data name="Capacity" xml:space="preserve"><value>Capacity</value></data>
+  <data name="Counted" xml:space="preserve"><value>Counted</value></data>
+  <data name="Discrepancies" xml:space="preserve"><value>Discrepancies</value></data>
+  <data name="Discrepancy" xml:space="preserve"><value>Discrepancy</value></data>
+  <data name="Expected" xml:space="preserve"><value>Expected</value></data>
+  <data name="Observed" xml:space="preserve"><value>Observed</value></data>
+  <data name="ObservedEmployeeNumber" xml:space="preserve"><value>Employee number found in bed</value></data>
+  <data name="Snapshot" xml:space="preserve"><value>Downloaded</value></data>
+  <data name="DownloadSnapshot" xml:space="preserve"><value>Download building data</value></data>
+  <data name="NotDownloaded" xml:space="preserve"><value>Not downloaded</value></data>
+  <data name="SnapshotDownloaded" xml:space="preserve"><value>Building data downloaded</value></data>
+  <data name="SnapshotFailed" xml:space="preserve"><value>Could not download building data</value></data>
+  <data name="SnapshotTooOld" xml:space="preserve"><value>The downloaded data is too old. Download it again before submitting.</value></data>
+  <data name="SnapshotRequiredHint" xml:space="preserve"><value>Download this building's rooms and beds to count them offline.</value></data>
+  <data name="ConfirmAllExpected" xml:space="preserve"><value>All as expected</value></data>
+  <data name="SubmitRoom" xml:space="preserve"><value>Submit room</value></data>
+  <data name="RoomSubmitted" xml:space="preserve"><value>Room count submitted</value></data>
+  <data name="NothingToSubmit" xml:space="preserve"><value>Count at least one bed first</value></data>
+  <data name="NoBuildings" xml:space="preserve"><value>No buildings</value></data>
+  <data name="NoBuildingsHint" xml:space="preserve"><value>No buildings are assigned to your account, or the list has not been loaded yet.</value></data>
+
+  <data name="BedStatus.Available" xml:space="preserve"><value>Available</value></data>
+  <data name="BedStatus.Occupied" xml:space="preserve"><value>Occupied</value></data>
+  <data name="BedStatus.Reserved" xml:space="preserve"><value>Reserved</value></data>
+  <data name="BedStatus.UnderMaintenance" xml:space="preserve"><value>Under maintenance</value></data>
+  <data name="BedStatus.OutOfService" xml:space="preserve"><value>Out of service</value></data>
+
+  <data name="RoomType.Standard" xml:space="preserve"><value>Standard</value></data>
+  <data name="RoomType.Supervisor" xml:space="preserve"><value>Supervisor</value></data>
+  <data name="RoomType.Family" xml:space="preserve"><value>Family</value></data>
+  <data name="RoomType.Isolation" xml:space="preserve"><value>Isolation</value></data>
+
+  <data name="Discrepancy.None" xml:space="preserve"><value>No discrepancy</value></data>
+  <data name="Discrepancy.BedEmptyButExpectedOccupied" xml:space="preserve"><value>Bed empty, expected occupied</value></data>
+  <data name="Discrepancy.BedOccupiedButExpectedEmpty" xml:space="preserve"><value>Bed occupied, expected empty</value></data>
+  <data name="Discrepancy.WrongWorker" xml:space="preserve"><value>Different worker in bed</value></data>
+  <data name="Discrepancy.BedDamaged" xml:space="preserve"><value>Bed damaged</value></data>
+  <data name="Discrepancy.BedMissing" xml:space="preserve"><value>Bed missing</value></data>
+  <data name="Discrepancy.Other" xml:space="preserve"><value>Other</value></data>
+
+  <!-- Maintenance -->
+  <data name="Mine" xml:space="preserve"><value>Assigned to me</value></data>
+  <data name="All" xml:space="preserve"><value>All</value></data>
+  <data name="Overdue" xml:space="preserve"><value>Overdue</value></data>
+  <data name="Status" xml:space="preserve"><value>Status</value></data>
+  <data name="Priority" xml:space="preserve"><value>Priority</value></data>
+  <data name="Category" xml:space="preserve"><value>Category</value></data>
+  <data name="Description" xml:space="preserve"><value>Description</value></data>
+  <data name="Technician" xml:space="preserve"><value>Technician</value></data>
+  <data name="Unassigned" xml:space="preserve"><value>Unassigned</value></data>
+  <data name="Cost" xml:space="preserve"><value>Repair cost</value></data>
+  <data name="Reported" xml:space="preserve"><value>Reported</value></data>
+  <data name="Due" xml:space="preserve"><value>Due</value></data>
+  <data name="Timeline" xml:space="preserve"><value>History</value></data>
+  <data name="Photos" xml:space="preserve"><value>Photos</value></data>
+  <data name="TakePhoto" xml:space="preserve"><value>Take photo</value></data>
+  <data name="ChooseFromGallery" xml:space="preserve"><value>Choose from gallery</value></data>
+  <data name="RemovePhoto" xml:space="preserve"><value>Remove photo</value></data>
+  <data name="Request" xml:space="preserve"><value>Request</value></data>
+  <data name="NewMaintenanceRequest" xml:space="preserve"><value>New maintenance request</value></data>
+  <data name="NoRequests" xml:space="preserve"><value>No maintenance requests</value></data>
+  <data name="NoRequestsHint" xml:space="preserve"><value>Nothing matches the current filter.</value></data>
+  <data name="RequestCreated" xml:space="preserve"><value>Request created</value></data>
+  <data name="RequestQueued" xml:space="preserve"><value>Saved offline. It will be sent when you are back online.</value></data>
+  <data name="RequestFailed" xml:space="preserve"><value>The request was rejected</value></data>
+  <data name="ChangeStatus" xml:space="preserve"><value>Update status</value></data>
+  <data name="StatusUpdated" xml:space="preserve"><value>Status updated</value></data>
+  <data name="StatusQueued" xml:space="preserve"><value>Status change saved offline</value></data>
+  <data name="AffectsBedAvailability" xml:space="preserve"><value>Affects bed availability</value></data>
+  <data name="AffectsBedAvailabilityHint" xml:space="preserve"><value>The bed or room is moved to Under Maintenance and operational capacity is updated.</value></data>
+  <data name="SelectBuilding" xml:space="preserve"><value>Select a building</value></data>
+  <data name="SelectRoom" xml:space="preserve"><value>Select a room</value></data>
+  <data name="CameraPermissionDenied" xml:space="preserve"><value>Camera access was denied</value></data>
+  <data name="PhotoFailed" xml:space="preserve"><value>Could not take the photo</value></data>
+  <data name="UploadFailed" xml:space="preserve"><value>A photo could not be uploaded</value></data>
+  <data name="PhotosNeedConnection" xml:space="preserve"><value>Photos are only uploaded while online; the request was saved without them.</value></data>
+
+  <data name="MaintenanceStatus.New" xml:space="preserve"><value>New</value></data>
+  <data name="MaintenanceStatus.Assigned" xml:space="preserve"><value>Assigned</value></data>
+  <data name="MaintenanceStatus.InProgress" xml:space="preserve"><value>In progress</value></data>
+  <data name="MaintenanceStatus.OnHold" xml:space="preserve"><value>On hold</value></data>
+  <data name="MaintenanceStatus.Completed" xml:space="preserve"><value>Completed</value></data>
+  <data name="MaintenanceStatus.Cancelled" xml:space="preserve"><value>Cancelled</value></data>
+
+  <data name="MaintenancePriority.Low" xml:space="preserve"><value>Low</value></data>
+  <data name="MaintenancePriority.Normal" xml:space="preserve"><value>Normal</value></data>
+  <data name="MaintenancePriority.High" xml:space="preserve"><value>High</value></data>
+  <data name="MaintenancePriority.Urgent" xml:space="preserve"><value>Urgent</value></data>
+
+  <data name="MaintenanceCategory.Electrical" xml:space="preserve"><value>Electrical</value></data>
+  <data name="MaintenanceCategory.Plumbing" xml:space="preserve"><value>Plumbing</value></data>
+  <data name="MaintenanceCategory.HVAC" xml:space="preserve"><value>Air conditioning</value></data>
+  <data name="MaintenanceCategory.Furniture" xml:space="preserve"><value>Furniture</value></data>
+  <data name="MaintenanceCategory.Civil" xml:space="preserve"><value>Civil works</value></data>
+  <data name="MaintenanceCategory.Cleaning" xml:space="preserve"><value>Cleaning</value></data>
+  <data name="MaintenanceCategory.Other" xml:space="preserve"><value>Other</value></data>
+
+  <!-- Scan -->
+  <data name="ScanRoomQr" xml:space="preserve"><value>Scan room code</value></data>
+  <data name="ScanHint" xml:space="preserve"><value>Point the camera at the QR code on the room door to open the room or report an issue.</value></data>
+  <data name="ScanResult" xml:space="preserve"><value>Scanned room</value></data>
+  <data name="ScanAgain" xml:space="preserve"><value>Scan another code</value></data>
+  <data name="NotARoomCode" xml:space="preserve"><value>That is not a room code</value></data>
+  <data name="RoomNotFound" xml:space="preserve"><value>Room not found. Download the building data or connect to the network.</value></data>
+  <data name="ReportIssue" xml:space="preserve"><value>Report an issue</value></data>
+  <data name="CountRoom" xml:space="preserve"><value>Count beds in this room</value></data>
+</root>

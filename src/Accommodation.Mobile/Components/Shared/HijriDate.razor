@@ -1,0 +1,12 @@
+@inject IPreferences Prefs
+
+@* Secondary Hijri line next to a Gregorian date, shown only when the user enabled it in More > Settings. *@
+@if (Value is not null && Prefs.Get(AppConfig.PrefShowHijri, false) && Hijri.IsSupported(Value.Value))
+{
+    <span class="@Class text-body-secondary">@Hijri.Format(Value.Value)</span>
+}
+
+@code {
+    [Parameter] public DateTime? Value { get; set; }
+    [Parameter] public string? Class { get; set; } = "small d-block";
+}

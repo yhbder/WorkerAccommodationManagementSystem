@@ -1,0 +1,15 @@
+<div class="col-6 col-md-4 col-xl-3">
+    <div class="card kpi">
+        <div class="card-body">
+            <div class="kpi-label">@Label</div>
+            <div class="kpi-value">@Value</div>
+            @if (!string.IsNullOrEmpty(Hint)) { <div class="kpi-hint">@Hint</div> }
+        </div>
+    </div>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public string Label { get; set; } = "";
+    [Parameter, EditorRequired] public string Value { get; set; } = "";
+    [Parameter] public string? Hint { get; set; }
+}

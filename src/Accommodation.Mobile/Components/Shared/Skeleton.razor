@@ -1,0 +1,16 @@
+<div class="page-pad" aria-busy="true">
+    @for (var i = 0; i < Rows; i++)
+    {
+        <div class="d-flex align-items-center gap-3 py-2">
+            <div class="skeleton-line" style="width:44px;height:44px;border-radius:12px;margin:0"></div>
+            <div class="flex-grow-1">
+                <div class="skeleton-line" style="width:@(60 + (i * 13) % 35)%"></div>
+                <div class="skeleton-line" style="width:@(35 + (i * 7) % 30)%;height:10px"></div>
+            </div>
+        </div>
+    }
+</div>
+
+@code {
+    [Parameter] public int Rows { get; set; } = 6;
+}

@@ -1,0 +1,9 @@
+<button type="button" class="fab" @onclick="OnClick" aria-label="@Label" title="@Label">
+    <i class="bi @Icon" aria-hidden="true"></i>
+</button>
+
+@code {
+    [Parameter] public string Icon { get; set; } = "bi-plus-lg";
+    [Parameter, EditorRequired] public string Label { get; set; } = "";
+    [Parameter] public EventCallback OnClick { get; set; }
+}

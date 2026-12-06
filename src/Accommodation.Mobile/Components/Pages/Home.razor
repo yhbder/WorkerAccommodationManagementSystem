@@ -1,0 +1,110 @@
+﻿@page "/"
+@attribute [Authorize]
+@inject AccommodationApiClient Api
+@inject InventoryStore Inventory
+@inject SyncQueue Sync
+@inject IPreferences Prefs
+@inject IStringLocalizer<SharedResource> L
+
+<AppBar Title="@L["AppName"]">
+    <Actions>
+        <button type="button" class="btn btn-icon" @onclick="LoadAsync" aria-label="@L["Refresh"]" disabled="@_loading">
+            <i class="bi bi-arrow-clockwise @(_loading ? "spin" : "")" aria-hidden="true"></i>
+        </button>
+    </Actions>
+</AppBar>
+
+<AuthorizeView>
+    <div class="page-pad pb-2">
+        <div class="h5 mb-0">@L["Welcome"], @context.User.Identity?.Name</div>
+        <div class="text-body-secondary small">
+            @DateTime.Today.ToString("D", CultureInfo.CurrentCulture)
+            <HijriDate Value="DateTime.Today" Class="small d-block" />
+        </div>
+    </div>
+</AuthorizeView>
+
+@if (_pending > 0)
+{
+    <a class="list-item mx-3 mb-2 rounded-3 border" href="/more/sync">
+        <div class="avatar"><i class="bi bi-cloud-arrow-up text-primary"></i></div>
+        <div class="list-item-body">
+            <div class="list-item-primary">@L["Pending"]: @_pending</div>
+            <div class="list-item-secondary">@L["PendingOperationsHint"]</div>
+        </div>
+        <i class="bi bi-chevron-right chevron text-body-tertiary"></i>
+    </a>
+}
+
+<AuthorizeView Policy="Dashboard.View">
+    <div class="list-section">@L["Overview"]</div>
+    @if (_loading && _dash is null)
+    {
+        <Skeleton Rows="3" />
+    }
+    else if (_dash is null)
+    {
+        <div class="alert alert-light mx-3 my-3 small">@L["DashboardUnavailable"]</div>
+    }
+    else
+    {
+        <div class="px-3 py-3"><div class="row g-2">
+            <Kpi Label="@L["Dashboard.OccupancyRate"]" Value="@($"{_dash.OccupancyRate.ToString("N0", CultureInfo.CurrentCulture)}%")" />
+            <Kpi Label="@L["Dashboard.AvailableBeds"]" Value="@_dash.AvailableBeds.ToString("N0", CultureInfo.CurrentCulture)" Hint="@($"{L["Dashboard.TotalBeds"]}: {_dash.TotalBeds.ToString("N0", CultureInfo.CurrentCulture)}")" />
+            <Kpi Label="@L["Dashboard.BedsUnderMaintenance"]" Value="@_dash.BedsUnderMaintenance.ToString("N0", CultureInfo.CurrentCulture)" />
+            <Kpi Label="@L["Dashboard.OpenMaintenanceRequests"]" Value="@_dash.OpenMaintenanceRequests.ToString("N0", CultureInfo.CurrentCulture)" Hint="@($"{L["Dashboard.OverdueMaintenanceRequests"]}: {_dash.OverdueMaintenanceRequests.ToString("N0", CultureInfo.CurrentCulture)}")" />
+            <Kpi Label="@L["Dashboard.OperationalCapacity"]" Value="@_dash.OperationalCapacity.ToString("N0", CultureInfo.CurrentCulture)" />
+            <Kpi Label="@L["Dashboard.WorkersExpectedToCheckOut"]" Value="@_dash.WorkersExpectedToCheckOut.ToString("N0", CultureInfo.CurrentCulture)" />
+        </div></div>
+    }
+</AuthorizeView>
+
+<AuthorizeView Policy="Inventory.View">
+    <div class="list-section">@L["MyBuildings"]</div>
+    @if (_buildings is null)
+    {
+        <Skeleton Rows="3" />
+    }
+    else if (_buildings.Count == 0)
+    {
+        <EmptyState Icon="bi-buildings" Title="@L["NoBuildings"]" Text="@L["NoBuildingsHint"]" />
+    }
+    else
+    {
+        <div class="list">
+            @foreach (var b in _buildings)
+            {
+                <ListItem Href="@($"/inventory/buildings/{b.BuildingId}")">
+                    <Leading><span class="avatar">@b.Code</span></Leading>
+                    <Primary>@b.Name</Primary>
+                    <Secondary>@b.OccupiedBeds / @b.TotalBeds @L["Beds"] · @b.TotalRooms @L["Rooms"]</Secondary>
+                    <Trailing>
+                        @if (b.SnapshotAtUtc is null) { <span class="chip chip-sm status-out-of-service">@L["NotDownloaded"]</span> }
+                        else { <span class="chip chip-sm status-available"><i class="bi bi-download"></i> @TimeText.Ago(b.SnapshotAtUtc.Value, L)</span> }
+                    </Trailing>
+                </ListItem>
+            }
+        </div>
+    }
+</AuthorizeView>
+
+@code {
+    private DashboardSummaryDto? _dash;
+    private List<CachedBuilding>? _buildings;
+    private int _pending;
+    private bool _loading;
+
+    protected override Task OnInitializedAsync() => LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        _loading = true;
+        try
+        {
+            try { _pending = await Sync.PendingCountAsync(); } catch { _pending = 0; }
+            try { _buildings = await Inventory.GetBuildingsAsync(); } catch { _buildings ??= []; }
+            try { _dash = await Api.GetDashboardAsync(); } catch { /* offline: keep last */ }
+        }
+        finally { _loading = false; }
+    }
+}

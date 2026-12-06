@@ -1,0 +1,14 @@
+@* One bottom-tab destination. NavLink adds "active"; CSS swaps the outline/fill icon. *@
+<NavLink href="@Href" class="@($"tab-item{(Emphasis ? " tab-item-emphasis" : "")}")" Match="@(Href == "/" ? NavLinkMatch.All : NavLinkMatch.Prefix)" aria-label="@Label">
+    <i class="bi @Icon icon-outline" aria-hidden="true"></i>
+    <i class="bi @(ActiveIcon ?? Icon) icon-fill" aria-hidden="true"></i>
+    <span>@Label</span>
+</NavLink>
+
+@code {
+    [Parameter, EditorRequired] public string Href { get; set; } = "/";
+    [Parameter, EditorRequired] public string Icon { get; set; } = "";
+    [Parameter] public string? ActiveIcon { get; set; }
+    [Parameter, EditorRequired] public string Label { get; set; } = "";
+    [Parameter] public bool Emphasis { get; set; }
+}

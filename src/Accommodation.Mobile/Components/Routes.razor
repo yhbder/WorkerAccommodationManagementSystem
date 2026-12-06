@@ -1,0 +1,27 @@
+﻿@* Hybrid: always interactive, no render modes. Authentication state is cascaded via AddCascadingAuthenticationState(). *@
+<Router AppAssembly="typeof(MauiProgram).Assembly">
+    <Found Context="routeData">
+        <AuthorizeRouteView RouteData="routeData" DefaultLayout="typeof(Layout.MainLayout)">
+            <NotAuthorized>
+                @if (context.User.Identity?.IsAuthenticated != true)
+                {
+                    <RedirectToLogin />
+                }
+                else
+                {
+                    <LayoutView Layout="typeof(Layout.MainLayout)">
+                        <AccessDenied />
+                    </LayoutView>
+                }
+            </NotAuthorized>
+            <Authorizing>
+                <Splash />
+            </Authorizing>
+        </AuthorizeRouteView>
+    </Found>
+    <NotFound>
+        <LayoutView Layout="typeof(Layout.MainLayout)">
+            <Pages.NotFound />
+        </LayoutView>
+    </NotFound>
+</Router>

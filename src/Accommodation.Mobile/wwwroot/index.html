@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="en" data-bs-theme="light">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+    <title>CPC Accommodation</title>
+    <base href="/" />
+
+    <!-- Bootstrap: LTR by default; swapped to the RTL build before first paint when the culture is RTL.
+         Exactly one Bootstrap stylesheet is ever loaded. Both files come from the same Bootstrap release. -->
+    <link id="bs-css" rel="stylesheet" href="lib/bootstrap/dist/css/bootstrap.min.css" />
+    <link rel="stylesheet" href="lib/bootstrap-icons/font/bootstrap-icons.min.css" />
+    <link rel="stylesheet" href="app.css" />
+    <link rel="stylesheet" href="Accommodation.Mobile.styles.css" />
+    <link rel="icon" href="data:,">
+    <script>
+        // Mirrors written by the app (CultureService / ThemeService) so the very first paint
+        // already has the right direction and theme. See references/localization.md in the skill.
+        (function () {
+            try {
+                var dir = localStorage.getItem('app_dir') || 'ltr';
+                document.documentElement.setAttribute('dir', dir);
+                if (dir === 'rtl') {
+                    document.getElementById('bs-css').href = 'lib/bootstrap/dist/css/bootstrap.rtl.min.css';
+                }
+                var lang = localStorage.getItem('app_lang');
+                if (lang) document.documentElement.setAttribute('lang', lang);
+                var theme = localStorage.getItem('app_theme');
+                if (theme === 'dark' || theme === 'light') document.documentElement.setAttribute('data-bs-theme', theme);
+            } catch (e) { /* storage unavailable: defaults apply */ }
+        })();
+    </script>
+</head>
+
+<body>
+    <div class="status-bar-safe-area"></div>
+
+    <div id="app">
+        <div class="app-splash"><div class="spinner-border text-primary" role="status"></div></div>
+    </div>
+
+    <div id="blazor-error-ui" data-nosnippet>
+        An unhandled error has occurred.
+        <a href="." class="reload">Reload</a>
+        <span class="dismiss">🗙</span>
+    </div>
+
+    <script src="js/app.js"></script>
+    <script src="_framework/blazor.webview.js" autostart="false"></script>
+</body>
+
+</html>

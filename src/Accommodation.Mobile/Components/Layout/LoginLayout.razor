@@ -1,0 +1,19 @@
+@inherits LayoutComponentBase
+@inject IStringLocalizer<SharedResource> L
+
+@* Standalone surface: no tab bar, no app bar, no sidebar. Language can be changed before signing in. *@
+<div class="login-shell d-flex flex-column" style="min-height:100dvh; padding: var(--safe-top) 1rem var(--safe-bottom);">
+    <header class="d-flex justify-content-end py-2">
+        <CultureSelector Compact="true" />
+    </header>
+    <main class="flex-grow-1 d-flex flex-column justify-content-center w-100 mx-auto" style="max-width: 420px;">
+        <div class="text-center mb-4">
+            <div class="d-inline-grid place-items-center rounded-4 bg-primary text-white" style="width:72px;height:72px;display:inline-grid;place-items:center;">
+                <i class="bi bi-buildings" style="font-size:2rem"></i>
+            </div>
+            <div class="h5 mt-3 mb-0">@L["AppName"]</div>
+        </div>
+        @Body
+    </main>
+    <ToastHost />
+</div>

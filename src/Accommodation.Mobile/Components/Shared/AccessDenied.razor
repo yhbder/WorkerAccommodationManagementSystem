@@ -1,0 +1,6 @@
+@inject IStringLocalizer<SharedResource> L
+
+<AppBar Title="@L["AccessDenied"]" ShowBack="true" BackHref="/" />
+<EmptyState Icon="bi-shield-lock" Title="@L["AccessDenied"]" Text="@L["AccessDeniedHint"]">
+    <a class="btn btn-primary" href="/">@L["Home"]</a>
+</EmptyState>

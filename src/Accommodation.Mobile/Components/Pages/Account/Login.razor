@@ -1,0 +1,89 @@
+@page "/login"
+@layout LoginLayout
+@inject IAccountService Account
+@inject NavigationManager Nav
+@inject IStringLocalizer<SharedResource> L
+
+@* Interactive login (Hybrid has no SSR/cookie trap). Tokens land in SecureStorage via AuthSession. *@
+<h1 class="h4 mb-4 text-center">@L["SignIn"]</h1>
+
+@if (_mfaToken is null)
+{
+    <EditForm Model="Input" OnValidSubmit="SignInAsync">
+        <DataAnnotationsValidator />
+        <div class="mb-3">
+            <label class="form-label" for="user">@L["EmailOrEmployeeNumber"]</label>
+            <InputText id="user" class="form-control form-control-lg" @bind-Value="Input.User" autocomplete="username" autocapitalize="none" />
+            <ValidationMessage For="() => Input.User" />
+        </div>
+        <div class="mb-3">
+            <label class="form-label" for="pwd">@L["Password"]</label>
+            <div class="input-group input-group-lg">
+                <InputText id="pwd" type="@(_showPassword ? "text" : "password")" class="form-control" @bind-Value="Input.Password" autocomplete="current-password" />
+                <button type="button" class="btn btn-outline-secondary" @onclick="() => _showPassword = !_showPassword" aria-label="@L["ShowPassword"]">
+                    <i class="bi @(_showPassword ? "bi-eye-slash" : "bi-eye")"></i>
+                </button>
+            </div>
+            <ValidationMessage For="() => Input.Password" />
+        </div>
+        @if (_errorKey is not null) { <div class="alert alert-danger py-2">@L[_errorKey]</div> }
+        <button type="submit" class="btn btn-primary btn-lg w-100" disabled="@_busy">
+            @if (_busy) { <span class="spinner-border spinner-border-sm me-2"></span> }
+            @L["SignIn"]
+        </button>
+        <div class="text-center mt-3"><a href="/forgot-password">@L["ForgotPassword"]</a></div>
+    </EditForm>
+}
+else
+{
+    <p class="text-center text-body-secondary">@L["EnterMfaCode"]</p>
+    <input class="form-control form-control-lg text-center fs-2 mb-3 ltr" inputmode="numeric" autocomplete="one-time-code" maxlength="6" @bind="_code" @bind:event="oninput" />
+    @if (_errorKey is not null) { <div class="alert alert-danger py-2">@L[_errorKey]</div> }
+    <button type="button" class="btn btn-primary btn-lg w-100" @onclick="MfaAsync" disabled="@(_busy || (_code?.Length ?? 0) < 6)">
+        @if (_busy) { <span class="spinner-border spinner-border-sm me-2"></span> }
+        @L["Verify"]
+    </button>
+    <button type="button" class="btn btn-link w-100 mt-2" @onclick="() => { _mfaToken = null; _errorKey = null; }">@L["BackToSignIn"]</button>
+}
+
+@code {
+    [SupplyParameterFromQuery] public string? ReturnUrl { get; set; }
+
+    private LoginModel Input { get; } = new();
+    private string? _errorKey, _mfaToken, _code;
+    private bool _busy, _showPassword;
+
+    private async Task SignInAsync()
+    {
+        _busy = true; _errorKey = null;
+        var r = await Account.LoginAsync(Input.User.Trim(), Input.Password);
+        _busy = false;
+        if (r.MfaRequired) { _mfaToken = r.MfaToken; return; }
+        if (!r.Succeeded) { _errorKey = r.ErrorKey ?? "Login.InvalidCredentials"; return; }
+        Done();
+    }
+
+    private async Task MfaAsync()
+    {
+        _busy = true; _errorKey = null;
+        var r = await Account.CompleteMfaAsync(_mfaToken!, _code ?? "");
+        _busy = false;
+        if (!r.Succeeded) { _errorKey = r.ErrorKey ?? "Login.InvalidCode"; return; }
+        Done();
+    }
+
+    private void Done()
+    {
+        var target = string.IsNullOrWhiteSpace(ReturnUrl) || ReturnUrl.StartsWith("login") ? "/" : "/" + ReturnUrl.TrimStart('/');
+        Nav.NavigateTo(target, replace: true);
+    }
+
+    public sealed class LoginModel
+    {
+        [Required(ErrorMessageResourceType = typeof(ValidationText), ErrorMessageResourceName = nameof(ValidationText.Required))]
+        public string User { get; set; } = "";
+
+        [Required(ErrorMessageResourceType = typeof(ValidationText), ErrorMessageResourceName = nameof(ValidationText.Required))]
+        public string Password { get; set; } = "";
+    }
+}

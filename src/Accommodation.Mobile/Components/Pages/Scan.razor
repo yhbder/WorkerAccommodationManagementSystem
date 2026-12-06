@@ -1,0 +1,78 @@
+@page "/scan"
+@attribute [Authorize(Policy = "Maintenance.View")]
+@inject ScanService Scanner
+@inject AccommodationApiClient Api
+@inject InventoryStore Inventory
+@inject IConnectivity Net
+@inject ToastService Toasts
+@inject IStringLocalizer<SharedResource> L
+
+<AppBar Title="@L["Scan"]" />
+
+@if (_result is null)
+{
+    <EmptyState Icon="bi-qr-code-scan" Title="@L["ScanRoomQr"]" Text="@L["ScanHint"]">
+        <button type="button" class="btn btn-primary btn-lg px-4" @onclick="ScanAsync" disabled="@_busy">
+            @if (_busy) { <span class="spinner-border spinner-border-sm me-2"></span> } else { <i class="bi bi-camera me-2"></i> }
+            @L["ScanRoomQr"]
+        </button>
+    </EmptyState>
+}
+else
+{
+    <div class="page-pad">
+        <div class="small text-body-secondary mb-1">@L["ScanResult"]</div>
+        <div class="card mb-3">
+            <div class="card-body d-flex align-items-center gap-3">
+                <span class="avatar ltr">@_result.RoomNumber</span>
+                <div>
+                    <div class="fw-semibold">@L["Room"] <span class="ltr">@_result.RoomNumber</span></div>
+                    <div class="small text-body-secondary">@_result.BuildingName <span class="ltr">(@_result.BuildingCode)</span> · @L["Floor"] @_result.FloorNumber</div>
+                </div>
+            </div>
+        </div>
+        <div class="d-grid gap-2">
+            <AuthorizeView Policy="Maintenance.Edit">
+                <a class="btn btn-primary btn-lg" href="/maintenance/new?buildingId=@_result.BuildingId&roomId=@_result.RoomId"><i class="bi bi-tools me-2"></i>@L["ReportIssue"]</a>
+            </AuthorizeView>
+            <AuthorizeView Policy="Inventory.Edit">
+                <a class="btn btn-outline-primary btn-lg" href="/inventory/rooms/@_result.RoomId"><i class="bi bi-grid-3x3-gap me-2"></i>@L["CountRoom"]</a>
+            </AuthorizeView>
+            <button type="button" class="btn btn-link" @onclick="() => _result = null">@L["ScanAgain"]</button>
+        </div>
+    </div>
+}
+
+@code {
+    private RoomQrResolutionDto? _result;
+    private bool _busy;
+
+    private async Task ScanAsync()
+    {
+        _busy = true;
+        try
+        {
+            var text = await Scanner.ScanAsync();
+            if (text is null) return;                                     // cancelled or camera denied
+            if (!RoomQr.TryParse(text, out var token)) { Toasts.Error(L["NotARoomCode"]); return; }
+
+            if (Net.NetworkAccess == NetworkAccess.Internet)
+            {
+                try { _result = await Api.ResolveRoomQrAsync(token); } catch { }
+            }
+            if (_result is null)
+            {
+                // Offline (or unknown to the API): fall back to the cached snapshot.
+                var room = await Inventory.FindRoomByQrAsync(token);
+                if (room is not null)
+                {
+                    var b = await Inventory.GetBuildingAsync(room.BuildingId);
+                    var f = await Inventory.GetFloorAsync(room.FloorId);
+                    _result = new RoomQrResolutionDto(room.RoomId, room.Number, room.BuildingId, b?.Code ?? "", b?.Name ?? "", f?.Number ?? 0);
+                }
+            }
+            if (_result is null) Toasts.Error(L["RoomNotFound"]);
+        }
+        finally { _busy = false; }
+    }
+}

@@ -1,0 +1,161 @@
+using System.Text.Json;
+using Accommodation.Contracts.Inventory;
+using Accommodation.Contracts.Maintenance;
+using Accommodation.Mobile.Services.Api;
+
+namespace Accommodation.Mobile.Services.Data;
+
+public sealed record MaintenanceStatusOp(Guid RequestId, ChangeMaintenanceStatusRequest Request);
+
+/// <summary>
+/// Outbox for writes made in the field. Each operation keeps the id generated on the device
+/// and sends it as Idempotency-Key, so a retry after a timeout never creates a second record.
+/// </summary>
+public sealed class SyncQueue
+{
+    public static class Kinds
+    {
+        public const string InventoryReport = "InventoryReport";
+        public const string MaintenanceCreate = "MaintenanceCreate";
+        public const string MaintenanceStatus = "MaintenanceStatus";
+    }
+
+    private readonly LocalDb _db;
+    private readonly AccommodationApiClient _api;
+    private readonly IConnectivity _net;
+    private readonly SemaphoreSlim _flushGate = new(1, 1);
+    private const int MaxAttempts = 8;
+
+    public SyncQueue(LocalDb db, AccommodationApiClient api, IConnectivity net)
+    {
+        _db = db;
+        _api = api;
+        _net = net;
+        _net.ConnectivityChanged += (_, e) => { if (e.NetworkAccess == NetworkAccess.Internet) _ = FlushAsync(); };
+    }
+
+    public event Action? Changed;
+    public bool IsFlushing { get; private set; }
+
+    public async Task<int> PendingCountAsync()
+    {
+        var c = await _db.TryGetAsync();
+        return c is null ? 0 : await c.Table<PendingOperation>().CountAsync();
+    }
+
+    public async Task<List<PendingOperation>> PendingAsync()
+    {
+        var c = await _db.TryGetAsync();
+        return c is null ? [] : await c.Table<PendingOperation>().OrderBy(o => o.CreatedAtUtc).ToListAsync();
+    }
+
+    public async Task<Guid> EnqueueAsync<T>(string kind, T payload, string summary)
+    {
+        var c = await _db.GetAsync();
+        var op = new PendingOperation
+        {
+            Id = Guid.NewGuid(),
+            Kind = kind,
+            PayloadJson = JsonSerializer.Serialize(payload, ApiJson.Options),
+            Summary = summary,
+            CreatedAtUtc = DateTime.UtcNow
+        };
+        await c.InsertAsync(op);
+        Changed?.Invoke();
+        _ = FlushAsync();
+        return op.Id;
+    }
+
+    public async Task RetryAsync(Guid id)
+    {
+        var c = await _db.TryGetAsync();
+        if (c is null) return;
+        var op = await c.FindAsync<PendingOperation>(id);
+        if (op is null) return;
+        op.NeedsAttention = false;
+        op.Attempts = 0;
+        await c.UpdateAsync(op);
+        await FlushAsync();
+    }
+
+    public async Task DiscardAsync(Guid id)
+    {
+        var c = await _db.TryGetAsync();
+        if (c is null) return;
+        await c.DeleteAsync<PendingOperation>(id);
+        Changed?.Invoke();
+    }
+
+    public async Task FlushAsync(CancellationToken ct = default)
+    {
+        if (_net.NetworkAccess != NetworkAccess.Internet) return;
+        var c = await _db.TryGetAsync();
+        if (c is null) return;
+        if (!await _flushGate.WaitAsync(0, ct)) return;         // already flushing
+
+        IsFlushing = true;
+        Changed?.Invoke();
+        try
+        {
+            var ops = await c.Table<PendingOperation>().Where(o => !o.NeedsAttention).OrderBy(o => o.CreatedAtUtc).ToListAsync();
+            foreach (var op in ops)
+            {
+                ct.ThrowIfCancellationRequested();
+                var (ok, transient, error) = await SendAsync(op, ct);
+                if (ok)
+                {
+                    await c.DeleteAsync(op);
+                }
+                else
+                {
+                    op.Attempts++;
+                    op.LastError = error;
+                    op.NeedsAttention = !transient || op.Attempts >= MaxAttempts;
+                    await c.UpdateAsync(op);
+                    if (transient) break;                         // connection problem: stop, try later
+                }
+                Changed?.Invoke();
+            }
+        }
+        catch (OperationCanceledException) { }
+        finally
+        {
+            IsFlushing = false;
+            _flushGate.Release();
+            Changed?.Invoke();
+        }
+    }
+
+    private async Task<(bool ok, bool transient, string? error)> SendAsync(PendingOperation op, CancellationToken ct)
+    {
+        try
+        {
+            switch (op.Kind)
+            {
+                case Kinds.InventoryReport:
+                {
+                    var req = JsonSerializer.Deserialize<SubmitInventoryRequest>(op.PayloadJson, ApiJson.Options)!;
+                    var r = await _api.SubmitInventoryAsync(req, op.Id, ct);
+                    return (r.Ok, r.IsTransient, r.Title);
+                }
+                case Kinds.MaintenanceCreate:
+                {
+                    var req = JsonSerializer.Deserialize<CreateMaintenanceRequest>(op.PayloadJson, ApiJson.Options)!;
+                    var r = await _api.CreateMaintenanceAsync(req, op.Id, ct);
+                    return (r.Ok, r.IsTransient, r.Title);
+                }
+                case Kinds.MaintenanceStatus:
+                {
+                    var s = JsonSerializer.Deserialize<MaintenanceStatusOp>(op.PayloadJson, ApiJson.Options)!;
+                    var r = await _api.ChangeMaintenanceStatusAsync(s.RequestId, s.Request, op.Id, ct);
+                    return (r.Ok, r.IsTransient, r.Title);
+                }
+                default:
+                    return (true, false, null);                   // unknown kind: drop it
+            }
+        }
+        catch (HttpRequestException ex) { return (false, true, ex.Message); }
+        catch (TaskCanceledException) { return (false, true, "Timeout"); }
+        catch (Exception ex) { return (false, false, ex.Message); }
+    }
+}

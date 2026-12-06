@@ -1,0 +1,179 @@
+@page "/maintenance/new"
+@attribute [Authorize(Policy = "Maintenance.Edit")]
+@inject AccommodationApiClient Api
+@inject InventoryStore Inventory
+@inject SyncQueue Sync
+@inject ToastService Toasts
+@inject IConnectivity Net
+@inject NavigationManager Nav
+@inject IStringLocalizer<SharedResource> L
+
+<AppBar Title="@L["NewMaintenanceRequest"]" ShowBack="true" BackHref="/maintenance" />
+
+<EditForm Model="Model" OnValidSubmit="SubmitAsync" class="form-page">
+    <DataAnnotationsValidator />
+    <div class="form-page-body">
+        <div class="mb-3">
+            <label class="form-label" for="building">@L["Building"]</label>
+            <InputSelect id="building" class="form-select form-select-lg" Value="Model.BuildingId" ValueExpression="() => Model.BuildingId" ValueChanged="(Guid? v) => OnBuildingChanged(v)">
+                <option value="">@L["SelectBuilding"]</option>
+                @foreach (var b in _buildings) { <option value="@b.BuildingId">@b.Code · @b.Name</option> }
+            </InputSelect>
+            <ValidationMessage For="() => Model.BuildingId" />
+        </div>
+
+        <div class="mb-3">
+            <label class="form-label" for="room">@L["Room"]</label>
+            <button type="button" id="room" class="form-control form-control-lg text-start d-flex align-items-center" @onclick="() => _roomSheet = true" disabled="@(Model.BuildingId is null)">
+                <span class="flex-grow-1 @(_room is null ? "text-body-secondary" : "ltr")">@(_room is null ? L["SelectRoom"] : _room.Number)</span>
+                <i class="bi bi-chevron-down"></i>
+            </button>
+        </div>
+
+        <div class="row g-3 mb-3">
+            <div class="col-12 col-md-6">
+                <label class="form-label" for="cat">@L["Category"]</label>
+                <InputSelect id="cat" class="form-select form-select-lg" @bind-Value="Model.Category">
+                    @foreach (var c in Enum.GetValues<MaintenanceCategory>()) { <option value="@c">@L[$"MaintenanceCategory.{c}"]</option> }
+                </InputSelect>
+            </div>
+            <div class="col-12 col-md-6">
+                <label class="form-label" for="prio">@L["Priority"]</label>
+                <InputSelect id="prio" class="form-select form-select-lg" @bind-Value="Model.Priority">
+                    @foreach (var p in Enum.GetValues<MaintenancePriority>()) { <option value="@p">@L[$"MaintenancePriority.{p}"]</option> }
+                </InputSelect>
+            </div>
+        </div>
+
+        <div class="mb-3">
+            <label class="form-label" for="desc">@L["Description"]</label>
+            <InputTextArea id="desc" class="form-control form-control-lg" rows="4" @bind-Value="Model.Description" />
+            <ValidationMessage For="() => Model.Description" />
+        </div>
+
+        <div class="form-check form-switch mb-3">
+            <InputCheckbox id="affects" class="form-check-input" @bind-Value="Model.AffectsBedAvailability" />
+            <label class="form-check-label" for="affects">@L["AffectsBedAvailability"]</label>
+            <div class="form-text">@L["AffectsBedAvailabilityHint"]</div>
+        </div>
+
+        <div class="mb-3">
+            <div class="form-label">@L["Photos"]</div>
+            <PhotoStrip @bind-Value="_photos" />
+        </div>
+    </div>
+
+    <div class="form-page-footer">
+        <button type="submit" class="btn btn-primary btn-lg w-100" disabled="@_busy">
+            @if (_busy) { <span class="spinner-border spinner-border-sm me-2"></span> }
+            @L["Submit"]
+        </button>
+    </div>
+</EditForm>
+
+<BottomSheet @bind-Open="_roomSheet" Title="@L["SelectRoom"]">
+    <input type="search" class="form-control form-control-lg mb-2" placeholder="@L["Search"]" @bind="_roomSearch" @bind:event="oninput" />
+    <div class="list" style="max-height: 55dvh; overflow: auto;">
+        @foreach (var r in _rooms.Where(r => string.IsNullOrWhiteSpace(_roomSearch) || r.Number.Contains(_roomSearch.Trim(), StringComparison.OrdinalIgnoreCase)).Take(200))
+        {
+            <ListItem OnClick="() => PickRoom(r)" ShowChevron="false">
+                <Leading><span class="avatar ltr">@r.Number</span></Leading>
+                <Primary>@L["Room"] <span class="ltr">@r.Number</span></Primary>
+                <Secondary>@L[$"RoomType.{r.Type}"] · @r.Capacity @L["Beds"]</Secondary>
+                <Trailing><StatusChip Bed="r.Status" Small="true" /></Trailing>
+            </ListItem>
+        }
+        @if (_rooms.Count == 0) { <div class="text-body-secondary small p-3">@L["SnapshotRequiredHint"]</div> }
+    </div>
+</BottomSheet>
+
+@code {
+    [SupplyParameterFromQuery] public Guid? BuildingId { get; set; }
+    [SupplyParameterFromQuery] public Guid? RoomId { get; set; }
+
+    private FormModel Model { get; } = new();
+    private List<CachedBuilding> _buildings = [];
+    private List<CachedRoom> _rooms = [];
+    private CachedRoom? _room;
+    private List<CapturedPhoto> _photos = [];
+    private bool _busy, _roomSheet;
+    private string _roomSearch = "";
+
+    protected override async Task OnInitializedAsync()
+    {
+        try { _buildings = await Inventory.GetBuildingsAsync(false); } catch { }
+        if (BuildingId is not null) await OnBuildingChanged(BuildingId);
+        if (RoomId is not null)
+        {
+            _room = await Inventory.GetRoomAsync(RoomId.Value);
+            if (_room is not null && Model.BuildingId is null) await OnBuildingChanged(_room.BuildingId);
+        }
+    }
+
+    private async Task OnBuildingChanged(Guid? id)
+    {
+        Model.BuildingId = id;
+        _room = null;
+        _rooms = id is null ? [] : await Inventory.GetRoomsForBuildingAsync(id.Value);
+    }
+
+    private void PickRoom(CachedRoom r) { _room = r; _roomSheet = false; }
+
+    private async Task SubmitAsync()
+    {
+        _busy = true;
+        try
+        {
+            var online = Net.NetworkAccess == NetworkAccess.Internet;
+            var attachmentIds = new List<Guid>();
+            if (_photos.Count > 0 && online)
+            {
+                foreach (var p in _photos)
+                {
+                    var up = await Api.UploadPhotoAsync(new UploadPhotoRequest("MaintenanceRequest", null, Convert.ToBase64String(p.Bytes), p.ContentType, p.FileName));
+                    if (up.Ok && up.Value is not null) attachmentIds.Add(up.Value.Id);
+                    else Toasts.Show(L["UploadFailed"], ToastKind.Warning);
+                }
+            }
+            else if (_photos.Count > 0)
+            {
+                Toasts.Show(L["PhotosNeedConnection"], ToastKind.Warning);
+            }
+
+            var request = new CreateMaintenanceRequest(Model.BuildingId!.Value, _room?.RoomId, null, Model.Category, Model.Priority,
+                Model.Description.Trim(), Model.AffectsBedAvailability, attachmentIds.Count > 0 ? attachmentIds : null);
+
+            var result = online ? await Api.CreateMaintenanceAsync(request, Guid.NewGuid()) : ApiResult<MaintenanceRequestDto>.Offline();
+
+            if (result.Ok)
+            {
+                Toasts.Success(L["RequestCreated"]);
+                Nav.NavigateTo(result.Value is null ? "/maintenance" : $"/maintenance/{result.Value.Id}", replace: true);
+            }
+            else if (result.IsTransient)
+            {
+                var b = _buildings.FirstOrDefault(x => x.BuildingId == Model.BuildingId);
+                await Sync.EnqueueAsync(SyncQueue.Kinds.MaintenanceCreate, request, $"{b?.Code}{(_room is null ? "" : $" / {_room.Number}")}: {L[$"MaintenanceCategory.{Model.Category}"]}");
+                Toasts.Show(L["RequestQueued"], ToastKind.Info);
+                Nav.NavigateTo("/maintenance", replace: true);
+            }
+            else
+            {
+                Toasts.Error(result.Title ?? L["RequestFailed"]);
+            }
+        }
+        finally { _busy = false; }
+    }
+
+    public sealed class FormModel
+    {
+        [Required(ErrorMessageResourceType = typeof(ValidationText), ErrorMessageResourceName = nameof(ValidationText.Required))]
+        public Guid? BuildingId { get; set; }
+        public MaintenanceCategory Category { get; set; } = MaintenanceCategory.Other;
+        public MaintenancePriority Priority { get; set; } = MaintenancePriority.Normal;
+        [Required(ErrorMessageResourceType = typeof(ValidationText), ErrorMessageResourceName = nameof(ValidationText.Required))]
+        [StringLength(1000, ErrorMessageResourceType = typeof(ValidationText), ErrorMessageResourceName = nameof(ValidationText.MaxLength))]
+        public string Description { get; set; } = "";
+        public bool AffectsBedAvailability { get; set; }
+    }
+}

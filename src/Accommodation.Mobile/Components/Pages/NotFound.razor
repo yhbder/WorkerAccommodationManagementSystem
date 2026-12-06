@@ -1,0 +1,7 @@
+﻿@page "/not-found"
+@inject IStringLocalizer<SharedResource> L
+
+<AppBar Title="@L["NotFound"]" ShowBack="true" BackHref="/" />
+<EmptyState Icon="bi-signpost-split" Title="@L["NotFound"]" Text="@L["NotFoundHint"]">
+    <a class="btn btn-primary" href="/">@L["Home"]</a>
+</EmptyState>

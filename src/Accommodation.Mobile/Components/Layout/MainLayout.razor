@@ -1,0 +1,68 @@
+﻿@inherits LayoutComponentBase
+@implements IDisposable
+@inject IStringLocalizer<SharedResource> L
+@inject NavigationManager Nav
+@inject IJSRuntime JS
+@inject BackButtonService Back
+@inject CultureService Cultures
+@inject ThemeService Theme
+@inject ViewportService Viewport
+@inject SyncQueue Sync
+
+<div class="app-shell">
+    @* >= md: icon rail; >= lg: full sidebar (CSS decides) *@
+    <nav class="side-nav d-none d-md-flex" aria-label="@L["MainNavigation"]">
+        <NavMenu />
+    </nav>
+
+    <div class="app-column">
+        <OfflineBanner />
+        <main class="app-content">
+            @Body
+        </main>
+    </div>
+
+    @* < md: bottom tab bar - the phone's primary navigation *@
+    <nav class="tab-bar d-md-none" aria-label="@L["MainNavigation"]">
+        <TabItem Href="/" Icon="bi-house-door" ActiveIcon="bi-house-door-fill" Label="@L["Home"]" />
+        <AuthorizeView Policy="Inventory.View">
+            <TabItem Href="/inventory" Icon="bi-grid-3x3-gap" ActiveIcon="bi-grid-3x3-gap-fill" Label="@L["Inventory"]" />
+        </AuthorizeView>
+        <AuthorizeView Policy="Maintenance.View">
+            <TabItem Href="/scan" Icon="bi-qr-code-scan" Label="@L["Scan"]" Emphasis="true" />
+            <TabItem Href="/maintenance" Icon="bi-tools" Label="@L["Maintenance"]" />
+        </AuthorizeView>
+        <TabItem Href="/more" Icon="bi-three-dots" Label="@L["More"]" />
+    </nav>
+
+    <ToastHost />
+</div>
+
+@code {
+    private static readonly string[] TabRoots = ["", "inventory", "maintenance", "scan", "more", "login"];
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender) return;
+
+        await Cultures.SyncMirrorAsync(JS);
+        await Theme.ApplyAsync();
+        await Viewport.InitAsync();
+
+        Back.NavigateBackFallback = OnBackPressed;
+        _ = Sync.FlushAsync();            // no-op when nobody is signed in
+    }
+
+    private bool OnBackPressed()
+    {
+        var route = Nav.ToBaseRelativePath(Nav.Uri).Split('?')[0].Trim('/');
+        if (TabRoots.Contains(route)) return false;          // at a root: let the OS leave the app
+        _ = InvokeAsync(() => JS.InvokeVoidAsync("app.back"));
+        return true;
+    }
+
+    public void Dispose()
+    {
+        if (Back.NavigateBackFallback == OnBackPressed) Back.NavigateBackFallback = null;
+    }
+}

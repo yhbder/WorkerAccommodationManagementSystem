@@ -1,0 +1,68 @@
+@page "/more/sync"
+@attribute [Authorize]
+@implements IDisposable
+@inject SyncQueue Sync
+@inject IConnectivity Net
+@inject IStringLocalizer<SharedResource> L
+
+<AppBar Title="@L["PendingOperations"]" ShowBack="true" BackHref="/more">
+    <Actions>
+        <button type="button" class="btn btn-icon" @onclick="() => Sync.FlushAsync()" aria-label="@L["SyncNow"]" disabled="@(Sync.IsFlushing || Net.NetworkAccess != NetworkAccess.Internet)">
+            @if (Sync.IsFlushing) { <span class="spinner-border spinner-border-sm"></span> } else { <i class="bi bi-arrow-repeat" aria-hidden="true"></i> }
+        </button>
+    </Actions>
+</AppBar>
+
+@if (_ops is null)
+{
+    <Skeleton Rows="3" />
+}
+else if (_ops.Count == 0)
+{
+    <EmptyState Icon="bi-cloud-check" Title="@L["AllSynced"]" Text="@L["NothingToSync"]" />
+}
+else
+{
+    <div class="list">
+        @foreach (var op in _ops)
+        {
+            <div class="list-item" style="cursor:default">
+                <span class="avatar"><i class="bi @(op.NeedsAttention ? "bi-exclamation-triangle text-danger" : "bi-cloud-arrow-up text-primary")"></i></span>
+                <div class="list-item-body">
+                    <div class="list-item-primary">@L[$"Op.{op.Kind}"] · <span class="ltr">@op.Summary</span></div>
+                    <div class="list-item-secondary">
+                        @L["CreatedAt"] @TimeText.Ago(op.CreatedAtUtc, L) · @L["Attempts"]: @op.Attempts
+                        @if (op.LastError is not null) { <text>· @op.LastError</text> }
+                    </div>
+                </div>
+                @if (op.NeedsAttention)
+                {
+                    <div class="list-item-trailing">
+                        <button type="button" class="btn btn-sm btn-outline-primary" @onclick="() => Sync.RetryAsync(op.Id)">@L["Retry"]</button>
+                        <button type="button" class="btn btn-sm btn-outline-danger" @onclick="() => Sync.DiscardAsync(op.Id)">@L["Discard"]</button>
+                    </div>
+                }
+            </div>
+        }
+    </div>
+}
+
+@code {
+    private List<PendingOperation>? _ops;
+
+    protected override async Task OnInitializedAsync()
+    {
+        Sync.Changed += OnChanged;
+        await RefreshAsync();
+    }
+
+    private void OnChanged() => _ = InvokeAsync(RefreshAsync);
+
+    private async Task RefreshAsync()
+    {
+        try { _ops = await Sync.PendingAsync(); } catch { _ops = []; }
+        StateHasChanged();
+    }
+
+    public void Dispose() => Sync.Changed -= OnChanged;
+}

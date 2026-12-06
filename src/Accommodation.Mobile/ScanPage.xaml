@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+             xmlns:zxing="clr-namespace:ZXing.Net.Maui.Controls;assembly=ZXing.Net.MAUI.Controls"
+             x:Class="Accommodation.Mobile.ScanPage"
+             Title="Scan"
+             BackgroundColor="Black">
+
+    <Grid>
+        <zxing:CameraBarcodeReaderView x:Name="Reader"
+                                       BarcodesDetected="OnBarcodesDetected"
+                                       IsTorchOn="{Binding Source={x:Reference TorchSwitch}, Path=IsToggled}" />
+
+        <!-- viewfinder frame -->
+        <Border WidthRequest="240" HeightRequest="240" StrokeThickness="3" Stroke="White"
+                BackgroundColor="Transparent" HorizontalOptions="Center" VerticalOptions="Center">
+            <Border.StrokeShape><RoundRectangle CornerRadius="16" /></Border.StrokeShape>
+        </Border>
+
+        <VerticalStackLayout VerticalOptions="End" Spacing="12" Padding="24,0,24,36">
+            <HorizontalStackLayout HorizontalOptions="Center" Spacing="8">
+                <Label Text="Torch" TextColor="White" VerticalOptions="Center" />
+                <Switch x:Name="TorchSwitch" />
+            </HorizontalStackLayout>
+            <Button Text="Cancel" Clicked="OnCancel" BackgroundColor="#33FFFFFF" TextColor="White" CornerRadius="24" HeightRequest="48" />
+        </VerticalStackLayout>
+    </Grid>
+</ContentPage>

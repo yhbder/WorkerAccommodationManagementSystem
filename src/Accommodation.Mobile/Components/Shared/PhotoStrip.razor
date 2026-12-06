@@ -1,0 +1,49 @@
+@inject PhotoService Photos
+@inject ToastService Toasts
+@inject IStringLocalizer<SharedResource> L
+
+@* Captured-but-not-yet-uploaded photos for a form. Camera first, gallery as fallback. *@
+<div class="photo-strip">
+    @foreach (var p in Value)
+    {
+        <div class="photo-thumb" @key="p">
+            <img src="@p.DataUrl" alt="" />
+            @if (!Disabled)
+            {
+                <button type="button" class="remove" aria-label="@L["RemovePhoto"]" @onclick="() => RemoveAsync(p)"><i class="bi bi-x-lg"></i></button>
+            }
+        </div>
+    }
+    @if (!Disabled && Value.Count < Max)
+    {
+        <button type="button" class="photo-add" @onclick="() => AddAsync(true)" aria-label="@L["TakePhoto"]"><i class="bi bi-camera"></i></button>
+        <button type="button" class="photo-add" @onclick="() => AddAsync(false)" aria-label="@L["ChooseFromGallery"]"><i class="bi bi-images"></i></button>
+    }
+</div>
+
+@code {
+    [Parameter] public List<CapturedPhoto> Value { get; set; } = [];
+    [Parameter] public EventCallback<List<CapturedPhoto>> ValueChanged { get; set; }
+    [Parameter] public int Max { get; set; } = 5;
+    [Parameter] public bool Disabled { get; set; }
+
+    private async Task AddAsync(bool camera)
+    {
+        try
+        {
+            var photo = await Photos.CaptureAsync(camera);
+            if (photo is null) return;
+            Value = [.. Value, photo];
+            await ValueChanged.InvokeAsync(Value);
+        }
+        catch (PermissionException) { Toasts.Error(L["CameraPermissionDenied"]); }
+        catch (FeatureNotSupportedException) { Toasts.Error(L["PhotoFailed"]); }
+        catch (Exception) { Toasts.Error(L["PhotoFailed"]); }
+    }
+
+    private async Task RemoveAsync(CapturedPhoto p)
+    {
+        Value = Value.Where(x => !ReferenceEquals(x, p)).ToList();
+        await ValueChanged.InvokeAsync(Value);
+    }
+}

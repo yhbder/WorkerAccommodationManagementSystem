@@ -1,0 +1,36 @@
+@implements IDisposable
+@inject BackButtonService Back
+
+@* Blazor-state bottom sheet (no bootstrap.bundle.js). Android back closes it first. *@
+@if (Open)
+{
+    <div class="sheet-backdrop" @onclick="CloseAsync"></div>
+    <div class="sheet" role="dialog" aria-modal="true" aria-label="@Title" @onkeydown="OnKeyDown">
+        <div class="sheet-handle"></div>
+        @if (!string.IsNullOrEmpty(Title))
+        {
+            <h2 class="sheet-title">@Title</h2>
+        }
+        <div class="sheet-body">@ChildContent</div>
+    </div>
+}
+
+@code {
+    [Parameter] public bool Open { get; set; }
+    [Parameter] public EventCallback<bool> OpenChanged { get; set; }
+    [Parameter] public string? Title { get; set; }
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+
+    protected override void OnInitialized() => Back.Register(this, () =>
+    {
+        if (!Open) return false;
+        _ = InvokeAsync(CloseAsync);
+        return true;
+    });
+
+    private Task CloseAsync() => OpenChanged.InvokeAsync(false);
+
+    private Task OnKeyDown(KeyboardEventArgs e) => e.Key == "Escape" ? CloseAsync() : Task.CompletedTask;
+
+    public void Dispose() => Back.Unregister(this);
+}

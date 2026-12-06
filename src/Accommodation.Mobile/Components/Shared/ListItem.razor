@@ -1,0 +1,42 @@
+@* Phone list row: leading avatar, primary/secondary text, trailing chip, chevron. Renders as a link or a button. *@
+@if (Href is not null)
+{
+    <a class="list-item" href="@Href">@Inner</a>
+}
+else
+{
+    <button type="button" class="list-item" @onclick="OnClick">@Inner</button>
+}
+
+@code {
+    [Parameter] public string? Href { get; set; }
+    [Parameter] public EventCallback OnClick { get; set; }
+    [Parameter] public RenderFragment? Leading { get; set; }
+    [Parameter, EditorRequired] public RenderFragment? Primary { get; set; }
+    [Parameter] public RenderFragment? Secondary { get; set; }
+    [Parameter] public RenderFragment? Trailing { get; set; }
+    [Parameter] public bool ShowChevron { get; set; } = true;
+
+    private RenderFragment Inner => __builder =>
+    {
+        if (Leading is not null)
+        {
+            <div class="list-item-leading">@Leading</div>
+        }
+        <div class="list-item-body">
+            <div class="list-item-primary">@Primary</div>
+            @if (Secondary is not null)
+            {
+                <div class="list-item-secondary">@Secondary</div>
+            }
+        </div>
+        @if (Trailing is not null)
+        {
+            <div class="list-item-trailing">@Trailing</div>
+        }
+        @if (ShowChevron)
+        {
+            <i class="bi bi-chevron-right chevron text-body-tertiary" aria-hidden="true"></i>
+        }
+    };
+}

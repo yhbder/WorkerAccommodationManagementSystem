@@ -1,0 +1,56 @@
+@page "/inventory"
+@attribute [Authorize(Policy = "Inventory.View")]
+@inject InventoryStore Inventory
+@inject ToastService Toasts
+@inject IStringLocalizer<SharedResource> L
+
+<AppBar Title="@L["Inventory"]" Subtitle="@L["Buildings"]">
+    <Actions>
+        <button type="button" class="btn btn-icon" @onclick="() => LoadAsync(true)" aria-label="@L["Refresh"]" disabled="@_loading">
+            <i class="bi bi-arrow-clockwise" aria-hidden="true"></i>
+        </button>
+    </Actions>
+</AppBar>
+
+@if (_buildings is null)
+{
+    <Skeleton />
+}
+else if (_buildings.Count == 0)
+{
+    <EmptyState Icon="bi-buildings" Title="@L["NoBuildings"]" Text="@L["NoBuildingsHint"]">
+        <button type="button" class="btn btn-primary" @onclick="() => LoadAsync(true)">@L["Refresh"]</button>
+    </EmptyState>
+}
+else
+{
+    <div class="list">
+        @foreach (var b in _buildings)
+        {
+            <ListItem Href="@($"/inventory/buildings/{b.BuildingId}")">
+                <Leading><span class="avatar">@b.Code</span></Leading>
+                <Primary>@b.Name</Primary>
+                <Secondary>@b.SiteName · @b.TotalRooms @L["Rooms"] · @b.OccupiedBeds / @b.TotalBeds @L["Beds"]</Secondary>
+                <Trailing>
+                    @if (b.SnapshotAtUtc is null) { <span class="chip chip-sm status-out-of-service">@L["NotDownloaded"]</span> }
+                    else { <span class="chip chip-sm status-available"><i class="bi bi-download"></i> @TimeText.Ago(b.SnapshotAtUtc.Value, L)</span> }
+                </Trailing>
+            </ListItem>
+        }
+    </div>
+}
+
+@code {
+    private List<CachedBuilding>? _buildings;
+    private bool _loading;
+
+    protected override Task OnInitializedAsync() => LoadAsync(true);
+
+    private async Task LoadAsync(bool refresh)
+    {
+        _loading = true;
+        try { _buildings = await Inventory.GetBuildingsAsync(refresh); }
+        catch (Exception) { _buildings ??= []; Toasts.Error(L["LoadFailed"]); }
+        finally { _loading = false; }
+    }
+}

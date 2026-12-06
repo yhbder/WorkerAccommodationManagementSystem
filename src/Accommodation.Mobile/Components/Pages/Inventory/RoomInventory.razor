@@ -1,0 +1,194 @@
+@page "/inventory/rooms/{RoomId:guid}"
+@attribute [Authorize(Policy = "Inventory.Edit")]
+@inject InventoryStore Inventory
+@inject ToastService Toasts
+@inject NavigationManager Nav
+@inject IStringLocalizer<SharedResource> L
+
+<AppBar Title="@(_room is null ? L["Room"] : $"{L["Room"]} {_room.Number}")" Subtitle="@_building?.Name" ShowBack="true"
+        BackHref="@(_room is null ? "/inventory" : $"/inventory/floors/{_room.FloorId}")" />
+
+@if (_beds is null)
+{
+    <Skeleton Rows="4" />
+}
+else
+{
+    <div class="form-page">
+        <div class="form-page-body p-0">
+            <div class="d-flex align-items-center justify-content-between px-3 pt-3">
+                <div class="text-body-secondary small">@L["BedsOf", Counted, _beds.Count]</div>
+                <div class="text-body-secondary small">@L["Capacity"]: @_room!.Capacity</div>
+            </div>
+
+            <div class="bed-map">
+                @foreach (var bed in _beds)
+                {
+                    var shown = bed.ObservedStatus ?? bed.ExpectedStatus;
+                    <button type="button" class="bed-cell @StatusCss.For(shown) @(bed.ObservedStatus is not null ? "counted" : "pending") @(bed.Discrepancy != DiscrepancyKind.None ? "discrepancy" : "")"
+                            @onclick="() => OpenBed(bed)" aria-label="@($"{bed.Code} {L[$"BedStatus.{shown}"]}")">
+                        <span class="bed-code ltr">@bed.Code</span>
+                        <i class="bi @StatusCss.Icon(shown)" aria-hidden="true"></i>
+                        @if (!string.IsNullOrEmpty(bed.ExpectedWorkerName)) { <span class="bed-worker">@bed.ExpectedWorkerName</span> }
+                    </button>
+                }
+            </div>
+
+            <div class="legend">
+                @foreach (var s in Enum.GetValues<BedStatus>())
+                {
+                    <span class="@StatusCss.For(s)"><i class="dot"></i> @L[$"BedStatus.{s}"]</span>
+                }
+                <span><i class="bi bi-check-circle-fill"></i> @L["Counted"]</span>
+            </div>
+
+            <div class="px-3">
+                <label class="form-label" for="roomnote">@L["Note"]</label>
+                <textarea id="roomnote" class="form-control" rows="2" @bind="_roomNote"></textarea>
+            </div>
+        </div>
+
+        <div class="form-page-footer d-grid gap-2" style="grid-template-columns: 1fr 1fr;">
+            <button type="button" class="btn btn-outline-primary btn-lg" @onclick="ConfirmAllAsync" disabled="@(Counted == _beds.Count)">@L["ConfirmAllExpected"]</button>
+            <button type="button" class="btn btn-primary btn-lg" @onclick="SubmitAsync" disabled="@(Counted == 0 || _busy)">
+                @if (_busy) { <span class="spinner-border spinner-border-sm me-2"></span> }
+                @L["SubmitRoom"]
+            </button>
+        </div>
+    </div>
+}
+
+<BottomSheet @bind-Open="_sheetOpen" Title="@(_selected is null ? "" : $"{L["Bed"]} {_selected.Code}")">
+    @if (_selected is not null)
+    {
+        <div class="mb-3">
+            <div class="small text-body-secondary mb-1">@L["Expected"]</div>
+            <div class="d-flex align-items-center gap-2">
+                <StatusChip Bed="_selected.ExpectedStatus" />
+                @if (!string.IsNullOrEmpty(_selected.ExpectedWorkerName))
+                {
+                    <span class="small">@_selected.ExpectedWorkerName <span class="text-body-secondary ltr">@_selected.ExpectedEmployeeNumber</span></span>
+                }
+            </div>
+        </div>
+
+        <div class="mb-3">
+            <div class="small text-body-secondary mb-1">@L["Observed"]</div>
+            <div class="d-grid gap-2" style="grid-template-columns: repeat(2, 1fr);">
+                @foreach (var s in Enum.GetValues<BedStatus>())
+                {
+                    <button type="button" class="btn @(s == _observed ? "btn-primary" : "btn-outline-secondary") text-start" @onclick="() => _observed = s">
+                        <i class="bi @StatusCss.Icon(s) me-1"></i> @L[$"BedStatus.{s}"]
+                    </button>
+                }
+            </div>
+        </div>
+
+        <div class="mb-3">
+            <label class="form-label" for="disc">@L["Discrepancy"]</label>
+            <select id="disc" class="form-select form-select-lg" @bind="_discrepancy">
+                @foreach (var d in Enum.GetValues<DiscrepancyKind>())
+                {
+                    <option value="@d">@L[$"Discrepancy.{d}"]</option>
+                }
+            </select>
+        </div>
+
+        @if (_discrepancy is DiscrepancyKind.WrongWorker or DiscrepancyKind.BedOccupiedButExpectedEmpty)
+        {
+            <div class="mb-3">
+                <label class="form-label" for="emp">@L["ObservedEmployeeNumber"]</label>
+                <input id="emp" class="form-control form-control-lg ltr" inputmode="numeric" @bind="_employeeNumber" />
+            </div>
+        }
+
+        <div class="mb-3">
+            <label class="form-label" for="bednote">@L["Note"]</label>
+            <textarea id="bednote" class="form-control" rows="2" @bind="_note"></textarea>
+        </div>
+
+        <button type="button" class="btn btn-primary btn-lg w-100" @onclick="SaveBedAsync">@L["Save"]</button>
+    }
+</BottomSheet>
+
+@code {
+    [Parameter] public Guid RoomId { get; set; }
+
+    private CachedRoom? _room;
+    private CachedBuilding? _building;
+    private List<CachedBed>? _beds;
+    private string? _roomNote;
+    private bool _busy;
+
+    private bool _sheetOpen;
+    private CachedBed? _selected;
+    private BedStatus _observed;
+    private DiscrepancyKind _discrepancy;
+    private string? _employeeNumber, _note;
+
+    private int Counted => _beds?.Count(b => b.ObservedStatus is not null) ?? 0;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        _room = await Inventory.GetRoomAsync(RoomId);
+        _building = _room is null ? null : await Inventory.GetBuildingAsync(_room.BuildingId);
+        _beds = await Inventory.GetBedsAsync(RoomId);
+    }
+
+    private void OpenBed(CachedBed bed)
+    {
+        _selected = bed;
+        _observed = bed.ObservedStatus ?? bed.ExpectedStatus;
+        _discrepancy = bed.Discrepancy;
+        _employeeNumber = bed.ObservedEmployeeNumber;
+        _note = bed.Note;
+        _sheetOpen = true;
+    }
+
+    private async Task SaveBedAsync()
+    {
+        if (_selected is null) return;
+        if (_discrepancy == DiscrepancyKind.None && _observed != _selected.ExpectedStatus)
+        {
+            // Observed differs from expected: force a discrepancy classification.
+            _discrepancy = _observed == BedStatus.Available && _selected.ExpectedStatus == BedStatus.Occupied
+                ? DiscrepancyKind.BedEmptyButExpectedOccupied
+                : _observed == BedStatus.Occupied && _selected.ExpectedStatus != BedStatus.Occupied
+                    ? DiscrepancyKind.BedOccupiedButExpectedEmpty
+                    : DiscrepancyKind.Other;
+        }
+        await Inventory.ObserveAsync(_selected.BedId, _observed, _discrepancy, _employeeNumber, _note);
+        _sheetOpen = false;
+        _beds = await Inventory.GetBedsAsync(RoomId);
+        try { HapticFeedback.Default.Perform(HapticFeedbackType.Click); } catch { }
+    }
+
+    private async Task ConfirmAllAsync()
+    {
+        await Inventory.ConfirmRoomAsync(RoomId);
+        _beds = await Inventory.GetBedsAsync(RoomId);
+    }
+
+    private async Task SubmitAsync()
+    {
+        _busy = true;
+        try
+        {
+            var outcome = await Inventory.SubmitRoomAsync(RoomId, _roomNote);
+            switch (outcome)
+            {
+                case InventoryStore.SubmitOutcome.Queued:
+                    Toasts.Success(L["RoomSubmitted"]);
+                    Nav.NavigateTo($"/inventory/floors/{_room!.FloorId}", replace: true);
+                    break;
+                case InventoryStore.SubmitOutcome.SnapshotTooOld:
+                    Toasts.Error(L["SnapshotTooOld"]);
+                    break;
+                default:
+                    Toasts.Show(L["NothingToSubmit"], ToastKind.Warning);
+                    break;
+            }
+        }
+        finally { _busy = false; }
+    }
+}

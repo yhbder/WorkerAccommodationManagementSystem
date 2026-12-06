@@ -1,0 +1,179 @@
+@page "/maintenance"
+@attribute [Authorize(Policy = "Maintenance.View")]
+@implements IDisposable
+@inject AccommodationApiClient Api
+@inject InventoryStore Inventory
+@inject ViewportService Viewport
+@inject IConnectivity Net
+@inject NavigationManager Nav
+@inject IStringLocalizer<SharedResource> L
+
+<AppBar Title="@L["Maintenance"]">
+    <Actions>
+        <button type="button" class="btn btn-icon" @onclick="() => _filtersOpen = true" aria-label="@L["Filters"]">
+            <i class="bi @(HasFilters ? "bi-funnel-fill text-primary" : "bi-funnel")" aria-hidden="true"></i>
+        </button>
+        <button type="button" class="btn btn-icon" @onclick="LoadAsync" aria-label="@L["Refresh"]" disabled="@_loading">
+            <i class="bi bi-arrow-clockwise" aria-hidden="true"></i>
+        </button>
+    </Actions>
+</AppBar>
+
+<div class="page-pad pb-2">
+    <div class="segmented" role="tablist">
+        <button type="button" class="btn @(_filter.AssignedToMe ? "active" : "")" @onclick="() => SetMine(true)">@L["Mine"]</button>
+        <button type="button" class="btn @(!_filter.AssignedToMe ? "active" : "")" @onclick="() => SetMine(false)">@L["All"]</button>
+    </div>
+</div>
+
+@if (_items is null)
+{
+    <Skeleton />
+}
+else if (_items.Count == 0)
+{
+    <EmptyState Icon="bi-tools" Title="@L["NoRequests"]" Text="@(_offline ? L["OfflineListHint"] : L["NoRequestsHint"])" />
+}
+else if (Viewport.IsWide)
+{
+    <div class="table-responsive px-3">
+        <QuickGrid Items="_items.AsQueryable()" Pagination="_pager" Theme="bootstrap" Class="table table-hover align-middle mb-0">
+            <PropertyColumn Property="@(r => r.Number)" Title="@L["Request"]" Sortable="true" />
+            <PropertyColumn Property="@(r => r.BuildingCode)" Title="@L["Building"]" Sortable="true" />
+            <PropertyColumn Property="@(r => r.RoomNumber)" Title="@L["Room"]" />
+            <TemplateColumn Title="@L["Category"]">@L[$"MaintenanceCategory.{context.Category}"]</TemplateColumn>
+            <TemplateColumn Title="@L["Priority"]"><span class="@StatusCss.For(context.Priority)">@L[$"MaintenancePriority.{context.Priority}"]</span></TemplateColumn>
+            <TemplateColumn Title="@L["Status"]"><StatusChip Maintenance="context.Status" Small="true" /></TemplateColumn>
+            <PropertyColumn Property="@(r => r.DueAt)" Title="@L["Due"]" Format="d" Sortable="true" />
+            <PropertyColumn Property="@(r => r.TechnicianName)" Title="@L["Technician"]" />
+            <TemplateColumn Class="text-end">
+                <a class="btn btn-sm btn-outline-primary" href="/maintenance/@context.Id">@L["Open"]</a>
+            </TemplateColumn>
+        </QuickGrid>
+        <Paginator State="_pager" />
+    </div>
+}
+else
+{
+    <div class="list">
+        @foreach (var r in _items)
+        {
+            <ListItem Href="@($"/maintenance/{r.Id}")">
+                <Leading><span class="avatar"><i class="bi @StatusCss.Icon(r.Category)"></i></span></Leading>
+                <Primary><span class="ltr">@r.Number</span> · @r.Description</Primary>
+                <Secondary>
+                    <span class="ltr">@r.BuildingCode@(r.RoomNumber is null ? "" : $" / {r.RoomNumber}")</span>
+                    · @L[$"MaintenancePriority.{r.Priority}"]
+                    @if (r.DueAt is not null) { <text>· @L["Due"] @r.DueAt.Value.LocalDateTime.ToString("d", CultureInfo.CurrentCulture)</text> }
+                    @if (r.IsOverdue) { <span class="text-danger fw-semibold"> · @L["Overdue"]</span> }
+                </Secondary>
+                <Trailing><StatusChip Maintenance="r.Status" Small="true" /></Trailing>
+            </ListItem>
+        }
+    </div>
+    @if (_hasMore)
+    {
+        <div class="page-pad"><button type="button" class="btn btn-outline-secondary w-100" @onclick="LoadMoreAsync" disabled="@_loading">@L["LoadMore"]</button></div>
+    }
+}
+
+<AuthorizeView Policy="Maintenance.Edit">
+    <Fab Label="@L["NewMaintenanceRequest"]" OnClick="@(() => Nav.NavigateTo("/maintenance/new"))" />
+</AuthorizeView>
+
+<BottomSheet @bind-Open="_filtersOpen" Title="@L["Filters"]">
+    <div class="mb-3">
+        <label class="form-label" for="fstatus">@L["Status"]</label>
+        <select id="fstatus" class="form-select form-select-lg" @bind="_status">
+            <option value="">@L["All"]</option>
+            @foreach (var s in Enum.GetValues<MaintenanceStatus>()) { <option value="@s">@L[$"MaintenanceStatus.{s}"]</option> }
+        </select>
+    </div>
+    <div class="mb-3">
+        <label class="form-label" for="fbuilding">@L["Building"]</label>
+        <select id="fbuilding" class="form-select form-select-lg" @bind="_filter.BuildingCode">
+            <option value="">@L["AllBuildings"]</option>
+            @foreach (var b in _buildings) { <option value="@b.Code">@b.Code · @b.Name</option> }
+        </select>
+    </div>
+    <div class="form-check form-switch mb-4">
+        <input class="form-check-input" type="checkbox" id="foverdue" @bind="_overdueOnly" />
+        <label class="form-check-label" for="foverdue">@L["Overdue"]</label>
+    </div>
+    <div class="d-grid gap-2" style="grid-template-columns: 1fr 2fr;">
+        <button type="button" class="btn btn-outline-secondary btn-lg" @onclick="ClearFiltersAsync">@L["ClearFilters"]</button>
+        <button type="button" class="btn btn-primary btn-lg" @onclick="ApplyFiltersAsync">@L["Apply"]</button>
+    </div>
+</BottomSheet>
+
+@code {
+    private readonly MaintenanceFilter _filter = new() { AssignedToMe = true, Take = 50 };
+    private readonly PaginationState _pager = new() { ItemsPerPage = 20 };
+    private List<MaintenanceListItemDto>? _items;
+    private List<CachedBuilding> _buildings = [];
+    private bool _loading, _offline, _hasMore, _filtersOpen, _overdueOnly;
+    private string _status = "";
+
+    private bool HasFilters => _filter.Status is not null || _filter.Overdue == true || !string.IsNullOrEmpty(_filter.BuildingCode);
+
+    protected override async Task OnInitializedAsync()
+    {
+        Viewport.Changed += OnViewportChanged;
+        try { _buildings = await Inventory.GetBuildingsAsync(false); } catch { }
+        await LoadAsync();
+    }
+
+    private void OnViewportChanged() => _ = InvokeAsync(StateHasChanged);
+
+    private async Task SetMine(bool mine)
+    {
+        if (_filter.AssignedToMe == mine) return;
+        _filter.AssignedToMe = mine;
+        await LoadAsync();
+    }
+
+    private async Task ApplyFiltersAsync()
+    {
+        _filter.Status = Enum.TryParse<MaintenanceStatus>(_status, out var s) ? s : null;
+        _filter.Overdue = _overdueOnly ? true : null;
+        if (string.IsNullOrEmpty(_filter.BuildingCode)) _filter.BuildingCode = null;
+        _filtersOpen = false;
+        await LoadAsync();
+    }
+
+    private async Task ClearFiltersAsync()
+    {
+        _status = ""; _overdueOnly = false; _filter.Status = null; _filter.Overdue = null; _filter.BuildingCode = null;
+        _filtersOpen = false;
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        _loading = true; _offline = false; _filter.Skip = 0;
+        try
+        {
+            var page = await Api.GetMaintenanceAsync(_filter);
+            _items = page.Items.ToList();
+            _hasMore = page.Items.Count + page.Skip < page.TotalCount;
+        }
+        catch (Exception) { _items ??= []; _offline = Net.NetworkAccess != NetworkAccess.Internet; }
+        finally { _loading = false; }
+    }
+
+    private async Task LoadMoreAsync()
+    {
+        _loading = true;
+        try
+        {
+            _filter.Skip = _items!.Count;
+            var page = await Api.GetMaintenanceAsync(_filter);
+            _items.AddRange(page.Items);
+            _hasMore = _items.Count < page.TotalCount;
+        }
+        catch (Exception) { _hasMore = false; }
+        finally { _loading = false; }
+    }
+
+    public void Dispose() => Viewport.Changed -= OnViewportChanged;
+}

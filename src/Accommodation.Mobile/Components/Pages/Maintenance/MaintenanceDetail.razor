@@ -1,0 +1,193 @@
+@page "/maintenance/{Id:guid}"
+@attribute [Authorize(Policy = "Maintenance.View")]
+@inject AccommodationApiClient Api
+@inject SyncQueue Sync
+@inject ToastService Toasts
+@inject IConnectivity Net
+@inject IStringLocalizer<SharedResource> L
+
+<AppBar Title="@(_req is null ? L["Request"] : _req.Number)" Subtitle="@(_req is null ? null : $"{_req.BuildingCode}{(_req.RoomNumber is null ? "" : $" / {_req.RoomNumber}")}")" ShowBack="true" BackHref="/maintenance">
+    <Actions>
+        <AuthorizeView Policy="Maintenance.Edit">
+            @if (_req is not null && _req.Status is not MaintenanceStatus.Completed and not MaintenanceStatus.Cancelled)
+            {
+                <button type="button" class="btn btn-icon" @onclick="OpenStatusSheet" aria-label="@L["ChangeStatus"]"><i class="bi bi-pencil-square"></i></button>
+            }
+        </AuthorizeView>
+    </Actions>
+</AppBar>
+
+@if (_req is null && _loading)
+{
+    <Skeleton Rows="5" />
+}
+else if (_req is null)
+{
+    <EmptyState Icon="bi-cloud-slash" Title="@L["LoadFailed"]" Text="@(Net.NetworkAccess != NetworkAccess.Internet ? L["OfflineListHint"] : null)">
+        <button type="button" class="btn btn-primary" @onclick="LoadAsync">@L["Retry"]</button>
+    </EmptyState>
+}
+else
+{
+    <div class="page-pad">
+        <div class="d-flex align-items-center gap-2 mb-3 flex-wrap">
+            <StatusChip Maintenance="_req.Status" />
+            <span class="chip @StatusCss.For(_req.Priority)" style="--chip: currentColor">@L[$"MaintenancePriority.{_req.Priority}"]</span>
+            @if (_req.IsOverdue) { <span class="chip" style="--chip: var(--bs-danger)"><i class="bi bi-exclamation-triangle"></i> @L["Overdue"]</span> }
+            @if (_req.AffectsBedAvailability) { <span class="chip status-maintenance"><i class="bi bi-tools"></i> @L["AffectsBedAvailability"]</span> }
+        </div>
+
+        <p class="fs-5 mb-3">@_req.Description</p>
+
+        <dl class="row small mb-3">
+            <dt class="col-5 text-body-secondary">@L["Category"]</dt><dd class="col-7"><i class="bi @StatusCss.Icon(_req.Category) me-1"></i>@L[$"MaintenanceCategory.{_req.Category}"]</dd>
+            <dt class="col-5 text-body-secondary">@L["Building"]</dt><dd class="col-7">@_req.BuildingName <span class="ltr text-body-secondary">(@_req.BuildingCode)</span></dd>
+            @if (_req.RoomNumber is not null) { <dt class="col-5 text-body-secondary">@L["Room"]</dt><dd class="col-7 ltr">@_req.RoomNumber @(_req.BedCode is null ? "" : $"/ {_req.BedCode}")</dd> }
+            <dt class="col-5 text-body-secondary">@L["Reported"]</dt><dd class="col-7">@_req.ReportedAt.LocalDateTime.ToString("g", CultureInfo.CurrentCulture)<HijriDate Value="_req.ReportedAt.LocalDateTime" /> @if (_req.ReportedBy is not null) { <span class="text-body-secondary">· @_req.ReportedBy</span> }</dd>
+            @if (_req.DueAt is not null) { <dt class="col-5 text-body-secondary">@L["Due"]</dt><dd class="col-7 @(_req.IsOverdue ? "text-danger" : "")">@_req.DueAt.Value.LocalDateTime.ToString("g", CultureInfo.CurrentCulture)<HijriDate Value="_req.DueAt.Value.LocalDateTime" /></dd> }
+            <dt class="col-5 text-body-secondary">@L["Technician"]</dt><dd class="col-7">@(_req.TechnicianName ?? L["Unassigned"])</dd>
+            @if (_req.Cost is not null) { <dt class="col-5 text-body-secondary">@L["Cost"]</dt><dd class="col-7 ltr">@_req.Cost.Value.ToString("N2", CultureInfo.CurrentCulture)</dd> }
+        </dl>
+
+        @if (_req.Photos.Count > 0)
+        {
+            <div class="small text-body-secondary mb-1">@L["Photos"]</div>
+            <div class="photo-strip mb-3">
+                @foreach (var p in _req.Photos)
+                {
+                    <div class="photo-thumb"><img src="@Api.AbsoluteUrl(p.Url)" alt="" loading="lazy" onerror="this.style.display='none'" /></div>
+                }
+            </div>
+        }
+
+        <div class="small text-body-secondary mb-2">@L["Timeline"]</div>
+        <ul class="timeline">
+            @foreach (var e in _req.Timeline.OrderByDescending(e => e.At))
+            {
+                <li>
+                    <div class="small text-body-secondary">@e.At.LocalDateTime.ToString("g", CultureInfo.CurrentCulture) · @e.By</div>
+                    <div>@if (e.Status is not null) { <StatusChip Maintenance="e.Status" Small="true" /> } @e.Text</div>
+                </li>
+            }
+        </ul>
+    </div>
+}
+
+<BottomSheet @bind-Open="_statusOpen" Title="@L["ChangeStatus"]">
+    <div class="mb-3">
+        <label class="form-label" for="st">@L["Status"]</label>
+        <select id="st" class="form-select form-select-lg" @bind="_newStatus">
+            @foreach (var s in Enum.GetValues<MaintenanceStatus>().Where(s => s != MaintenanceStatus.New)) { <option value="@s">@L[$"MaintenanceStatus.{s}"]</option> }
+        </select>
+    </div>
+    @if (_newStatus == MaintenanceStatus.Assigned)
+    {
+        <div class="mb-3">
+            <label class="form-label" for="tech">@L["Technician"]</label>
+            <select id="tech" class="form-select form-select-lg" @bind="_technicianId">
+                <option value="">@L["Select"]</option>
+                @foreach (var t in _technicians) { <option value="@t.Id">@t.Name</option> }
+            </select>
+        </div>
+    }
+    @if (_newStatus == MaintenanceStatus.Completed)
+    {
+        <div class="mb-3">
+            <label class="form-label" for="cost">@L["Cost"]</label>
+            <input id="cost" type="number" step="0.01" min="0" class="form-control form-control-lg ltr" inputmode="decimal" @bind="_cost" />
+        </div>
+    }
+    <div class="mb-3">
+        <label class="form-label" for="stnote">@L["Note"]</label>
+        <textarea id="stnote" class="form-control" rows="3" @bind="_statusNote"></textarea>
+    </div>
+    <PhotoStrip @bind-Value="_photos" Max="3" />
+    <button type="button" class="btn btn-primary btn-lg w-100 mt-3" @onclick="SaveStatusAsync" disabled="@_busy">
+        @if (_busy) { <span class="spinner-border spinner-border-sm me-2"></span> } @L["Save"]
+    </button>
+</BottomSheet>
+
+@code {
+    [Parameter] public Guid Id { get; set; }
+
+    private MaintenanceRequestDto? _req;
+    private bool _loading, _busy, _statusOpen;
+    private MaintenanceStatus _newStatus = MaintenanceStatus.InProgress;
+    private string _technicianId = "";
+    private decimal? _cost;
+    private string? _statusNote;
+    private List<CapturedPhoto> _photos = [];
+    private List<LookupDto> _technicians = [];
+
+    protected override Task OnParametersSetAsync() => LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        _loading = true;
+        try { _req = await Api.GetMaintenanceAsync(Id); }
+        catch (Exception) { /* offline */ }
+        finally { _loading = false; }
+    }
+
+    private async Task OpenStatusSheet()
+    {
+        _newStatus = _req!.Status switch
+        {
+            MaintenanceStatus.New => MaintenanceStatus.Assigned,
+            MaintenanceStatus.Assigned => MaintenanceStatus.InProgress,
+            _ => MaintenanceStatus.Completed
+        };
+        _statusNote = null; _cost = null; _photos = [];
+        _statusOpen = true;
+        if (_technicians.Count == 0) { try { _technicians = await Api.GetTechniciansAsync(); } catch { } }
+    }
+
+    private async Task SaveStatusAsync()
+    {
+        if (_req is null) return;
+        _busy = true;
+        try
+        {
+            var attachmentIds = new List<Guid>();
+            if (_photos.Count > 0 && Net.NetworkAccess == NetworkAccess.Internet)
+            {
+                foreach (var p in _photos)
+                {
+                    var up = await Api.UploadPhotoAsync(new UploadPhotoRequest("MaintenanceRequest", _req.Id, Convert.ToBase64String(p.Bytes), p.ContentType, p.FileName));
+                    if (up.Ok && up.Value is not null) attachmentIds.Add(up.Value.Id);
+                }
+            }
+            else if (_photos.Count > 0)
+            {
+                Toasts.Show(L["PhotosNeedConnection"], ToastKind.Warning);
+            }
+
+            var request = new ChangeMaintenanceStatusRequest(_newStatus,
+                Guid.TryParse(_technicianId, out var tid) ? tid : null, _statusNote, _cost, attachmentIds.Count > 0 ? attachmentIds : null);
+
+            var opId = Guid.NewGuid();
+            var result = Net.NetworkAccess == NetworkAccess.Internet
+                ? await Api.ChangeMaintenanceStatusAsync(_req.Id, request, opId)
+                : ApiResult<MaintenanceRequestDto>.Offline();
+
+            if (result.Ok)
+            {
+                _req = result.Value ?? _req;
+                Toasts.Success(L["StatusUpdated"]);
+            }
+            else if (result.IsTransient)
+            {
+                await Sync.EnqueueAsync(SyncQueue.Kinds.MaintenanceStatus, new MaintenanceStatusOp(_req.Id, request), $"{_req.Number}: {_newStatus}");
+                Toasts.Show(L["StatusQueued"], ToastKind.Info);
+            }
+            else
+            {
+                Toasts.Error(result.Title ?? L["RequestFailed"]);
+                return;
+            }
+            _statusOpen = false;
+            await LoadAsync();
+        }
+        finally { _busy = false; }
+    }
+}

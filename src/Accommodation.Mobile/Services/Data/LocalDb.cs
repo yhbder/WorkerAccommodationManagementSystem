@@ -1,0 +1,159 @@
+using Accommodation.Contracts;
+using Accommodation.Mobile.Services.Auth;
+using Accommodation.Mobile.Services.Authorization;
+using SQLite;
+
+namespace Accommodation.Mobile.Services.Data;
+
+// ---- Tables -------------------------------------------------------------------------
+
+public class CachedBuilding
+{
+    [PrimaryKey] public Guid BuildingId { get; set; }
+    public string Code { get; set; } = "";
+    public string Name { get; set; } = "";
+    public string SiteName { get; set; } = "";
+    public int TotalRooms { get; set; }
+    public int TotalBeds { get; set; }
+    public int OccupiedBeds { get; set; }
+    public DateTime? SnapshotAtUtc { get; set; }       // null = listed but not downloaded
+}
+
+public class CachedFloor
+{
+    [PrimaryKey] public Guid FloorId { get; set; }
+    [Indexed] public Guid BuildingId { get; set; }
+    public int Number { get; set; }
+    public string Name { get; set; } = "";
+    public int TotalRooms { get; set; }
+    public int TotalBeds { get; set; }
+}
+
+public class CachedRoom
+{
+    [PrimaryKey] public Guid RoomId { get; set; }
+    [Indexed] public Guid FloorId { get; set; }
+    [Indexed] public Guid BuildingId { get; set; }
+    public string Number { get; set; } = "";
+    public RoomType Type { get; set; }
+    public int Capacity { get; set; }
+    public BedStatus Status { get; set; }
+    public string? QrToken { get; set; }
+}
+
+public class CachedBed
+{
+    [PrimaryKey] public Guid BedId { get; set; }
+    [Indexed] public Guid RoomId { get; set; }
+    [Indexed] public Guid BuildingId { get; set; }
+    public string Code { get; set; } = "";
+    public BedStatus ExpectedStatus { get; set; }
+    public string? ExpectedWorkerName { get; set; }
+    public string? ExpectedEmployeeNumber { get; set; }
+    public string? EmployerName { get; set; }
+
+    // Field observations (null = not counted yet)
+    public BedStatus? ObservedStatus { get; set; }
+    public DiscrepancyKind Discrepancy { get; set; }
+    public string? ObservedEmployeeNumber { get; set; }
+    public string? Note { get; set; }
+    public DateTime? ObservedAtUtc { get; set; }
+}
+
+public class PendingOperation
+{
+    [PrimaryKey] public Guid Id { get; set; }                 // sent as Idempotency-Key
+    public string Kind { get; set; } = "";                   // SyncQueue.Kinds.*
+    public string PayloadJson { get; set; } = "";
+    public string Summary { get; set; } = "";                // shown in the sync list
+    public DateTime CreatedAtUtc { get; set; }
+    public int Attempts { get; set; }
+    public string? LastError { get; set; }
+    public bool NeedsAttention { get; set; }                 // permanent 4xx: stop retrying
+}
+
+// ---- Connection -----------------------------------------------------------------------
+
+/// <summary>
+/// One SQLite file per signed-in user under AppDataDirectory, opened lazily from the current
+/// access token's subject so pages never race the layout. Never caches unmasked identity
+/// numbers or documents (the API masks them unless the caller may view sensitive data).
+/// </summary>
+public sealed class LocalDb : IDisposable
+{
+    private readonly AuthSession _session;
+    private readonly SemaphoreSlim _gate = new(1, 1);
+    private SQLiteAsyncConnection? _conn;
+    private string? _userId;
+    private string? _lastJwt;
+
+    public LocalDb(AuthSession session)
+    {
+        _session = session;
+        _session.Changed += OnSessionChanged;
+    }
+
+    /// <summary>The signed-in user's connection, or null when nobody is signed in.</summary>
+    public async Task<SQLiteAsyncConnection?> TryGetAsync()
+    {
+        var jwt = await _session.GetAccessTokenAsync();
+        if (string.IsNullOrEmpty(jwt)) return null;
+        if (_conn is not null && jwt == _lastJwt) return _conn;
+
+        string? userId;
+        try { userId = MauiAuthStateProvider.PrincipalFromJwt(jwt).UserId(); }
+        catch { return null; }
+        if (userId is null) return null;
+
+        await _gate.WaitAsync();
+        try
+        {
+            if (_conn is not null && _userId == userId) { _lastJwt = jwt; return _conn; }
+            if (_conn is not null) await _conn.CloseAsync();
+
+            var conn = new SQLiteAsyncConnection(PathFor(userId),
+                SQLiteOpenFlags.ReadWrite | SQLiteOpenFlags.Create | SQLiteOpenFlags.SharedCache);
+            await conn.CreateTablesAsync<CachedBuilding, CachedFloor, CachedRoom, CachedBed, PendingOperation>();
+
+            _conn = conn;
+            _userId = userId;
+            _lastJwt = jwt;
+            return conn;
+        }
+        finally { _gate.Release(); }
+    }
+
+    public async Task<SQLiteAsyncConnection> GetAsync() =>
+        await TryGetAsync() ?? throw new InvalidOperationException("No signed-in user; local database unavailable.");
+
+    private static string PathFor(string userId) =>
+        Path.Combine(FileSystem.AppDataDirectory, $"accommodation-{string.Concat(userId.Where(char.IsLetterOrDigit))}.db3");
+
+    private void OnSessionChanged() => _ = CloseIfSignedOutAsync();
+
+    private async Task CloseIfSignedOutAsync()
+    {
+        var jwt = await _session.GetAccessTokenAsync();
+        if (!string.IsNullOrEmpty(jwt)) return;
+        await _gate.WaitAsync();
+        try
+        {
+            if (_conn is not null) await _conn.CloseAsync();
+            _conn = null; _userId = null; _lastJwt = null;
+        }
+        finally { _gate.Release(); }
+    }
+
+    /// <summary>Wipe other users' caches (call after a different account signs in on the same device).</summary>
+    public void DeleteAllExcept(string? keepUserId)
+    {
+        var keep = keepUserId is null ? null : Path.GetFileName(PathFor(keepUserId));
+        foreach (var f in Directory.EnumerateFiles(FileSystem.AppDataDirectory, "accommodation-*.db3"))
+        {
+            if (keep is not null && Path.GetFileName(f) == keep) continue;
+            try { File.Delete(f); } catch { /* locked; next launch */ }
+        }
+    }
+
+    public void Dispose() => _session.Changed -= OnSessionChanged;
+}

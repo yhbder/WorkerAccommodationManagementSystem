@@ -1,0 +1,61 @@
+@page "/inventory/floors/{FloorId:guid}"
+@attribute [Authorize(Policy = "Inventory.View")]
+@inject InventoryStore Inventory
+@inject IStringLocalizer<SharedResource> L
+
+<AppBar Title="@Title" Subtitle="@_building?.Name" ShowBack="true" BackHref="@(_floor is null ? "/inventory" : $"/inventory/buildings/{_floor.BuildingId}")" />
+
+@if (_rooms is null)
+{
+    <Skeleton />
+}
+else if (_rooms.Count == 0)
+{
+    <EmptyState Icon="bi-door-closed" Title="@L["NoRooms"]" />
+}
+else
+{
+    <div class="page-pad pb-0">
+        <input type="search" class="form-control form-control-lg" placeholder="@L["Search"]" @bind="_search" @bind:event="oninput" />
+    </div>
+    <div class="list">
+        @foreach (var r in Filtered)
+        {
+            var p = _progress.GetValueOrDefault(r.RoomId);
+            <ListItem Href="@($"/inventory/rooms/{r.RoomId}")">
+                <Leading><span class="avatar ltr">@r.Number</span></Leading>
+                <Primary>@L["Room"] <span class="ltr">@r.Number</span> · @L[$"RoomType.{r.Type}"]</Primary>
+                <Secondary>@r.Capacity @L["Beds"] · @L["Counted"]: @p.counted / @p.total@(p.discrepancies > 0 ? $" · {L["Discrepancies"]}: {p.discrepancies}" : "")</Secondary>
+                <Trailing>
+                    @if (p.discrepancies > 0) { <span class="chip chip-sm" style="--chip: var(--bs-danger)"><i class="bi bi-exclamation-triangle"></i> @p.discrepancies</span> }
+                    else if (p.total > 0 && p.counted == p.total) { <span class="chip chip-sm status-available"><i class="bi bi-check2"></i></span> }
+                    else { <StatusChip Bed="r.Status" Small="true" /> }
+                </Trailing>
+            </ListItem>
+        }
+    </div>
+}
+
+@code {
+    [Parameter] public Guid FloorId { get; set; }
+
+    private CachedFloor? _floor;
+    private CachedBuilding? _building;
+    private List<CachedRoom>? _rooms;
+    private Dictionary<Guid, (int counted, int total, int discrepancies)> _progress = new();
+    private string _search = "";
+
+    private string Title => _floor is null ? L["Floor"] : (string.IsNullOrEmpty(_floor.Name) ? $"{L["Floor"]} {_floor.Number}" : _floor.Name);
+
+    private IEnumerable<CachedRoom> Filtered => string.IsNullOrWhiteSpace(_search)
+        ? _rooms!
+        : _rooms!.Where(r => r.Number.Contains(_search.Trim(), StringComparison.OrdinalIgnoreCase));
+
+    protected override async Task OnParametersSetAsync()
+    {
+        _floor = await Inventory.GetFloorAsync(FloorId);
+        _building = _floor is null ? null : await Inventory.GetBuildingAsync(_floor.BuildingId);
+        _rooms = await Inventory.GetRoomsAsync(FloorId);
+        _progress = _floor is null ? new() : await Inventory.RoomProgressAsync(_floor.BuildingId);
+    }
+}

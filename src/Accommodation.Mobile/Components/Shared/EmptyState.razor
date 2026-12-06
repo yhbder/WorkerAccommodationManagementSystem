@@ -1,0 +1,13 @@
+<div class="empty-state">
+    <i class="bi @Icon" aria-hidden="true"></i>
+    <h2>@Title</h2>
+    @if (!string.IsNullOrEmpty(Text)) { <p class="mb-3">@Text</p> }
+    @ChildContent
+</div>
+
+@code {
+    [Parameter] public string Icon { get; set; } = "bi-inbox";
+    [Parameter, EditorRequired] public string Title { get; set; } = "";
+    [Parameter] public string? Text { get; set; }
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+}

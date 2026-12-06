@@ -1,0 +1,15 @@
+﻿@inject IStringLocalizer<SharedResource> L
+
+@* Tablet rail (icons) / desktop sidebar (icons + labels). One list of destinations, permission-guarded. *@
+<div class="brand"><i class="bi bi-buildings"></i><span>@L["AppName"]</span></div>
+
+<NavLink class="nav-link" href="/" Match="NavLinkMatch.All"><i class="bi bi-house-door"></i><span>@L["Home"]</span></NavLink>
+<AuthorizeView Policy="Inventory.View">
+    <NavLink class="nav-link" href="/inventory"><i class="bi bi-grid-3x3-gap"></i><span>@L["Inventory"]</span></NavLink>
+</AuthorizeView>
+<AuthorizeView Policy="Maintenance.View">
+    <NavLink class="nav-link" href="/maintenance"><i class="bi bi-tools"></i><span>@L["Maintenance"]</span></NavLink>
+    <NavLink class="nav-link" href="/scan"><i class="bi bi-qr-code-scan"></i><span>@L["Scan"]</span></NavLink>
+</AuthorizeView>
+<div class="mt-auto"></div>
+<NavLink class="nav-link" href="/more"><i class="bi bi-three-dots"></i><span>@L["More"]</span></NavLink>

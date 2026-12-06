@@ -1,0 +1,28 @@
+@inject CultureService Cultures
+@inject IJSRuntime JS
+@inject IStringLocalizer<SharedResource> L
+
+@* "English | العربية" as a segmented control - more app-like than a dropdown. Switching reloads the WebView document. *@
+<div class="btn-group" role="group" aria-label="@L["Language"]">
+    @foreach (var c in CultureService.Supported)
+    {
+        var active = c.Name == Cultures.Current.Name;
+        <button type="button" class="btn @(active ? "btn-primary" : "btn-outline-primary") @(Compact ? "btn-sm" : "")"
+                style="@(Compact ? "min-height:36px" : "")" disabled="@_switching" @onclick="() => SwitchAsync(c.Name)">
+            @c.NativeName
+        </button>
+    }
+</div>
+
+@code {
+    [Parameter] public bool Compact { get; set; }
+    private bool _switching;
+
+    private async Task SwitchAsync(string name)
+    {
+        if (_switching || name == Cultures.Current.Name) return;
+        _switching = true;
+        try { await Cultures.SwitchAsync(name, JS); }
+        finally { _switching = false; }      // the document reload replaces this component anyway
+    }
+}

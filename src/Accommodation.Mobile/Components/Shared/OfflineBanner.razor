@@ -1,0 +1,48 @@
+@implements IDisposable
+@inject IConnectivity Net
+@inject SyncQueue Sync
+@inject IStringLocalizer<SharedResource> L
+
+@if (Net.NetworkAccess != NetworkAccess.Internet)
+{
+    <div class="offline-banner">
+        <i class="bi bi-cloud-slash" aria-hidden="true"></i>
+        <span>@L["Offline"]</span>
+        @if (_pending > 0) { <span class="ms-auto">@L["Pending"]: @_pending</span> }
+        else { <span class="ms-auto">@L["ChangesWillSync"]</span> }
+    </div>
+}
+else if (_pending > 0)
+{
+    <a class="offline-banner text-decoration-none" href="/more/sync">
+        <i class="bi @(Sync.IsFlushing ? "bi-arrow-repeat" : "bi-cloud-arrow-up")" aria-hidden="true"></i>
+        <span>@(Sync.IsFlushing ? L["Syncing"] : L["Pending"]): @_pending</span>
+        <i class="bi bi-chevron-right chevron ms-auto" aria-hidden="true"></i>
+    </a>
+}
+
+@code {
+    private int _pending;
+
+    protected override async Task OnInitializedAsync()
+    {
+        Net.ConnectivityChanged += OnNetChanged;
+        Sync.Changed += OnSyncChanged;
+        await RefreshAsync();
+    }
+
+    private void OnNetChanged(object? s, ConnectivityChangedEventArgs e) => _ = InvokeAsync(RefreshAsync);
+    private void OnSyncChanged() => _ = InvokeAsync(RefreshAsync);
+
+    private async Task RefreshAsync()
+    {
+        try { _pending = await Sync.PendingCountAsync(); } catch { _pending = 0; }
+        StateHasChanged();
+    }
+
+    public void Dispose()
+    {
+        Net.ConnectivityChanged -= OnNetChanged;
+        Sync.Changed -= OnSyncChanged;
+    }
+}

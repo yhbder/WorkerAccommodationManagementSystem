@@ -1,0 +1,96 @@
+@page "/inventory/buildings/{BuildingId:guid}"
+@attribute [Authorize(Policy = "Inventory.View")]
+@inject InventoryStore Inventory
+@inject IConnectivity Net
+@inject ToastService Toasts
+@inject IStringLocalizer<SharedResource> L
+
+<AppBar Title="@(_building?.Name ?? L["Building"])" Subtitle="@Subtitle" ShowBack="true" BackHref="/inventory">
+    <Actions>
+        @* Downloading the building for offline browsing is a read action: Inventory.View (the page policy) is enough. *@
+        <button type="button" class="btn btn-icon" @onclick="DownloadAsync" aria-label="@L["DownloadSnapshot"]" disabled="@(_downloading || Net.NetworkAccess != NetworkAccess.Internet)">
+            @if (_downloading) { <span class="spinner-border spinner-border-sm"></span> } else { <i class="bi bi-cloud-download" aria-hidden="true"></i> }
+        </button>
+    </Actions>
+</AppBar>
+
+@if (_floors is null)
+{
+    <Skeleton />
+}
+else if (_floors.Count == 0)
+{
+    <EmptyState Icon="bi-cloud-download" Title="@L["NotDownloaded"]" Text="@L["SnapshotRequiredHint"]">
+        <button type="button" class="btn btn-primary btn-lg" @onclick="DownloadAsync" disabled="@(_downloading || Net.NetworkAccess != NetworkAccess.Internet)">
+            @if (_downloading) { <span class="spinner-border spinner-border-sm me-2"></span> }
+            @L["DownloadSnapshot"]
+        </button>
+    </EmptyState>
+}
+else
+{
+    @if (_tooOld)
+    {
+        <div class="alert alert-warning mx-3 mt-3 small"><i class="bi bi-exclamation-triangle me-1"></i> @L["SnapshotTooOld"]</div>
+    }
+    <div class="list">
+        @foreach (var f in _floors)
+        {
+            var p = _progress.GetValueOrDefault(f.FloorId);
+            <ListItem Href="@($"/inventory/floors/{f.FloorId}")">
+                <Leading><span class="avatar">@f.Number</span></Leading>
+                <Primary>@(string.IsNullOrEmpty(f.Name) ? $"{L["Floor"]} {f.Number}" : f.Name)</Primary>
+                <Secondary>@f.TotalRooms @L["Rooms"] · @f.TotalBeds @L["Beds"]</Secondary>
+                <Trailing>
+                    @if (p.total > 0)
+                    {
+                        <span class="chip chip-sm @(p.counted == p.total ? "status-available" : p.counted > 0 ? "status-reserved" : "status-out-of-service")">@p.counted / @p.total</span>
+                    }
+                </Trailing>
+            </ListItem>
+        }
+    </div>
+}
+
+@code {
+    [Parameter] public Guid BuildingId { get; set; }
+
+    private CachedBuilding? _building;
+    private List<CachedFloor>? _floors;
+    private Dictionary<Guid, (int counted, int total)> _progress = new();
+    private bool _downloading, _tooOld;
+
+    private string? Subtitle => _building?.SnapshotAtUtc is null
+        ? L["NotDownloaded"]
+        : $"{L["Snapshot"]}: {TimeText.Ago(_building.SnapshotAtUtc.Value, L)}";
+
+    protected override Task OnParametersSetAsync() => LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        _building = await Inventory.GetBuildingAsync(BuildingId);
+        _floors = await Inventory.GetFloorsAsync(BuildingId);
+        _tooOld = _building?.SnapshotAtUtc is { } at && DateTime.UtcNow - at > AppConfig.MaxSnapshotAge;
+
+        var rooms = await Inventory.GetRoomsForBuildingAsync(BuildingId);
+        var byRoom = await Inventory.RoomProgressAsync(BuildingId);
+        _progress = rooms.GroupBy(r => r.FloorId).ToDictionary(g => g.Key, g =>
+        {
+            int counted = 0, total = 0;
+            foreach (var r in g) { if (byRoom.TryGetValue(r.RoomId, out var p)) { counted += p.counted; total += p.total; } }
+            return (counted, total);
+        });
+    }
+
+    private async Task DownloadAsync()
+    {
+        _downloading = true;
+        try
+        {
+            if (await Inventory.DownloadSnapshotAsync(BuildingId)) { Toasts.Success(L["SnapshotDownloaded"]); await LoadAsync(); }
+            else Toasts.Error(L["SnapshotFailed"]);
+        }
+        catch (Exception) { Toasts.Error(L["SnapshotFailed"]); }
+        finally { _downloading = false; }
+    }
+}
