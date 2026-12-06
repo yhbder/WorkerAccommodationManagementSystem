@@ -97,7 +97,7 @@ public sealed class DbSeeder(AppDbContext db, IOptions<SeedOptions> options, IPa
         {
             if (string.IsNullOrWhiteSpace(s.EmployeeNumber) || string.IsNullOrWhiteSpace(s.Email) || string.IsNullOrWhiteSpace(s.Password))
             {
-                log.LogWarning("Seed user {Email} skipped: employee number, e-mail and password are required", s.Email);
+                log.LogWarning("Seed user {Email} skipped: employee number, e-mail and password are required. Set the password with: dotnet user-secrets set \"Seed:Users:{Index}:Password\" <value>", s.Email, _opt.Users.IndexOf(s));
                 continue;
             }
             if (await db.Users.AnyAsync(u => u.Email == s.Email || u.EmployeeNumber == s.EmployeeNumber, ct)) continue;

@@ -93,10 +93,25 @@ Inventory Clerk, Camp Manager), the test users and, when the database is empty, 
 1 site, 2 buildings × 3 floors, 20 rooms, 80 beds in all five states with workers and employers,
 10 maintenance requests. Swagger UI is at `https://localhost:7201/swagger` (Development only).
 
-Test accounts (e-mail or employee number + password) are listed under `Seed:Users` in
-`src/Accommodation.Api/appsettings.Development.json`. Administrators get an MFA challenge after
-the password; any 6-digit code is accepted in this phase. Passwords are applied only when a user
-is first created; to reseed from scratch drop the database:
+### Secrets (one-time per developer)
+
+The JWT signing key and the test-user passwords are **not** in the repo. They live in .NET user
+secrets (`%APPDATA%\Microsoft\UserSecrets\accommodation-api-dev\secrets.json`). Generate them once
+with the script, which prints the generated passwords a single time:
+
+```bash
+pwsh src/Accommodation.Api/setup-dev-secrets.ps1
+```
+
+The API refuses to start without `Jwt:SigningKey`, and a seed user without a password is skipped
+with a warning. To rotate everything later run the script with `-Force`, drop the database and
+start the API again.
+
+Test accounts (e-mail or employee number) are listed under `Seed:Users` in
+`src/Accommodation.Api/appsettings.Development.json`; their passwords come from user secrets as
+`Seed:Users:<index>:Password`. Administrators get an MFA challenge after the password; any 6-digit
+code is accepted in this phase. Passwords are applied only when a user is first created; to reseed
+from scratch drop the database:
 
 ```bash
 dotnet ef database drop --project src/Accommodation.Api --force
