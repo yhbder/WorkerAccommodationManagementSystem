@@ -1,8 +1,9 @@
-@implements IDisposable
-@inject BackButtonService Back
+@implements IAsyncDisposable
+@inject IJSRuntime JS
 @inject IStringLocalizer<SharedResource> L
 
-@* Desktop/tablet dialog driven by Blazor state. On phones prefer BottomSheet or a full-screen page. *@
+@* Desktop/tablet dialog driven by Blazor state. On phones prefer BottomSheet or a full-screen page.
+   While open it holds a history entry so the system back button closes it first. *@
 @if (Open)
 {
     <div class="modal fade show d-block" tabindex="-1" role="dialog" aria-modal="true" @onkeydown="OnKeyDown">
@@ -30,14 +31,26 @@
     [Parameter] public RenderFragment? ChildContent { get; set; }
     [Parameter] public RenderFragment? Footer { get; set; }
 
-    protected override void OnInitialized() => Back.Register(this, () =>
+    private DotNetObjectReference<Modal>? _ref;
+    private bool _wasOpen;
+
+    protected override async Task OnParametersSetAsync()
     {
-        if (!Open) return false;
-        _ = InvokeAsync(CloseAsync);
-        return true;
-    });
+        if (Open == _wasOpen) return;
+        _wasOpen = Open;
+        _ref ??= DotNetObjectReference.Create(this);
+        try { await JS.InvokeVoidAsync(Open ? "app.pushOverlay" : "app.popOverlay", _ref); } catch { }
+    }
+
+    [JSInvokable]
+    public Task CloseFromBack() => InvokeAsync(() => OpenChanged.InvokeAsync(false));
 
     private Task CloseAsync() => OpenChanged.InvokeAsync(false);
     private Task OnKeyDown(KeyboardEventArgs e) => e.Key == "Escape" ? CloseAsync() : Task.CompletedTask;
-    public void Dispose() => Back.Unregister(this);
+
+    public async ValueTask DisposeAsync()
+    {
+        if (_wasOpen) { try { await JS.InvokeVoidAsync("app.popOverlay", _ref); } catch { } }
+        _ref?.Dispose();
+    }
 }

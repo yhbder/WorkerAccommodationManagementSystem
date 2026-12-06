@@ -1,4 +1,7 @@
-﻿@* Hybrid: always interactive, no render modes. Authentication state is cascaded via AddCascadingAuthenticationState(). *@
+﻿@inject IJSRuntime JS
+@inject BackButtonBridge Back
+
+@* Hybrid: always interactive, no render modes. Authentication state is cascaded via AddCascadingAuthenticationState(). *@
 <Router AppAssembly="typeof(MauiProgram).Assembly">
     <Found Context="routeData">
         <AuthorizeRouteView RouteData="routeData" DefaultLayout="typeof(Layout.MainLayout)">
@@ -25,3 +28,20 @@
         </LayoutView>
     </NotFound>
 </Router>
+
+@code {
+    protected override void OnAfterRender(bool firstRender)
+    {
+        if (!firstRender) return;
+        // System back (Android): let the WebView decide - overlay, then history, else leave the app.
+        Back.Handler = async () =>
+        {
+            var handled = false;
+            await InvokeAsync(async () =>
+            {
+                try { handled = await JS.InvokeAsync<bool>("app.systemBack"); } catch { handled = false; }
+            });
+            return handled;
+        };
+    }
+}

@@ -1,7 +1,8 @@
-@implements IDisposable
-@inject BackButtonService Back
+@implements IAsyncDisposable
+@inject IJSRuntime JS
 
-@* Blazor-state bottom sheet (no bootstrap.bundle.js). Android back closes it first. *@
+@* Blazor-state bottom sheet (no bootstrap.bundle.js). While open it holds a history entry, so the
+   Android back button (which BlazorWebView maps to WebView history) closes the sheet first. *@
 @if (Open)
 {
     <div class="sheet-backdrop" @onclick="CloseAsync"></div>
@@ -21,16 +22,27 @@
     [Parameter] public string? Title { get; set; }
     [Parameter] public RenderFragment? ChildContent { get; set; }
 
-    protected override void OnInitialized() => Back.Register(this, () =>
+    private DotNetObjectReference<BottomSheet>? _ref;
+    private bool _wasOpen;
+
+    protected override async Task OnParametersSetAsync()
     {
-        if (!Open) return false;
-        _ = InvokeAsync(CloseAsync);
-        return true;
-    });
+        if (Open == _wasOpen) return;
+        _wasOpen = Open;
+        _ref ??= DotNetObjectReference.Create(this);
+        try { await JS.InvokeVoidAsync(Open ? "app.pushOverlay" : "app.popOverlay", _ref); } catch { }
+    }
+
+    [JSInvokable]
+    public Task CloseFromBack() => InvokeAsync(() => OpenChanged.InvokeAsync(false));
 
     private Task CloseAsync() => OpenChanged.InvokeAsync(false);
 
     private Task OnKeyDown(KeyboardEventArgs e) => e.Key == "Escape" ? CloseAsync() : Task.CompletedTask;
 
-    public void Dispose() => Back.Unregister(this);
+    public async ValueTask DisposeAsync()
+    {
+        if (_wasOpen) { try { await JS.InvokeVoidAsync("app.popOverlay", _ref); } catch { } }
+        _ref?.Dispose();
+    }
 }

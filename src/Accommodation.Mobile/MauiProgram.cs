@@ -47,13 +47,15 @@ public static class MauiProgram
                 c.BaseAddress = new Uri(AppConfig.ApiBaseUrl);
                 c.Timeout = TimeSpan.FromSeconds(30);
             })
+            .ConfigurePrimaryHttpMessageHandler(CreatePrimaryHandler)
             .AddHttpMessageHandler<AuthHeaderHandler>();
         // Plain client used by the auth flow itself (login / refresh) - no bearer handler.
         builder.Services.AddHttpClient(ApiAccountService.AuthClientName, c =>
-        {
-            c.BaseAddress = new Uri(AppConfig.ApiBaseUrl);
-            c.Timeout = TimeSpan.FromSeconds(15);     // sign-in should fail fast when the API is unreachable
-        });
+            {
+                c.BaseAddress = new Uri(AppConfig.ApiBaseUrl);
+                c.Timeout = TimeSpan.FromSeconds(15);     // sign-in should fail fast when the API is unreachable
+            })
+            .ConfigurePrimaryHttpMessageHandler(CreatePrimaryHandler);
 
         // --- Auth & authorization (no server middleware in Hybrid) ----------
         builder.Services.AddAuthorizationCore();
@@ -73,7 +75,7 @@ public static class MauiProgram
         builder.Services.AddSingleton<InventoryStore>();
 
         // --- UI / device services ---------------------------------------------
-        builder.Services.AddSingleton<BackButtonService>();
+        builder.Services.AddSingleton<BackButtonBridge>();
         builder.Services.AddSingleton<ToastService>();
         builder.Services.AddSingleton<ScanService>();
         builder.Services.AddSingleton<PhotoService>();
@@ -81,5 +83,22 @@ public static class MauiProgram
         builder.Services.AddScoped<ViewportService>();
 
         return builder.Build();
+    }
+
+    /// <summary>
+    /// Debug builds on Android/iOS talk to the developer machine's ASP.NET Core dev certificate
+    /// (https://10.0.2.2:7201 from the emulator), which the device cannot trust. Accept any server
+    /// certificate in Debug only; Release builds keep full validation.
+    /// </summary>
+    private static HttpMessageHandler CreatePrimaryHandler()
+    {
+#if DEBUG && (ANDROID || IOS)
+        return new HttpClientHandler
+        {
+            ServerCertificateCustomValidationCallback = HttpClientHandler.DangerousAcceptAnyServerCertificateValidator
+        };
+#else
+        return new HttpClientHandler();
+#endif
     }
 }

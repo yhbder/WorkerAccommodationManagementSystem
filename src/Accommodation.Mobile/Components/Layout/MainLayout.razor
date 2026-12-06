@@ -1,9 +1,6 @@
 ﻿@inherits LayoutComponentBase
-@implements IDisposable
 @inject IStringLocalizer<SharedResource> L
-@inject NavigationManager Nav
 @inject IJSRuntime JS
-@inject BackButtonService Back
 @inject CultureService Cultures
 @inject ThemeService Theme
 @inject ViewportService Viewport
@@ -39,8 +36,6 @@
 </div>
 
 @code {
-    private static readonly string[] TabRoots = ["", "inventory", "maintenance", "scan", "more", "login"];
-
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
         if (!firstRender) return;
@@ -48,21 +43,6 @@
         await Cultures.SyncMirrorAsync(JS);
         await Theme.ApplyAsync();
         await Viewport.InitAsync();
-
-        Back.NavigateBackFallback = OnBackPressed;
         _ = Sync.FlushAsync();            // no-op when nobody is signed in
-    }
-
-    private bool OnBackPressed()
-    {
-        var route = Nav.ToBaseRelativePath(Nav.Uri).Split('?')[0].Trim('/');
-        if (TabRoots.Contains(route)) return false;          // at a root: let the OS leave the app
-        _ = InvokeAsync(() => JS.InvokeVoidAsync("app.back"));
-        return true;
-    }
-
-    public void Dispose()
-    {
-        if (Back.NavigateBackFallback == OnBackPressed) Back.NavigateBackFallback = null;
     }
 }
