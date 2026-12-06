@@ -113,7 +113,7 @@ public sealed class DbSeeder(AppDbContext db, IOptions<SeedOptions> options, IPa
                 AllBuildings = s.AllBuildings,
                 CreatedAt = now
             };
-            user.PasswordHash = hasher.HashPassword(user, s.Password);
+            user.PasswordHash = hasher.HashPassword(user, s.Password.Trim());
             foreach (var r in s.Roles)
             {
                 if (roles.TryGetValue(r, out var role)) user.Roles.Add(new UserRole { UserId = user.Id, RoleId = role.Id });
