@@ -5,6 +5,9 @@ using Accommodation.Api.Data.Entities;
 using Accommodation.Api.Data.Seeding;
 using Accommodation.Api.Endpoints;
 using Accommodation.Api.Infrastructure;
+using Accommodation.Api.Reports;
+using Accommodation.Api.Reports.Builders;
+using Accommodation.Api.Reports.Renderers;
 using Accommodation.Contracts;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Authorization;
@@ -60,6 +63,16 @@ builder.Services.AddSingleton<IAuthorizationHandler, PermissionHandler>();
 // --- Attachments --------------------------------------------------------------------------------
 builder.Services.AddOptions<AttachmentOptions>().BindConfiguration(AttachmentOptions.Section);
 builder.Services.AddSingleton<AttachmentStorage>();
+
+// --- Reports (PDFsharp/MigraDoc + ClosedXML, both MIT; no DevExpress) --------------------------
+builder.Services.AddScoped<ReportCatalog>();
+builder.Services.AddScoped<IReportBuilder, OccupancyReportBuilder>();
+builder.Services.AddScoped<IReportBuilder, MaintenanceReportBuilder>();
+builder.Services.AddScoped<IReportBuilder, InventoryDiscrepanciesReportBuilder>();
+builder.Services.AddScoped<IReportBuilder, WorkersReportBuilder>();
+builder.Services.AddSingleton<IReportRenderer, PdfRenderer>();
+builder.Services.AddSingleton<IReportRenderer, XlsxRenderer>();
+builder.Services.AddSingleton<IReportRenderer, CsvRenderer>();
 
 // --- Seeding ------------------------------------------------------------------------------------
 builder.Services.AddOptions<SeedOptions>().BindConfiguration(SeedOptions.Section);
@@ -127,5 +140,6 @@ app.MapInventory();
 app.MapMaintenance();
 app.MapAttachments();
 app.MapDashboard();
+app.MapReports();
 
 app.Run();

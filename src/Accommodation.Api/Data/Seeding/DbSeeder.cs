@@ -55,7 +55,17 @@ public sealed class DbSeeder(AppDbContext db, IOptions<SeedOptions> options, IPa
 
         async Task EnsureRole(string name, string description, bool all, params string[] perms)
         {
-            if (roles.ContainsKey(name)) return;
+            if (roles.TryGetValue(name, out var existing))
+            {
+                // System roles are kept in step with the catalog: new permissions are added, nothing is removed.
+                if (!existing.IsSystem || existing.GrantsAllPermissions) return;
+                var have = await db.RolePermissions.Where(rp => rp.RoleId == existing.Id).Select(rp => rp.PermissionId).ToHashSetAsync(ct);
+                foreach (var p in perms.Distinct())
+                    if (have.Add(permissions[p].Id))
+                        db.RolePermissions.Add(new RolePermission { RoleId = existing.Id, PermissionId = permissions[p].Id });
+                await db.SaveChangesAsync(ct);
+                return;
+            }
             var role = new Role { Id = Guid.NewGuid(), Name = name, Description = description, GrantsAllPermissions = all, IsSystem = true };
             foreach (var p in perms.Distinct())
                 role.Permissions.Add(new RolePermission { RoleId = role.Id, PermissionId = permissions[p].Id });
@@ -70,13 +80,15 @@ public sealed class DbSeeder(AppDbContext db, IOptions<SeedOptions> options, IPa
             P(Features.Maintenance, PermissionAction.View), P(Features.Maintenance, PermissionAction.Edit),
             P(Features.Inventory, PermissionAction.View),
             P(Features.Beds, PermissionAction.View),
-            P(Features.Assets, PermissionAction.View));
+            P(Features.Assets, PermissionAction.View),
+            P(Features.Reports, PermissionAction.View), P(Features.Reports, PermissionAction.Export));
         await EnsureRole(InventoryClerkRole, "Counts beds room by room and reports discrepancies", false,
             P(Features.Dashboard, PermissionAction.View),
             P(Features.Inventory, PermissionAction.View), P(Features.Inventory, PermissionAction.Edit), P(Features.Inventory, PermissionAction.Export),
             P(Features.Beds, PermissionAction.View), P(Features.Beds, PermissionAction.Edit),
             P(Features.Workers, PermissionAction.View),
-            P(Features.Maintenance, PermissionAction.View), P(Features.Maintenance, PermissionAction.Edit));
+            P(Features.Maintenance, PermissionAction.View), P(Features.Maintenance, PermissionAction.Edit),
+            P(Features.Reports, PermissionAction.View), P(Features.Reports, PermissionAction.Export));
         await EnsureRole(CampManagerRole, "Runs the camp: sees everything, edits operations, exports reports", false,
             Features.All.Where(f => f is not (Features.Users or Features.Roles or Features.Settings))
                 .SelectMany(f => new[] { P(f, PermissionAction.View), P(f, PermissionAction.Edit), P(f, PermissionAction.Export) })

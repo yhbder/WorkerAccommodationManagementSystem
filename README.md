@@ -144,4 +144,18 @@ warning). Migrations are applied automatically at start-up (`Database.MigrateAsy
 - `Infrastructure/` `IdempotencyFilter` (replays the stored 2xx response for a repeated
   `Idempotency-Key` from the same user), `ProblemExceptionHandler` (RFC 7807 for 400/403/404/409),
   `AttachmentStorage`.
+- `Reports/` renderer-neutral report model (`ReportDocument` = title, facts, tables), one builder per
+  report under `Builders/` (`occupancy`, `maintenance`, `inventory-discrepancies`, `workers`) and the
+  `Renderers/` for PDF (PDFsharp/MigraDoc, MIT), XLSX (ClosedXML, MIT) and CSV. No DevExpress Reporting.
 - Uploaded files are written to `src/Accommodation.Api/App_Data/attachments` (ignored by git).
+
+### Reports
+
+`GET api/reports` lists the available reports with their parameters (needs `Reports.View`).
+`GET api/reports/{name}?<parameters>&format=pdf|xlsx|csv` returns the file (needs `Reports.Export`
+plus the report's own permission, e.g. `Workers.View`); `format` defaults to `pdf`. Building scope and
+national-ID masking apply exactly as in the JSON endpoints. Adding a report means one class
+implementing `IReportBuilder`; the three renderers pick it up automatically. PDF text is Latin only
+for now: MigraDoc does not shape Arabic, so an Arabic PDF needs a shaping layer later; XLSX and CSV
+carry Arabic unchanged. On Linux/macOS register an `IFontResolver` with shipped TTFs in
+`PdfRenderer` before deploying there.
