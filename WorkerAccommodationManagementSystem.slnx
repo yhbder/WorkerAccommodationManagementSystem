@@ -4,4 +4,7 @@
     <Project Path="src/Accommodation.Contracts/Accommodation.Contracts.csproj" />
     <Project Path="src/Accommodation.Mobile/Accommodation.Mobile.csproj" />
   </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Accommodation.Api.Tests/Accommodation.Api.Tests.csproj" />
+  </Folder>
 </Solution>

@@ -1,0 +1,77 @@
+using System.Net.Http.Headers;
+using System.Net.Http.Json;
+using System.Text.Json;
+using Accommodation.Api.Infrastructure;
+using Accommodation.Contracts.Auth;
+using Accommodation.Contracts.Inventory;
+using Microsoft.AspNetCore.Http;
+
+namespace Accommodation.Api.Tests;
+
+/// <summary>Thin helpers over HttpClient using the same serializer options as the clients.</summary>
+public static class ApiTestClient
+{
+    public static JsonSerializerOptions Json => ApiJson.Options;
+
+    public static async Task<LoginResponse> LoginAsync(this HttpClient http, TestUser user, string? password = null)
+    {
+        using var resp = await http.PostAsJsonAsync("api/auth/login", new LoginRequest(user.EmployeeNumber, password ?? user.Password, "tests"), Json);
+        resp.EnsureSuccessStatusCode();
+        return (await resp.Content.ReadFromJsonAsync<LoginResponse>(Json))!;
+    }
+
+    /// <summary>A client carrying a fresh bearer token for the user (completing MFA for administrators).</summary>
+    public static async Task<HttpClient> AsAsync(this ApiFactory factory, TestUser user)
+    {
+        var http = factory.CreateClient();
+        var login = await http.LoginAsync(user);
+        if (login.MfaRequired)
+        {
+            using var mfa = await http.PostAsJsonAsync("api/auth/mfa", new MfaRequest(login.MfaToken!, "123456"), Json);
+            mfa.EnsureSuccessStatusCode();
+            login = (await mfa.Content.ReadFromJsonAsync<LoginResponse>(Json))!;
+        }
+        http.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", login.AccessToken);
+        return http;
+    }
+
+    public static async Task<T> GetAsync<T>(this HttpClient http, string url)
+    {
+        using var resp = await http.GetAsync(url);
+        Assert.True(resp.IsSuccessStatusCode, $"GET {url} -> {(int)resp.StatusCode}: {await resp.Content.ReadAsStringAsync()}");
+        return (await resp.Content.ReadFromJsonAsync<T>(Json))!;
+    }
+
+    public static Task<HttpResponseMessage> PostAsync<TBody>(this HttpClient http, string url, TBody body, string? idempotencyKey = null)
+    {
+        var msg = new HttpRequestMessage(HttpMethod.Post, url) { Content = JsonContent.Create(body, options: Json) };
+        if (idempotencyKey is not null) msg.Headers.Add("Idempotency-Key", idempotencyKey);
+        return http.SendAsync(msg);
+    }
+
+    public static async Task<T> ReadAsync<T>(this HttpResponseMessage resp)
+    {
+        Assert.True(resp.IsSuccessStatusCode, $"{resp.RequestMessage?.Method} {resp.RequestMessage?.RequestUri} -> {(int)resp.StatusCode}: {await resp.Content.ReadAsStringAsync()}");
+        return (await resp.Content.ReadFromJsonAsync<T>(Json))!;
+    }
+
+    public static async Task<HttpValidationProblemDetails> ReadProblemAsync(this HttpResponseMessage resp)
+    {
+        Assert.Contains("application/problem+json", resp.Content.Headers.ContentType?.MediaType ?? "");
+        return (await resp.Content.ReadFromJsonAsync<HttpValidationProblemDetails>(Json))!;
+    }
+
+    public static async Task<BuildingDto> BuildingAsync(this HttpClient http, string code) =>
+        (await http.GetAsync<List<BuildingDto>>("api/buildings/mine")).Single(b => b.Code == code);
+
+    public static Task<BuildingSnapshotDto> SnapshotAsync(this HttpClient http, Guid buildingId) =>
+        http.GetAsync<BuildingSnapshotDto>($"api/inventory/buildings/{buildingId}/snapshot");
+
+    /// <summary>Decodes the JWT payload the way MauiAuthStateProvider does (no signature check).</summary>
+    public static JsonDocument JwtPayload(string jwt)
+    {
+        var payload = jwt.Split('.')[1].Replace('-', '+').Replace('_', '/');
+        payload = payload.PadRight(payload.Length + (4 - payload.Length % 4) % 4, '=');
+        return JsonDocument.Parse(Convert.FromBase64String(payload));
+    }
+}

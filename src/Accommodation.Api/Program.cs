@@ -41,10 +41,13 @@ builder.Services.AddScoped<TokenService>();
 builder.Services.AddHttpContextAccessor();
 builder.Services.AddScoped<BuildingScope>();
 
-var jwt = builder.Configuration.GetSection(JwtOptions.Section).Get<JwtOptions>() ?? new JwtOptions();
-builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
-    .AddJwtBearer(o =>
+builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme).AddJwtBearer();
+// Bearer settings come from JwtOptions at runtime (not read eagerly here), so configuration added late,
+// e.g. by the integration test host, is honoured and the key is validated once by ValidateOnStart.
+builder.Services.AddOptions<JwtBearerOptions>(JwtBearerDefaults.AuthenticationScheme)
+    .Configure<Microsoft.Extensions.Options.IOptions<JwtOptions>>((o, jwtOptions) =>
     {
+        var jwt = jwtOptions.Value;
         o.MapInboundClaims = false;                     // keep "sub", "name", "role" as issued
         o.TokenValidationParameters = new TokenValidationParameters
         {
@@ -143,3 +146,6 @@ app.MapDashboard();
 app.MapReports();
 
 app.Run();
+
+/// <summary>Lets the integration tests reference the entry point through WebApplicationFactory&lt;Program&gt;.</summary>
+public partial class Program;

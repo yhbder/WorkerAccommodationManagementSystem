@@ -7,7 +7,7 @@ maintenance, access permissions and reporting from one platform.
 |---|---|---|
 | Shared contracts (DTOs, enums, feature/permission catalog) | `src/Accommodation.Contracts` | scaffolded |
 | Mobile field app (.NET MAUI Blazor Hybrid, Bootstrap 5, **no DevExpress**) | `src/Accommodation.Mobile` | scaffolded |
-| Web API (ASP.NET Core minimal API, EF Core, SQL Server LocalDB, JWT) | `src/Accommodation.Api` | scaffolded: auth, inventory, maintenance, attachments, dashboard, seeder |
+| Web API (ASP.NET Core minimal API, EF Core, SQL Server LocalDB, JWT) | `src/Accommodation.Api` | auth, inventory, maintenance, attachments, dashboard, reports, seeder; integration tests in `tests/Accommodation.Api.Tests` |
 | Office web app (Blazor) | `src/Accommodation.Web` | not started |
 
 Both clients call the API; authorization and business rules are enforced on the backend.
@@ -115,6 +115,20 @@ from scratch drop the database:
 
 ```bash
 dotnet ef database drop --project src/Accommodation.Api --force
+```
+
+### Tests
+
+`tests/Accommodation.Api.Tests` is an xunit integration suite that boots the API in-process with
+`WebApplicationFactory` against its own LocalDB database (`CpcAccommodation_Tests`, dropped and
+reseeded on every run) and test-only credentials defined in `ApiFactory.cs`, so it needs no user
+secrets. It covers sign-in and MFA, refresh rotation, JWT claims, building scope and permission
+403s, national-ID masking, the maintenance workflow with idempotent replay and bed availability,
+inventory submission, attachments, the dashboard formula and every report in every format.
+Stop a running API first: the test build has to copy the API binaries.
+
+```bash
+dotnet test tests/Accommodation.Api.Tests
 ```
 
 ### Migrations
