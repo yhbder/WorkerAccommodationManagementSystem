@@ -657,4 +657,49 @@
   <data name="AssetPickerHint" xml:space="preserve"><value>اختر المعدة التي يتعلق بها هذا الطلب؛ ستبقى تحت الصيانة حتى إغلاق الطلب.</value></data>
   <data name="OnThisPage" xml:space="preserve"><value>في هذه الصفحة</value></data>
   <data name="FieldRequired" xml:space="preserve"><value>هذا الحقل مطلوب</value></data>
+  <data name="Notifications" xml:space="preserve"><value>الإشعارات</value></data>
+  <data name="NotificationsHint" xml:space="preserve"><value>كل ما أراد النظام إخبارك به: الإسنادات والأعمال المتأخرة والموافقات والعقود المنتهية</value></data>
+  <data name="UnreadOnly" xml:space="preserve"><value>غير المقروءة فقط</value></data>
+  <data name="MarkAllRead" xml:space="preserve"><value>تعليم الكل كمقروء</value></data>
+  <data name="MarkRead" xml:space="preserve"><value>تعليم كمقروء</value></data>
+  <data name="NoNotifications" xml:space="preserve"><value>لا توجد إشعارات</value></data>
+  <data name="NoNotificationsHint" xml:space="preserve"><value>أنت على اطلاع بكل شيء.</value></data>
+  <data name="AllNotifications" xml:space="preserve"><value>كل الإشعارات</value></data>
+  <data name="EmailSent" xml:space="preserve"><value>أُرسلت نسخة بالبريد</value></data>
+  <data name="EmailFailed" xml:space="preserve"><value>تعذر إرسال نسخة البريد</value></data>
+  <data name="MyProfile" xml:space="preserve"><value>ملفي الشخصي</value></data>
+  <data name="MyProfileHint" xml:space="preserve"><value>حسابك كما يراه النظام وتفضيلات الإشعارات</value></data>
+  <data name="EmailMe" xml:space="preserve"><value>أرسل لي نسخة من إشعاراتي بالبريد</value></data>
+  <data name="EmailMeHint" xml:space="preserve"><value>تُرسل النسخ إلى {0}. تبقى الإشعارات داخل التطبيق دائماً.</value></data>
+  <data name="InAppAlwaysHint" xml:space="preserve"><value>تبقى الإشعارات داخل التطبيق في صندوقك مهما اخترت هنا.</value></data>
+  <data name="PreferencesSaved" xml:space="preserve"><value>تم حفظ التفضيلات</value></data>
+  <data name="EmailNotificationsAdminHint" xml:space="preserve"><value>ما إذا كان هذا المستخدم يتلقى الإشعارات بالبريد الإلكتروني أيضاً.</value></data>
+  <data name="RunReport" xml:space="preserve"><value>تشغيل تقرير</value></data>
+  <data name="Schedules" xml:space="preserve"><value>الجدولة</value></data>
+  <data name="SchedulesHint" xml:space="preserve"><value>تقارير تُنشأ وتُرسل بالبريد تلقائياً حسب جدول.</value></data>
+  <data name="NewSchedule" xml:space="preserve"><value>جدولة جديدة</value></data>
+  <data name="EditSchedule" xml:space="preserve"><value>تعديل الجدولة</value></data>
+  <data name="NoSchedules" xml:space="preserve"><value>لا توجد تقارير مجدولة</value></data>
+  <data name="NoSchedulesHint" xml:space="preserve"><value>أنشئ جدولة لإرسال تقرير بالبريد يومياً أو أسبوعياً أو شهرياً.</value></data>
+  <data name="Schedule" xml:space="preserve"><value>الجدولة</value></data>
+  <data name="Recipients" xml:space="preserve"><value>المستلمون</value></data>
+  <data name="RecipientsHint" xml:space="preserve"><value>عناوين بريد مفصولة بفواصل منقوطة أو فواصل.</value></data>
+  <data name="NextRun" xml:space="preserve"><value>التشغيل التالي</value></data>
+  <data name="LastRun" xml:space="preserve"><value>آخر تشغيل</value></data>
+  <data name="RunNow" xml:space="preserve"><value>إرسال الآن</value></data>
+  <data name="ScheduleSent" xml:space="preserve"><value>أُرسل التقرير إلى {0}</value></data>
+  <data name="DeleteSchedule" xml:space="preserve"><value>حذف الجدولة</value></data>
+  <data name="DeleteScheduleConfirm" xml:space="preserve"><value>هل تريد حذف الجدولة "{0}"؟</value></data>
+  <data name="ScheduleDeleted" xml:space="preserve"><value>تم حذف الجدولة</value></data>
+  <data name="ScheduleSaved" xml:space="preserve"><value>تم حفظ الجدولة</value></data>
+  <data name="ScheduleTitle" xml:space="preserve"><value>العنوان</value></data>
+  <data name="Frequency.Daily" xml:space="preserve"><value>يومياً</value></data>
+  <data name="Frequency.Weekly" xml:space="preserve"><value>أسبوعياً</value></data>
+  <data name="Frequency.Monthly" xml:space="preserve"><value>شهرياً</value></data>
+  <data name="TimeOfDay" xml:space="preserve"><value>الوقت</value></data>
+  <data name="ServerLocalTime" xml:space="preserve"><value>بالتوقيت المحلي للخادم</value></data>
+  <data name="DayOfWeek" xml:space="preserve"><value>يوم الأسبوع</value></data>
+  <data name="DayOfMonth" xml:space="preserve"><value>يوم الشهر</value></data>
+  <data name="DayN" xml:space="preserve"><value>اليوم {0}</value></data>
+  <data name="InvalidTime" xml:space="preserve"><value>أدخل الوقت بصيغة HH:mm</value></data>
 </root>

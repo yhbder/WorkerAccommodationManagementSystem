@@ -16,7 +16,7 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261207211434_AddAssetRegister";
+    public override string LastMigrationId => "20261207213815_AddNotifications";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -51,6 +51,9 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                     .IsRequired()
                     .HasMaxLength(200)
                     .HasColumnType("nvarchar(200)");
+
+                b.Property<bool>("EmailNotifications")
+                    .HasColumnType("bit");
 
                 b.Property<string>("EmployeeNumber")
                     .IsRequired()
@@ -1020,6 +1023,89 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                 b.ToTable("Movements");
             });
 
+        modelBuilder.Entity("Accommodation.Api.Data.Entities.Notification", b =>
+            {
+                b.Property<Guid>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uniqueidentifier");
+
+                b.Property<string>("Body")
+                    .IsRequired()
+                    .HasMaxLength(2000)
+                    .HasColumnType("nvarchar(2000)");
+
+                b.Property<DateTimeOffset>("CreatedAt")
+                    .HasColumnType("datetimeoffset");
+
+                b.Property<Guid?>("CreatedByUserId")
+                    .HasColumnType("uniqueidentifier");
+
+                b.Property<DateTime>("CreatedOnUtc")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("datetime2")
+                    .HasDefaultValueSql("SYSUTCDATETIME()");
+
+                b.Property<string>("DedupeKey")
+                    .HasMaxLength(120)
+                    .HasColumnType("nvarchar(120)");
+
+                b.Property<int>("EmailAttempts")
+                    .HasColumnType("int");
+
+                b.Property<string>("EmailError")
+                    .HasMaxLength(1000)
+                    .HasColumnType("nvarchar(1000)");
+
+                b.Property<DateTimeOffset?>("EmailSentAt")
+                    .HasColumnType("datetimeoffset");
+
+                b.Property<string>("EmailStatus")
+                    .IsRequired()
+                    .HasMaxLength(20)
+                    .HasColumnType("nvarchar(20)");
+
+                b.Property<string>("Link")
+                    .HasMaxLength(300)
+                    .HasColumnType("nvarchar(300)");
+
+                b.Property<Guid?>("ModifiedByUserId")
+                    .HasColumnType("uniqueidentifier");
+
+                b.Property<DateTime?>("ModifiedOnUtc")
+                    .HasColumnType("datetime2");
+
+                b.Property<DateTimeOffset?>("NextEmailAttemptAt")
+                    .HasColumnType("datetimeoffset");
+
+                b.Property<DateTimeOffset?>("ReadAt")
+                    .HasColumnType("datetimeoffset");
+
+                b.Property<string>("Title")
+                    .IsRequired()
+                    .HasMaxLength(200)
+                    .HasColumnType("nvarchar(200)");
+
+                b.Property<string>("Type")
+                    .IsRequired()
+                    .HasMaxLength(40)
+                    .HasColumnType("nvarchar(40)");
+
+                b.Property<Guid>("UserId")
+                    .HasColumnType("uniqueidentifier");
+
+                b.HasKey("Id");
+
+                b.HasIndex("EmailStatus", "NextEmailAttemptAt");
+
+                b.HasIndex("UserId", "DedupeKey")
+                    .IsUnique()
+                    .HasFilter("[DedupeKey] IS NOT NULL");
+
+                b.HasIndex("UserId", "ReadAt", "CreatedAt");
+
+                b.ToTable("Notifications");
+            });
+
         modelBuilder.Entity("Accommodation.Api.Data.Entities.Permission", b =>
             {
                 b.Property<Guid>("Id")
@@ -1285,6 +1371,98 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                 b.HasIndex("UserId");
 
                 b.ToTable("RefreshTokens");
+            });
+
+        modelBuilder.Entity("Accommodation.Api.Data.Entities.ReportSchedule", b =>
+            {
+                b.Property<Guid>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uniqueidentifier");
+
+                b.Property<DateTimeOffset>("CreatedAt")
+                    .HasColumnType("datetimeoffset");
+
+                b.Property<string>("CreatedByName")
+                    .IsRequired()
+                    .HasMaxLength(200)
+                    .HasColumnType("nvarchar(200)");
+
+                b.Property<Guid>("CreatedByUserId")
+                    .HasColumnType("uniqueidentifier");
+
+                b.Property<DateTime>("CreatedOnUtc")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("datetime2")
+                    .HasDefaultValueSql("SYSUTCDATETIME()");
+
+                b.Property<int?>("DayOfMonth")
+                    .HasColumnType("int");
+
+                b.Property<string>("DayOfWeek")
+                    .HasColumnType("nvarchar(max)");
+
+                b.Property<string>("Format")
+                    .IsRequired()
+                    .HasMaxLength(10)
+                    .HasColumnType("nvarchar(10)");
+
+                b.Property<string>("Frequency")
+                    .IsRequired()
+                    .HasMaxLength(20)
+                    .HasColumnType("nvarchar(20)");
+
+                b.Property<bool>("IsActive")
+                    .HasColumnType("bit");
+
+                b.Property<string>("LastResult")
+                    .HasMaxLength(1000)
+                    .HasColumnType("nvarchar(1000)");
+
+                b.Property<DateTimeOffset?>("LastRunAt")
+                    .HasColumnType("datetimeoffset");
+
+                b.Property<bool>("LastRunSucceeded")
+                    .HasColumnType("bit");
+
+                b.Property<Guid?>("ModifiedByUserId")
+                    .HasColumnType("uniqueidentifier");
+
+                b.Property<DateTime?>("ModifiedOnUtc")
+                    .HasColumnType("datetime2");
+
+                b.Property<DateTimeOffset?>("NextRunAt")
+                    .HasColumnType("datetimeoffset");
+
+                b.Property<string>("ParametersJson")
+                    .IsRequired()
+                    .HasMaxLength(4000)
+                    .HasColumnType("nvarchar(4000)");
+
+                b.Property<string>("Recipients")
+                    .IsRequired()
+                    .HasMaxLength(2000)
+                    .HasColumnType("nvarchar(2000)");
+
+                b.Property<string>("ReportName")
+                    .IsRequired()
+                    .HasMaxLength(60)
+                    .HasColumnType("nvarchar(60)");
+
+                b.Property<TimeOnly>("TimeOfDay")
+                    .HasColumnType("time");
+
+                b.Property<string>("Title")
+                    .IsRequired()
+                    .HasMaxLength(200)
+                    .HasColumnType("nvarchar(200)");
+
+                b.HasKey("Id");
+
+                b.HasIndex("CreatedByUserId");
+
+                b.HasIndex("IsActive", "NextRunAt");
+
+                b.ToTable("ReportSchedules");
             });
 
         modelBuilder.Entity("Accommodation.Api.Data.Entities.Role", b =>
@@ -1848,6 +2026,17 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                 b.Navigation("Worker");
             });
 
+        modelBuilder.Entity("Accommodation.Api.Data.Entities.Notification", b =>
+            {
+                b.HasOne("Accommodation.Api.Data.Entities.AppUser", "User")
+                    .WithMany()
+                    .HasForeignKey("UserId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+
+                b.Navigation("User");
+            });
+
         modelBuilder.Entity("Accommodation.Api.Data.Entities.PreventiveOccurrence", b =>
             {
                 b.HasOne("Accommodation.Api.Data.Entities.MaintenanceRequest", "MaintenanceRequest")
@@ -1907,6 +2096,17 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                     .IsRequired();
 
                 b.Navigation("User");
+            });
+
+        modelBuilder.Entity("Accommodation.Api.Data.Entities.ReportSchedule", b =>
+            {
+                b.HasOne("Accommodation.Api.Data.Entities.AppUser", "CreatedBy")
+                    .WithMany()
+                    .HasForeignKey("CreatedByUserId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired();
+
+                b.Navigation("CreatedBy");
             });
 
         modelBuilder.Entity("Accommodation.Api.Data.Entities.RolePermission", b =>

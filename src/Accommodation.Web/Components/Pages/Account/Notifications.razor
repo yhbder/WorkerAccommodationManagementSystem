@@ -1,0 +1,110 @@
+@page "/notifications"
+@attribute [Authorize]
+@inject AccommodationApiClient Api
+@inject NavigationManager Nav
+@inject IStringLocalizer<SharedResource> L
+
+<PageHeader Title="@L["Notifications"]" Subtitle="@L["NotificationsHint"]">
+    <Actions>
+        <div class="form-check form-switch align-self-center me-2">
+            <input class="form-check-input" type="checkbox" id="unread" @bind="_unreadOnly" @bind:after="LoadAsync" />
+            <label class="form-check-label" for="unread">@L["UnreadOnly"]</label>
+        </div>
+        <button type="button" class="btn btn-outline-primary" @onclick="MarkAllAsync"><i class="bi bi-check2-all me-1" aria-hidden="true"></i>@L["MarkAllRead"]</button>
+    </Actions>
+</PageHeader>
+
+@if (_result is null)
+{
+    <Loading />
+}
+else if (!_result.Ok)
+{
+    <ApiError Status="_result.Status" Message="@_result.Message" OnRetry="LoadAsync" />
+}
+else if (_result.Value!.TotalCount == 0)
+{
+    <EmptyState Icon="bi-bell" Title="@L["NoNotifications"]" Text="@L["NoNotificationsHint"]" />
+}
+else
+{
+    var page = _result.Value!;
+    <div class="card table-card">
+        <ul class="list-group list-group-flush">
+            @foreach (var n in page.Items)
+            {
+                <li class="list-group-item d-flex gap-3 align-items-start @(n.ReadAt is null ? "" : "text-body-secondary")">
+                    <span class="kpi-icon @(n.ReadAt is null ? "bg-primary-subtle text-primary" : "bg-body-secondary")"><i class="bi @StatusCss.Icon(n.Type)" aria-hidden="true"></i></span>
+                    <div class="flex-grow-1">
+                        <div class="d-flex flex-wrap gap-2 align-items-center">
+                            <span class="@(n.ReadAt is null ? "fw-semibold" : "")">@n.Title</span>
+                            @if (n.ReadAt is null) { <span class="badge text-bg-primary">@L["New"]</span> }
+                            @if (n.EmailStatus == NotificationEmailStatus.Sent) { <span class="small text-body-secondary" title="@L["EmailSent"]"><i class="bi bi-envelope-check" aria-hidden="true"></i></span> }
+                            else if (n.EmailStatus == NotificationEmailStatus.Failed) { <span class="small text-danger" title="@L["EmailFailed"]"><i class="bi bi-envelope-x" aria-hidden="true"></i></span> }
+                        </div>
+                        <div class="small">@n.Body</div>
+                        <div class="small text-body-secondary"><DateText Offset="n.CreatedAt" Format="g" /></div>
+                    </div>
+                    <div class="btn-group btn-group-sm">
+                        @if (n.Link is not null)
+                        {
+                            <button type="button" class="btn btn-outline-primary" @onclick="() => OpenAsync(n)" title="@L["Open"]"><i class="bi bi-box-arrow-up-right" aria-hidden="true"></i></button>
+                        }
+                        @if (n.ReadAt is null)
+                        {
+                            <button type="button" class="btn btn-outline-secondary" @onclick="() => MarkReadAsync(n)" title="@L["MarkRead"]"><i class="bi bi-check2" aria-hidden="true"></i></button>
+                        }
+                    </div>
+                </li>
+            }
+        </ul>
+        <div class="paginator">
+            <span>@string.Format(L["Showing"], page.Items.Count, page.TotalCount)</span>
+            <div class="d-flex gap-1">
+                <button type="button" @onclick="() => PageAsync(-1)" disabled="@(_skip == 0)" aria-label="@L["Back"]"><i class="bi bi-chevron-left flip-rtl"></i></button>
+                <button type="button" @onclick="() => PageAsync(1)" disabled="@(_skip + Take >= page.TotalCount)" aria-label="@L["Open"]"><i class="bi bi-chevron-right flip-rtl"></i></button>
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    private const int Take = 25;
+    private ApiResult<PagedResult<NotificationDto>>? _result;
+    private bool _unreadOnly;
+    private int _skip;
+
+    protected override Task OnInitializedAsync() => LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        _skip = 0;
+        await QueryAsync();
+    }
+
+    private async Task QueryAsync() => _result = await Api.GetNotificationsAsync(_unreadOnly, _skip, Take);
+
+    private async Task PageAsync(int direction)
+    {
+        _skip = Math.Max(0, _skip + direction * Take);
+        await QueryAsync();
+    }
+
+    private async Task MarkReadAsync(NotificationDto n)
+    {
+        await Api.MarkNotificationReadAsync(n.Id);
+        await QueryAsync();
+    }
+
+    private async Task OpenAsync(NotificationDto n)
+    {
+        if (n.ReadAt is null) await Api.MarkNotificationReadAsync(n.Id);
+        Nav.NavigateTo(n.Link!);
+    }
+
+    private async Task MarkAllAsync()
+    {
+        await Api.MarkAllNotificationsReadAsync();
+        await QueryAsync();
+    }
+}

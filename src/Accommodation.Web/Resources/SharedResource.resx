@@ -657,4 +657,49 @@
   <data name="AssetPickerHint" xml:space="preserve"><value>Pick the equipment this request is about; it is held under maintenance until the request closes.</value></data>
   <data name="OnThisPage" xml:space="preserve"><value>On this page</value></data>
   <data name="FieldRequired" xml:space="preserve"><value>This field is required</value></data>
+  <data name="Notifications" xml:space="preserve"><value>Notifications</value></data>
+  <data name="NotificationsHint" xml:space="preserve"><value>Everything the system wanted to tell you: assignments, overdue work, approvals and expiring contracts</value></data>
+  <data name="UnreadOnly" xml:space="preserve"><value>Unread only</value></data>
+  <data name="MarkAllRead" xml:space="preserve"><value>Mark all as read</value></data>
+  <data name="MarkRead" xml:space="preserve"><value>Mark as read</value></data>
+  <data name="NoNotifications" xml:space="preserve"><value>No notifications</value></data>
+  <data name="NoNotificationsHint" xml:space="preserve"><value>You are up to date.</value></data>
+  <data name="AllNotifications" xml:space="preserve"><value>All notifications</value></data>
+  <data name="EmailSent" xml:space="preserve"><value>E-mail copy sent</value></data>
+  <data name="EmailFailed" xml:space="preserve"><value>E-mail copy failed</value></data>
+  <data name="MyProfile" xml:space="preserve"><value>My profile</value></data>
+  <data name="MyProfileHint" xml:space="preserve"><value>Your account as the system sees it, and your notification preferences</value></data>
+  <data name="EmailMe" xml:space="preserve"><value>E-mail me a copy of my notifications</value></data>
+  <data name="EmailMeHint" xml:space="preserve"><value>Copies go to {0}. In-app notifications are always kept.</value></data>
+  <data name="InAppAlwaysHint" xml:space="preserve"><value>In-app notifications stay in your inbox whatever you choose here.</value></data>
+  <data name="PreferencesSaved" xml:space="preserve"><value>Preferences saved</value></data>
+  <data name="EmailNotificationsAdminHint" xml:space="preserve"><value>Whether this user also receives notifications by e-mail.</value></data>
+  <data name="RunReport" xml:space="preserve"><value>Run a report</value></data>
+  <data name="Schedules" xml:space="preserve"><value>Schedules</value></data>
+  <data name="SchedulesHint" xml:space="preserve"><value>Reports that are rendered and e-mailed automatically on a schedule.</value></data>
+  <data name="NewSchedule" xml:space="preserve"><value>New schedule</value></data>
+  <data name="EditSchedule" xml:space="preserve"><value>Edit schedule</value></data>
+  <data name="NoSchedules" xml:space="preserve"><value>No scheduled reports</value></data>
+  <data name="NoSchedulesHint" xml:space="preserve"><value>Create a schedule to have a report e-mailed every day, week or month.</value></data>
+  <data name="Schedule" xml:space="preserve"><value>Schedule</value></data>
+  <data name="Recipients" xml:space="preserve"><value>Recipients</value></data>
+  <data name="RecipientsHint" xml:space="preserve"><value>E-mail addresses separated by semicolons or commas.</value></data>
+  <data name="NextRun" xml:space="preserve"><value>Next run</value></data>
+  <data name="LastRun" xml:space="preserve"><value>Last run</value></data>
+  <data name="RunNow" xml:space="preserve"><value>Send now</value></data>
+  <data name="ScheduleSent" xml:space="preserve"><value>Report sent to {0}</value></data>
+  <data name="DeleteSchedule" xml:space="preserve"><value>Delete schedule</value></data>
+  <data name="DeleteScheduleConfirm" xml:space="preserve"><value>Delete the schedule "{0}"?</value></data>
+  <data name="ScheduleDeleted" xml:space="preserve"><value>Schedule deleted</value></data>
+  <data name="ScheduleSaved" xml:space="preserve"><value>Schedule saved</value></data>
+  <data name="ScheduleTitle" xml:space="preserve"><value>Title</value></data>
+  <data name="Frequency.Daily" xml:space="preserve"><value>Daily</value></data>
+  <data name="Frequency.Weekly" xml:space="preserve"><value>Weekly</value></data>
+  <data name="Frequency.Monthly" xml:space="preserve"><value>Monthly</value></data>
+  <data name="TimeOfDay" xml:space="preserve"><value>Time</value></data>
+  <data name="ServerLocalTime" xml:space="preserve"><value>Server local time</value></data>
+  <data name="DayOfWeek" xml:space="preserve"><value>Day of week</value></data>
+  <data name="DayOfMonth" xml:space="preserve"><value>Day of month</value></data>
+  <data name="DayN" xml:space="preserve"><value>day {0}</value></data>
+  <data name="InvalidTime" xml:space="preserve"><value>Enter a time as HH:mm</value></data>
 </root>

@@ -118,6 +118,15 @@ builder.Services.AddScoped<ContractService>();
 builder.Services.AddScoped<MovementService>();
 builder.Services.AddHostedService<MovementScheduler>();              // every 10 min: expire reservations; daily: refresh contract summaries
 
+// --- Notifications: in-app rows + e-mail copies, sweeps and scheduled report delivery ----------------
+builder.Services.AddOptions<EmailOptions>().BindConfiguration(EmailOptions.Section);
+builder.Services.AddOptions<NotificationOptions>().BindConfiguration(NotificationOptions.Section);
+builder.Services.AddSingleton<IEmailSender, SmtpEmailSender>();
+builder.Services.AddScoped<NotificationService>();
+builder.Services.AddScoped<ReportScheduleRunner>();
+builder.Services.AddSingleton<NotificationDispatcher>();
+builder.Services.AddHostedService(sp => sp.GetRequiredService<NotificationDispatcher>());   // every minute: sweeps, e-mails, due schedules
+
 // --- OpenAPI / Swagger --------------------------------------------------------------------------
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen(o =>
@@ -201,6 +210,8 @@ app.MapPreventiveMaintenance();
 app.MapAttachments();
 app.MapDashboard();
 app.MapReports();
+app.MapReportSchedules();
+app.MapNotifications();
 app.MapAdminUsers();
 app.MapAdminRoles();
 app.MapWorkerAdmin();

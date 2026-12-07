@@ -82,6 +82,13 @@ else
                                     <div class="form-text">@L["MfaRequiredHint"]</div>
                                 </div>
                             </div>
+                            <div class="col-12">
+                                <div class="form-check form-switch">
+                                    <InputCheckbox id="emailn" class="form-check-input" @bind-Value="Profile.EmailNotifications" disabled="@(!_canEdit)" />
+                                    <label class="form-check-label" for="emailn">@L["EmailMe"]</label>
+                                    <div class="form-text">@L["EmailNotificationsAdminHint"]</div>
+                                </div>
+                            </div>
                         </div>
                         @if (_profileError is not null) { <div class="alert alert-danger mt-3 py-2">@_profileError</div> }
                         @if (_canEdit)
@@ -242,7 +249,7 @@ else
         Profile = new ProfileModel
         {
             EmployeeNumber = u.EmployeeNumber, Email = u.Email, FullName = u.FullName, Phone = u.Phone,
-            MfaRequired = u.MfaRequired, ValidUntil = u.ValidUntil?.LocalDateTime.Date
+            MfaRequired = u.MfaRequired, EmailNotifications = u.EmailNotifications, ValidUntil = u.ValidUntil?.LocalDateTime.Date
         };
         _selectedRoles.Clear(); foreach (var r in u.Roles) _selectedRoles.Add(r);
         _selectedBuildings.Clear(); foreach (var b in u.Buildings) _selectedBuildings.Add(b);
@@ -267,7 +274,7 @@ else
             Nav.NavigateTo($"/admin/users/{r.Value!.Id}");
             return;
         }
-        var u = await Api.UpdateUserAsync(Id!.Value, new UpdateUserRequest(Profile.Email.Trim(), Profile.FullName.Trim(), Profile.Phone, Profile.MfaRequired, ValidUntil));
+        var u = await Api.UpdateUserAsync(Id!.Value, new UpdateUserRequest(Profile.Email.Trim(), Profile.FullName.Trim(), Profile.Phone, Profile.MfaRequired, ValidUntil, Profile.EmailNotifications));
         _busy = false;
         if (!u.Ok) { _profileError = u.Message; return; }
         Apply(u.Value!);
@@ -336,5 +343,6 @@ else
 
         public bool MfaRequired { get; set; }
         public DateTime? ValidUntil { get; set; }
+        public bool EmailNotifications { get; set; } = true;
     }
 }

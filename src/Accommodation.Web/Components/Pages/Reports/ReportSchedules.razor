@@ -1,0 +1,123 @@
+@inject AccommodationApiClient Api
+@inject ToastService Toasts
+@inject IStringLocalizer<SharedResource> L
+
+@* Saved report runs that the API e-mails on a schedule. *@
+<div class="d-flex justify-content-between align-items-center mb-3">
+    <p class="text-body-secondary mb-0">@L["SchedulesHint"]</p>
+    <button type="button" class="btn btn-primary" @onclick="() => _editor!.Open(null)"><i class="bi bi-plus-lg me-1" aria-hidden="true"></i>@L["NewSchedule"]</button>
+</div>
+
+@if (_items is null)
+{
+    <Loading />
+}
+else if (_items.Count == 0)
+{
+    <EmptyState Icon="bi-envelope-paper" Title="@L["NoSchedules"]" Text="@L["NoSchedulesHint"]" />
+}
+else
+{
+    <div class="card table-card">
+        <div class="table-responsive">
+            <table class="table table-hover align-middle mb-0">
+                <thead>
+                    <tr>
+                        <th>@L["Schedule"]</th>
+                        <th>@L["Report"]</th>
+                        <th>@L["When"]</th>
+                        <th>@L["Recipients"]</th>
+                        <th>@L["NextRun"]</th>
+                        <th>@L["LastRun"]</th>
+                        <th></th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var s in _items)
+                    {
+                        <tr class="@(s.IsActive ? "" : "text-body-secondary")">
+                            <td>
+                                <div class="fw-semibold">@s.Title</div>
+                                @if (!s.IsActive) { <StatusBadge Active="false" Small="true" /> }
+                            </td>
+                            <td>@ReportTitle(s.ReportName) <span class="badge text-bg-light border ltr">@s.Format.ToUpperInvariant()</span></td>
+                            <td class="small text-nowrap">@When(s)</td>
+                            <td class="small ltr text-break" style="max-width: 16rem;">@string.Join(", ", s.Recipients)</td>
+                            <td class="small text-nowrap"><DateText Offset="s.NextRunAt" Format="g" Empty="—" /></td>
+                            <td class="small" style="max-width: 18rem;">
+                                @if (s.LastRunAt is null) { <span class="text-body-secondary">—</span> }
+                                else
+                                {
+                                    <i class="bi @(s.LastRunSucceeded ? "bi-check-circle text-success" : "bi-x-circle text-danger") me-1" aria-hidden="true"></i><DateText Offset="s.LastRunAt" Format="g" />
+                                    <div class="text-body-secondary text-truncate" title="@s.LastResult">@s.LastResult</div>
+                                }
+                            </td>
+                            <td class="text-end">
+                                <div class="btn-group btn-group-sm">
+                                    <button type="button" class="btn btn-outline-secondary" @onclick="() => RunAsync(s)" disabled="@(_running == s.Id)" title="@L["RunNow"]">
+                                        @if (_running == s.Id) { <span class="spinner-border spinner-border-sm"></span> } else { <i class="bi bi-send" aria-hidden="true"></i> }
+                                    </button>
+                                    <button type="button" class="btn btn-outline-primary" @onclick="() => _editor!.Open(s)" title="@L["Edit"]"><i class="bi bi-pencil" aria-hidden="true"></i></button>
+                                    <button type="button" class="btn btn-outline-danger" @onclick="() => DeleteAsync(s)" title="@L["Delete"]"><i class="bi bi-trash" aria-hidden="true"></i></button>
+                                </div>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    </div>
+}
+
+<ReportScheduleEditor @ref="_editor" Definitions="Definitions" Buildings="Buildings" OnSaved="LoadAsync" />
+<ConfirmDialog @ref="_confirm" />
+
+@code {
+    [Parameter] public List<ReportDefinitionDto> Definitions { get; set; } = [];
+    [Parameter] public List<BuildingDto> Buildings { get; set; } = [];
+
+    private List<ReportScheduleDto>? _items;
+    private Guid? _running;
+    private ReportScheduleEditor? _editor;
+    private ConfirmDialog? _confirm;
+
+    protected override Task OnInitializedAsync() => LoadAsync();
+
+    private async Task LoadAsync() => _items = await Api.GetReportSchedulesAsync();
+
+    private string ReportTitle(string name)
+    {
+        var s = L[$"Report.{name}"];
+        return s.ResourceNotFound ? Definitions.FirstOrDefault(d => d.Name == name)?.Title ?? name : s.Value;
+    }
+
+    private string When(ReportScheduleDto s)
+    {
+        var time = s.TimeOfDay.ToString("HH:mm", CultureInfo.InvariantCulture);
+        return s.Frequency switch
+        {
+            ScheduleFrequency.Weekly => $"{L["Frequency.Weekly"]} · {CultureInfo.CurrentCulture.DateTimeFormat.GetDayName(s.DayOfWeek ?? DayOfWeek.Sunday)} {time}",
+            ScheduleFrequency.Monthly => $"{L["Frequency.Monthly"]} · {string.Format(L["DayN"], s.DayOfMonth ?? 1)} {time}",
+            _ => $"{L["Frequency.Daily"]} · {time}"
+        };
+    }
+
+    private async Task RunAsync(ReportScheduleDto s)
+    {
+        _running = s.Id;
+        var r = await Api.RunReportScheduleAsync(s.Id);
+        _running = null;
+        if (!r.Ok) { Toasts.Error(r.Message ?? L["Error.Generic"]); await LoadAsync(); return; }
+        Toasts.Success(string.Format(L["ScheduleSent"], string.Join(", ", r.Value!.Recipients)));
+        await LoadAsync();
+    }
+
+    private async Task DeleteAsync(ReportScheduleDto s)
+    {
+        if (_confirm is null || !await _confirm.ShowAsync(L["DeleteSchedule"], string.Format(L["DeleteScheduleConfirm"], s.Title), L["Delete"], danger: true)) return;
+        var r = await Api.DeleteReportScheduleAsync(s.Id);
+        if (!r.Ok) { Toasts.Error(r.Message ?? L["Error.Generic"]); return; }
+        Toasts.Success(L["ScheduleDeleted"]);
+        await LoadAsync();
+    }
+}

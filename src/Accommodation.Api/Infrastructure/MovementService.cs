@@ -17,7 +17,7 @@ namespace Accommodation.Api.Infrastructure;
 /// unique index on Bed.WorkerId backs that at the database). Deadlocks and number collisions are retried from scratch.
 /// </summary>
 public sealed class MovementService(AppDbContext db, BuildingScope scope, ContractService contracts, IHttpContextAccessor accessor,
-    TimeProvider clock, ILogger<MovementService> log)
+    NotificationService notifications, TimeProvider clock, ILogger<MovementService> log)
 {
     private const int MaxAttempts = 3;
     private ClaimsPrincipal User => accessor.HttpContext?.User ?? new ClaimsPrincipal();
@@ -39,6 +39,7 @@ public sealed class MovementService(AppDbContext db, BuildingScope scope, Contra
             m.Number = (await NextNumberAsync(now, 1, ct))[0];
             db.Movements.Add(m);
             if (!m.RequiresApproval) await ApplyAsync(m, ctx, now, ct);
+            else await notifications.MovementApprovalRequestedAsync(m, ct);
             return m;
         }, ct);
 
@@ -90,6 +91,7 @@ public sealed class MovementService(AppDbContext db, BuildingScope scope, Contra
             }
             if (!pending)
                 foreach (var (m, ctx) in built) await ApplyAsync(m, ctx, now, ct);
+            else if (built.Count > 0) await notifications.BulkApprovalRequestedAsync(batch, built.Count, r.Type, built[0].Movement, ct);
             return (batch, built.Select(x => x.Movement).ToList(), pending);
         }, ct);
     }
@@ -104,6 +106,7 @@ public sealed class MovementService(AppDbContext db, BuildingScope scope, Contra
             var ctx = await LoadAndCheckAsync(m, ct);
             Decide(m, MovementStatus.Approved, note, now);
             await ApplyAsync(m, ctx, now, ct);
+            await notifications.MovementDecidedAsync(m, ct);
             return m;
         }, ct);
 
@@ -113,6 +116,7 @@ public sealed class MovementService(AppDbContext db, BuildingScope scope, Contra
             ValidateText(note, "Note");
             var m = await LoadForDecisionAsync(id, ct);
             Decide(m, MovementStatus.Rejected, note, now);
+            await notifications.MovementDecidedAsync(m, ct);
             return m;
         }, ct);
 
@@ -148,7 +152,7 @@ public sealed class MovementService(AppDbContext db, BuildingScope scope, Contra
         var beds = await db.Beds.Where(b => b.Status == BedStatus.Reserved && b.ReservedUntil != null && b.ReservedUntil < now).ToListAsync(ct);
         if (beds.Count == 0) return 0;
         var bedIds = beds.Select(b => b.Id).ToList();
-        var reservations = await db.Movements
+        var reservations = await db.Movements.Include(m => m.Worker)
             .Where(m => m.Type == MovementType.Reservation && m.Status == MovementStatus.Executed && m.ToBedId != null && bedIds.Contains(m.ToBedId.Value))
             .ToListAsync(ct);
         foreach (var bed in beds)
@@ -158,6 +162,7 @@ public sealed class MovementService(AppDbContext db, BuildingScope scope, Contra
                 m.Status = MovementStatus.Expired;
                 m.DecidedAt = now;
                 m.DecisionNote = "Reservation expired";
+                await notifications.ReservationExpiredAsync(m, ct);
             }
             Release(bed, now);
         }

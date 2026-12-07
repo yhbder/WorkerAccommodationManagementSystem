@@ -14,7 +14,8 @@ public sealed record UserDto(
     IReadOnlyList<string> Buildings,
     DateTimeOffset? ValidUntil,
     DateTimeOffset CreatedAt,
-    DateTimeOffset? LastLoginAt);
+    DateTimeOffset? LastLoginAt,
+    bool EmailNotifications = true);
 
 public sealed record CreateUserRequest(
     string EmployeeNumber,
@@ -33,7 +34,8 @@ public sealed record UpdateUserRequest(
     string FullName,
     string? Phone,
     bool MfaRequired,
-    DateTimeOffset? ValidUntil);
+    DateTimeOffset? ValidUntil,
+    bool EmailNotifications = true);
 
 public sealed record SetUserRolesRequest(IReadOnlyList<string> Roles);
 

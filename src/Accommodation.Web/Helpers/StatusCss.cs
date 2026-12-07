@@ -3,6 +3,7 @@ using Accommodation.Contracts.Assets;
 using Accommodation.Contracts.Employers;
 using Accommodation.Contracts.Maintenance;
 using Accommodation.Contracts.Movements;
+using Accommodation.Contracts.Notifications;
 
 namespace Accommodation.Web.Helpers;
 
@@ -127,6 +128,21 @@ public static class StatusCss
         MaintenanceCategory.Civil => "bi-bricks",
         MaintenanceCategory.Cleaning => "bi-stars",
         _ => "bi-wrench-adjustable"
+    };
+
+    public static string Icon(NotificationType t) => t switch
+    {
+        NotificationType.RequestAssigned => "bi-person-check",
+        NotificationType.RequestOverdue => "bi-alarm",
+        NotificationType.MovementApprovalRequested => "bi-hourglass-split",
+        NotificationType.MovementDecided => "bi-check2-circle",
+        NotificationType.ReservationExpiring => "bi-clock-history",
+        NotificationType.ReservationExpired => "bi-clock",
+        NotificationType.ContractExpiring => "bi-file-earmark-text",
+        NotificationType.ContractExpired => "bi-file-earmark-x",
+        NotificationType.PreventiveVisitOverdue => "bi-calendar-x",
+        NotificationType.ReportDelivered => "bi-envelope-paper",
+        _ => "bi-bell"
     };
 
     public static string Icon(string feature) => feature switch

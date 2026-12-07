@@ -1,0 +1,85 @@
+@inject IStringLocalizer<SharedResource> L
+
+@* The parameter inputs of one report definition, shared by the run form and the schedule editor. *@
+@foreach (var p in Definition.Parameters)
+{
+    <div class="col-md-6">
+        <label class="form-label" for="@($"{Prefix}-{p.Name}")">@ParamLabel(p) @if (!p.Required) { <span class="text-body-secondary small">(@L["Optional"])</span> }</label>
+        @switch (p.Type)
+        {
+            case "bool":
+                <select id="@($"{Prefix}-{p.Name}")" class="form-select" @bind="Values[p.Name]">
+                    <option value="">—</option>
+                    <option value="true">@L["Yes"]</option>
+                    <option value="false">@L["No"]</option>
+                </select>
+                break;
+            case "date":
+                <input id="@($"{Prefix}-{p.Name}")" type="date" class="form-control ltr" value="@Values[p.Name]" @onchange="e => Values[p.Name] = e.Value?.ToString() ?? string.Empty" />
+                break;
+            case "MaintenanceStatus":
+                <select id="@($"{Prefix}-{p.Name}")" class="form-select" @bind="Values[p.Name]">
+                    <option value="">@L["All"]</option>
+                    @foreach (var s in Enum.GetValues<MaintenanceStatus>()) { <option value="@s">@L[$"MaintenanceStatus.{s}"]</option> }
+                </select>
+                break;
+            case "MovementType":
+                <select id="@($"{Prefix}-{p.Name}")" class="form-select" @bind="Values[p.Name]">
+                    <option value="">@L["All"]</option>
+                    @foreach (var s in Enum.GetValues<MovementType>()) { <option value="@s">@L[$"MovementType.{s}"]</option> }
+                </select>
+                break;
+            case "MovementStatus":
+                <select id="@($"{Prefix}-{p.Name}")" class="form-select" @bind="Values[p.Name]">
+                    <option value="">@L["All"]</option>
+                    @foreach (var s in Enum.GetValues<MovementStatus>()) { <option value="@s">@L[$"MovementStatus.{s}"]</option> }
+                </select>
+                break;
+            case "AssetCategory":
+                <select id="@($"{Prefix}-{p.Name}")" class="form-select" @bind="Values[p.Name]">
+                    <option value="">@L["All"]</option>
+                    @foreach (var s in Enum.GetValues<AssetCategory>()) { <option value="@s">@L[$"AssetCategory.{s}"]</option> }
+                </select>
+                break;
+            case "AssetStatus":
+                <select id="@($"{Prefix}-{p.Name}")" class="form-select" @bind="Values[p.Name]">
+                    <option value="">@L["All"]</option>
+                    @foreach (var s in Enum.GetValues<AssetStatus>()) { <option value="@s">@L[$"AssetStatus.{s}"]</option> }
+                </select>
+                break;
+            case "PreventiveOccurrenceStatus":
+                <select id="@($"{Prefix}-{p.Name}")" class="form-select" @bind="Values[p.Name]">
+                    <option value="">@L["All"]</option>
+                    @foreach (var s in Enum.GetValues<PreventiveOccurrenceStatus>()) { <option value="@s">@L[$"PreventiveStatus.{s}"]</option> }
+                </select>
+                break;
+            default:
+                @if (p.Name == "buildingCode")
+                {
+                    <select id="@($"{Prefix}-{p.Name}")" class="form-select" @bind="Values[p.Name]">
+                        <option value="">@L["AllBuildings"]</option>
+                        @foreach (var b in Buildings) { <option value="@b.Code">@b.Code · @b.Name</option> }
+                    </select>
+                }
+                else
+                {
+                    <input id="@($"{Prefix}-{p.Name}")" class="form-control" @bind="Values[p.Name]" placeholder="@p.Description" />
+                }
+                break;
+        }
+    </div>
+}
+
+@code {
+    [Parameter, EditorRequired] public ReportDefinitionDto Definition { get; set; } = null!;
+    [Parameter, EditorRequired] public Dictionary<string, string> Values { get; set; } = [];
+    [Parameter] public List<BuildingDto> Buildings { get; set; } = [];
+    [Parameter] public string Prefix { get; set; } = "p";
+
+    protected override void OnParametersSet()
+    {
+        foreach (var p in Definition.Parameters) Values.TryAdd(p.Name, "");
+    }
+
+    private string ParamLabel(ReportParameterDto p) { var s = L[$"Param.{p.Name}"]; return s.ResourceNotFound ? p.Name : s.Value; }
+}

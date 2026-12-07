@@ -15,6 +15,8 @@ public sealed class AppUser : AuditableEntity
     public bool MfaRequired { get; set; }
     /// <summary>When true the user sees every building ("*" claim); otherwise only UserBuildings.</summary>
     public bool AllBuildings { get; set; }
+    /// <summary>Send an e-mail copy of in-app notifications (the address is the user's e-mail).</summary>
+    public bool EmailNotifications { get; set; } = true;
     public DateTimeOffset? ValidUntil { get; set; }
     public DateTimeOffset CreatedAt { get; set; }
     public DateTimeOffset? LastLoginAt { get; set; }

@@ -137,6 +137,7 @@ public static class AdminUserEndpoints
         user.Phone = Trim(request.Phone, 30);
         user.MfaRequired = request.MfaRequired;
         user.ValidUntil = request.ValidUntil;
+        user.EmailNotifications = request.EmailNotifications;
         await db.SaveChangesAsync(ct);
         return Results.Ok(ToDto(user));
     }
@@ -281,5 +282,5 @@ public static class AdminUserEndpoints
         u.Id, u.EmployeeNumber, u.Email, u.FullName, u.Phone, u.IsActive, u.MfaRequired, u.AllBuildings,
         u.Roles.Select(r => r.Role.Name).OrderBy(n => n).ToList(),
         u.Buildings.Select(b => b.Building.Code).OrderBy(c => c).ToList(),
-        u.ValidUntil, u.CreatedAt, u.LastLoginAt);
+        u.ValidUntil, u.CreatedAt, u.LastLoginAt, u.EmailNotifications);
 }

@@ -8,6 +8,7 @@ using Accommodation.Contracts.Employers;
 using Accommodation.Contracts.Inventory;
 using Accommodation.Contracts.Maintenance;
 using Accommodation.Contracts.Movements;
+using Accommodation.Contracts.Notifications;
 using Accommodation.Contracts.Public;
 using Accommodation.Contracts.Reports;
 using Accommodation.Contracts.Settings;
@@ -193,6 +194,41 @@ public sealed class AccommodationApiClient(HttpClient http)
 
     public Task<ApiResult<Unit>> DeleteAssetAsync(Guid id, CancellationToken ct = default) =>
         SendAsync<Unit>(HttpMethod.Delete, $"api/assets/{id}", ct);
+
+    // ---- Notifications and preferences ---------------------------------------------------------------
+    public Task<ApiResult<PagedResult<NotificationDto>>> GetNotificationsAsync(bool unreadOnly = false, int skip = 0, int take = 25, CancellationToken ct = default) =>
+        GetResultAsync<PagedResult<NotificationDto>>($"api/notifications?unreadOnly={unreadOnly.ToString().ToLowerInvariant()}&skip={skip}&take={take}", ct);
+
+    public async Task<int> GetUnreadCountAsync(CancellationToken ct = default) =>
+        (await GetAsync<UnreadCountDto>("api/notifications/unread-count", ct))?.Unread ?? 0;
+
+    public Task<ApiResult<NotificationDto>> MarkNotificationReadAsync(Guid id, CancellationToken ct = default) =>
+        SendAsync<object, NotificationDto>(HttpMethod.Post, $"api/notifications/{id}/read", new { }, null, ct);
+
+    public Task<ApiResult<UnreadCountDto>> MarkAllNotificationsReadAsync(CancellationToken ct = default) =>
+        SendAsync<object, UnreadCountDto>(HttpMethod.Post, "api/notifications/read-all", new { }, null, ct);
+
+    public Task<ApiResult<MyPreferencesDto>> GetMyPreferencesAsync(CancellationToken ct = default) =>
+        GetResultAsync<MyPreferencesDto>("api/me/preferences", ct);
+
+    public Task<ApiResult<MyPreferencesDto>> UpdateMyPreferencesAsync(UpdateMyPreferencesRequest request, CancellationToken ct = default) =>
+        SendAsync<UpdateMyPreferencesRequest, MyPreferencesDto>(HttpMethod.Put, "api/me/preferences", request, null, ct);
+
+    // ---- Report schedules ---------------------------------------------------------------------------
+    public async Task<List<ReportScheduleDto>> GetReportSchedulesAsync(CancellationToken ct = default) =>
+        await GetAsync<List<ReportScheduleDto>>("api/reports/schedules", ct) ?? [];
+
+    public Task<ApiResult<ReportScheduleDto>> CreateReportScheduleAsync(SaveReportScheduleRequest request, CancellationToken ct = default) =>
+        SendAsync<SaveReportScheduleRequest, ReportScheduleDto>(HttpMethod.Post, "api/reports/schedules", request, Guid.NewGuid(), ct);
+
+    public Task<ApiResult<ReportScheduleDto>> UpdateReportScheduleAsync(Guid id, SaveReportScheduleRequest request, CancellationToken ct = default) =>
+        SendAsync<SaveReportScheduleRequest, ReportScheduleDto>(HttpMethod.Put, $"api/reports/schedules/{id}", request, null, ct);
+
+    public Task<ApiResult<Unit>> DeleteReportScheduleAsync(Guid id, CancellationToken ct = default) =>
+        SendAsync<Unit>(HttpMethod.Delete, $"api/reports/schedules/{id}", ct);
+
+    public Task<ApiResult<ReportScheduleDto>> RunReportScheduleAsync(Guid id, CancellationToken ct = default) =>
+        SendAsync<object, ReportScheduleDto>(HttpMethod.Post, $"api/reports/schedules/{id}/run", new { }, null, ct);
 
     // ---- Settings -------------------------------------------------------------------------------------
     public Task<ApiResult<SystemSettingsDto>> GetSettingsAsync(CancellationToken ct = default) =>

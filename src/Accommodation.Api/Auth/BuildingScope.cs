@@ -11,7 +11,11 @@ namespace Accommodation.Api.Auth;
 /// </summary>
 public sealed class BuildingScope(IHttpContextAccessor accessor, AppDbContext db)
 {
-    private System.Security.Claims.ClaimsPrincipal User => accessor.HttpContext?.User ?? new();
+    private System.Security.Claims.ClaimsPrincipal? _actingAs;
+    private System.Security.Claims.ClaimsPrincipal User => _actingAs ?? accessor.HttpContext?.User ?? new();
+
+    /// <summary>Scopes work done outside a request (scheduled reports) to the given user; null returns to the request's user.</summary>
+    public void ActAs(System.Security.Claims.ClaimsPrincipal? user) => _actingAs = user;
 
     public bool All => User.HasAllBuildings();
     public IReadOnlyList<string> Codes => User.Buildings();

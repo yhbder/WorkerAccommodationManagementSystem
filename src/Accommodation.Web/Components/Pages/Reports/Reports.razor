@@ -8,9 +8,20 @@
 @* The API renders every report (PDF / XLSX / CSV, no DevExpress); this page collects the parameters and saves the file. *@
 <PageHeader Title="@L["Reports"]" Subtitle="@L["ReportsHint"]" />
 
+<AuthorizeView Policy="Reports.Export">
+    <ul class="nav nav-pills mb-3 gap-1">
+        <li class="nav-item"><button type="button" class="nav-link @(_tab == "run" ? "active" : "")" @onclick='() => _tab = "run"'><i class="bi bi-download me-1" aria-hidden="true"></i>@L["RunReport"]</button></li>
+        <li class="nav-item"><button type="button" class="nav-link @(_tab == "schedules" ? "active" : "")" @onclick='() => _tab = "schedules"'><i class="bi bi-envelope-paper me-1" aria-hidden="true"></i>@L["Schedules"]</button></li>
+    </ul>
+</AuthorizeView>
+
 @if (_definitions is null)
 {
     <Loading />
+}
+else if (_tab == "schedules")
+{
+    <ReportSchedules Definitions="_definitions" Buildings="_buildings" />
 }
 else if (_definitions.Count == 0)
 {
@@ -41,74 +52,7 @@ else
                     <div class="card-header fw-semibold">@Title(_selected)</div>
                     <div class="card-body">
                         <div class="row g-3">
-                            @foreach (var p in _selected.Parameters)
-                            {
-                                <div class="col-md-6">
-                                    <label class="form-label" for="p-@p.Name">@ParamLabel(p) @if (!p.Required) { <span class="text-body-secondary small">(@L["Optional"])</span> }</label>
-                                    @switch (p.Type)
-                                    {
-                                        case "bool":
-                                            <select id="p-@p.Name" class="form-select" @bind="_values[p.Name]">
-                                                <option value="">—</option>
-                                                <option value="true">@L["Yes"]</option>
-                                                <option value="false">@L["No"]</option>
-                                            </select>
-                                            break;
-                                        case "date":
-                                            <input id="p-@p.Name" type="date" class="form-control ltr" value="@_values[p.Name]" @onchange="e => _values[p.Name] = e.Value?.ToString() ?? string.Empty" />
-                                            break;
-                                        case "MaintenanceStatus":
-                                            <select id="p-@p.Name" class="form-select" @bind="_values[p.Name]">
-                                                <option value="">@L["All"]</option>
-                                                @foreach (var s in Enum.GetValues<MaintenanceStatus>()) { <option value="@s">@L[$"MaintenanceStatus.{s}"]</option> }
-                                            </select>
-                                            break;
-                                        case "MovementType":
-                                            <select id="p-@p.Name" class="form-select" @bind="_values[p.Name]">
-                                                <option value="">@L["All"]</option>
-                                                @foreach (var s in Enum.GetValues<MovementType>()) { <option value="@s">@L[$"MovementType.{s}"]</option> }
-                                            </select>
-                                            break;
-                                        case "MovementStatus":
-                                            <select id="p-@p.Name" class="form-select" @bind="_values[p.Name]">
-                                                <option value="">@L["All"]</option>
-                                                @foreach (var s in Enum.GetValues<MovementStatus>()) { <option value="@s">@L[$"MovementStatus.{s}"]</option> }
-                                            </select>
-                                            break;
-                                        case "AssetCategory":
-                                            <select id="p-@p.Name" class="form-select" @bind="_values[p.Name]">
-                                                <option value="">@L["All"]</option>
-                                                @foreach (var s in Enum.GetValues<AssetCategory>()) { <option value="@s">@L[$"AssetCategory.{s}"]</option> }
-                                            </select>
-                                            break;
-                                        case "AssetStatus":
-                                            <select id="p-@p.Name" class="form-select" @bind="_values[p.Name]">
-                                                <option value="">@L["All"]</option>
-                                                @foreach (var s in Enum.GetValues<AssetStatus>()) { <option value="@s">@L[$"AssetStatus.{s}"]</option> }
-                                            </select>
-                                            break;
-                                        case "PreventiveOccurrenceStatus":
-                                            <select id="p-@p.Name" class="form-select" @bind="_values[p.Name]">
-                                                <option value="">@L["All"]</option>
-                                                @foreach (var s in Enum.GetValues<PreventiveOccurrenceStatus>()) { <option value="@s">@L[$"PreventiveStatus.{s}"]</option> }
-                                            </select>
-                                            break;
-                                        default:
-                                            @if (p.Name == "buildingCode")
-                                            {
-                                                <select id="p-@p.Name" class="form-select" @bind="_values[p.Name]">
-                                                    <option value="">@L["AllBuildings"]</option>
-                                                    @foreach (var b in _buildings) { <option value="@b.Code">@b.Code · @b.Name</option> }
-                                                </select>
-                                            }
-                                            else
-                                            {
-                                                <input id="p-@p.Name" class="form-control" @bind="_values[p.Name]" placeholder="@p.Description" />
-                                            }
-                                            break;
-                                    }
-                                </div>
-                            }
+                            <ReportParameterFields Definition="_selected" Values="_values" Buildings="_buildings" />
                             <div class="col-md-6">
                                 <label class="form-label" for="fmt">@L["Format"]</label>
                                 <select id="fmt" class="form-select" @bind="_format">
@@ -145,6 +89,7 @@ else
     private string _format = ReportFormats.Pdf;
     private string? _error;
     private bool _busy;
+    private string _tab = "run";
 
     protected override async Task OnInitializedAsync()
     {

@@ -159,7 +159,7 @@ public static class MaintenanceEndpoints
     }
 
     private static async Task<IResult> ChangeStatusAsync(Guid id, ChangeMaintenanceStatusRequest request, HttpContext http, AppDbContext db,
-        BuildingScope scope, AttachmentStorage storage, TimeProvider clock, CancellationToken ct)
+        BuildingScope scope, AttachmentStorage storage, NotificationService notifications, TimeProvider clock, CancellationToken ct)
     {
         // Events on an already-tracked request must be added through the DbSet: a pre-keyed entity discovered
         // through the navigation would be tracked as Modified and its UPDATE would hit no row.
@@ -194,7 +194,10 @@ public static class MaintenanceEndpoints
             if (!tech.Roles.Any(r => r.Role.Name == TechnicianRole || r.Role.GrantsAllPermissions))
                 throw ApiProblemException.Validation(nameof(request.TechnicianId), "The selected user is not a technician.");
             if (mr.TechnicianId != tech.Id)
+            {
                 AddEvent(mr, now, userId, userName, null, $"Assigned to {tech.FullName}");
+                await notifications.RequestAssignedAsync(mr, tech.Id, userId, ct);
+            }
             mr.TechnicianId = tech.Id;
             mr.Technician = tech;
         }

@@ -1,0 +1,75 @@
+@page "/profile"
+@attribute [Authorize]
+@inject AccommodationApiClient Api
+@inject ToastService Toasts
+@inject AuthenticationStateProvider AuthState
+@inject IStringLocalizer<SharedResource> L
+
+<PageHeader Title="@L["MyProfile"]" Subtitle="@L["MyProfileHint"]" />
+
+<div class="row g-3">
+    <div class="col-lg-6">
+        <div class="card h-100">
+            <div class="card-body">
+                <dl class="row mb-0 small">
+                    <dt class="col-sm-4">@L["FullName"]</dt><dd class="col-sm-8">@_name</dd>
+                    <dt class="col-sm-4">@L["EmployeeNumber"]</dt><dd class="col-sm-8 ltr">@_employee</dd>
+                    <dt class="col-sm-4">@L["Email"]</dt><dd class="col-sm-8 ltr">@(_email ?? "—")</dd>
+                    <dt class="col-sm-4">@L["Roles"]</dt><dd class="col-sm-8">@string.Join(", ", _roles)</dd>
+                    <dt class="col-sm-4">@L["Buildings"]</dt><dd class="col-sm-8 ltr">@(_allBuildings ? L["AllBuildings"] : string.Join(", ", _buildings))</dd>
+                </dl>
+            </div>
+        </div>
+    </div>
+    <div class="col-lg-6">
+        <div class="card h-100">
+            <div class="card-header fw-semibold"><i class="bi bi-bell me-2" aria-hidden="true"></i>@L["Notifications"]</div>
+            <div class="card-body">
+                @if (_prefs is null)
+                {
+                    <Loading />
+                }
+                else
+                {
+                    <div class="form-check form-switch">
+                        <input class="form-check-input" type="checkbox" id="emailme" checked="@_prefs.EmailNotifications" disabled="@_busy" @onchange="e => SaveAsync(e.Value is true)" />
+                        <label class="form-check-label" for="emailme">@L["EmailMe"]</label>
+                        <div class="form-text">@string.Format(L["EmailMeHint"], _email ?? "—")</div>
+                    </div>
+                }
+                <p class="small text-body-secondary mt-3 mb-0">@L["InAppAlwaysHint"] <a href="/notifications">@L["AllNotifications"]</a></p>
+            </div>
+        </div>
+    </div>
+</div>
+
+@code {
+    private string _name = "", _employee = "";
+    private string? _email;
+    private List<string> _roles = [], _buildings = [];
+    private bool _allBuildings, _busy;
+    private MyPreferencesDto? _prefs;
+
+    protected override async Task OnInitializedAsync()
+    {
+        var user = (await AuthState.GetAuthenticationStateAsync()).User;
+        _name = user.DisplayName();
+        _employee = user.EmployeeNumber();
+        _email = user.FindFirst("email")?.Value;
+        _roles = user.FindAll(AppClaimTypes.Role).Select(c => c.Value).ToList();
+        _allBuildings = user.HasAllBuildings();
+        _buildings = user.FindAll(AppClaimTypes.Building).Select(c => c.Value).Where(b => b != AppClaimTypes.Wildcard).ToList();
+        var r = await Api.GetMyPreferencesAsync();
+        _prefs = r.Ok ? r.Value : new MyPreferencesDto(true);
+    }
+
+    private async Task SaveAsync(bool emailMe)
+    {
+        _busy = true;
+        var r = await Api.UpdateMyPreferencesAsync(new UpdateMyPreferencesRequest(emailMe));
+        _busy = false;
+        if (!r.Ok) { Toasts.Error(r.Message ?? L["Error.Generic"]); return; }
+        _prefs = r.Value;
+        Toasts.Success(L["PreferencesSaved"]);
+    }
+}

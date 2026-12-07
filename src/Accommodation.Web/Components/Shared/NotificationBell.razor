@@ -1,0 +1,115 @@
+@implements IDisposable
+@inject AccommodationApiClient Api
+@inject NavigationManager Nav
+@inject IStringLocalizer<SharedResource> L
+
+@* App-bar bell: polls the unread count once a minute and lists the latest notifications in a dropdown. *@
+<div class="dropdown">
+    <button type="button" class="btn btn-icon position-relative" data-bs-toggle="dropdown" data-bs-auto-close="outside" aria-expanded="false"
+            title="@L["Notifications"]" aria-label="@L["Notifications"]" @onclick="OpenAsync">
+        <i class="bi @(_unread > 0 ? "bi-bell-fill" : "bi-bell")" aria-hidden="true"></i>
+        @if (_unread > 0)
+        {
+            <span class="position-absolute top-0 start-100 translate-middle badge rounded-pill text-bg-danger" style="font-size: .6rem;">@(_unread > 99 ? "99+" : _unread.ToString())</span>
+        }
+    </button>
+    <div class="dropdown-menu dropdown-menu-end shadow p-0" style="width: min(24rem, 92vw);">
+        <div class="d-flex align-items-center justify-content-between px-3 py-2 border-bottom">
+            <span class="fw-semibold">@L["Notifications"]</span>
+            @if (_unread > 0)
+            {
+                <button type="button" class="btn btn-link btn-sm p-0" @onclick="MarkAllAsync">@L["MarkAllRead"]</button>
+            }
+        </div>
+        @if (_items is null)
+        {
+            <div class="p-3 text-center"><span class="spinner-border spinner-border-sm"></span></div>
+        }
+        else if (_items.Count == 0)
+        {
+            <div class="p-3 text-center text-body-secondary small">@L["NoNotifications"]</div>
+        }
+        else
+        {
+            <ul class="list-unstyled mb-0" style="max-height: 60vh; overflow-y: auto;">
+                @foreach (var n in _items)
+                {
+                    <li>
+                        <button type="button" class="dropdown-item d-flex gap-2 py-2 text-wrap @(n.ReadAt is null ? "fw-semibold" : "text-body-secondary")" @onclick="() => OpenItemAsync(n)">
+                            <i class="bi @StatusCss.Icon(n.Type) mt-1 @(n.ReadAt is null ? "text-primary" : "")" aria-hidden="true"></i>
+                            <span class="flex-grow-1">
+                                <span class="d-block">@n.Title</span>
+                                <span class="d-block small fw-normal text-body-secondary text-truncate" style="max-width: 20rem;">@n.Body</span>
+                                <span class="d-block small fw-normal text-body-secondary"><DateText Offset="n.CreatedAt" Format="g" /></span>
+                            </span>
+                        </button>
+                    </li>
+                }
+            </ul>
+        }
+        <div class="border-top px-3 py-2 text-center">
+            <a class="small" href="/notifications">@L["AllNotifications"]</a>
+        </div>
+    </div>
+</div>
+
+@code {
+    private int _unread;
+    private List<NotificationDto>? _items;
+    private PeriodicTimer? _timer;
+    private CancellationTokenSource? _cts;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await RefreshCountAsync();
+        _cts = new CancellationTokenSource();
+        _timer = new PeriodicTimer(TimeSpan.FromSeconds(60));
+        _ = PollAsync(_cts.Token);
+    }
+
+    private async Task PollAsync(CancellationToken ct)
+    {
+        try
+        {
+            while (await _timer!.WaitForNextTickAsync(ct))
+            {
+                await RefreshCountAsync();
+                await InvokeAsync(StateHasChanged);
+            }
+        }
+        catch (OperationCanceledException) { }
+    }
+
+    private async Task RefreshCountAsync() => _unread = await Api.GetUnreadCountAsync();
+
+    private async Task OpenAsync()
+    {
+        _items = null;
+        var r = await Api.GetNotificationsAsync(take: 10);
+        _items = r.Ok ? r.Value!.Items.ToList() : [];
+        await RefreshCountAsync();
+    }
+
+    private async Task OpenItemAsync(NotificationDto n)
+    {
+        if (n.ReadAt is null)
+        {
+            await Api.MarkNotificationReadAsync(n.Id);
+            _unread = Math.Max(0, _unread - 1);
+        }
+        if (n.Link is not null) Nav.NavigateTo(n.Link);
+    }
+
+    private async Task MarkAllAsync()
+    {
+        await Api.MarkAllNotificationsReadAsync();
+        _unread = 0;
+        _items = _items?.Select(n => n with { ReadAt = n.ReadAt ?? DateTimeOffset.UtcNow }).ToList();
+    }
+
+    public void Dispose()
+    {
+        _cts?.Cancel();
+        _timer?.Dispose();
+    }
+}
