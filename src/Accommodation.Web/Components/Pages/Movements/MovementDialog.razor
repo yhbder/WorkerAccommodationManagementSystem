@@ -1,0 +1,231 @@
+@inject AccommodationApiClient Api
+@inject ToastService Toasts
+@inject IStringLocalizer<SharedResource> L
+
+@* Request one movement for a worker. Executed at once unless the settings (or an over-contract exception) send it for approval. *@
+<Modal Open="_open" OpenChanged="v => _open = v" Title="@L["NewMovement"]" Size="modal-lg">
+    <ChildContent>
+        @if (_worker is null)
+        {
+            <div class="mb-3">
+                <label class="form-label" for="mv-worker">@L["Worker"]</label>
+                <input id="mv-worker" class="form-control" placeholder="@L["SearchWorkerHint"]" autocomplete="off"
+                       @bind="_search" @bind:event="oninput" @bind:after="SearchAsync" />
+                @if (_matches.Count > 0)
+                {
+                    <div class="list-group mt-1">
+                        @foreach (var w in _matches)
+                        {
+                            <button type="button" class="list-group-item list-group-item-action d-flex justify-content-between gap-2" @onclick="() => PickAsync(w)">
+                                <span class="text-truncate">@w.FullName <span class="ltr text-body-secondary">(@w.EmployeeNumber)</span> · @w.EmployerName</span>
+                                <span class="ltr small text-body-secondary text-nowrap">@(w.BedId is null ? L["NoBed"] : $"{w.BuildingCode} / {w.RoomNumber} / {w.BedCode}")</span>
+                            </button>
+                        }
+                    </div>
+                }
+                else if (_searched && !string.IsNullOrWhiteSpace(_search))
+                {
+                    <div class="form-text">@L["NoWorkers"]</div>
+                }
+            </div>
+        }
+        else
+        {
+            <div class="d-flex align-items-start gap-2 mb-3">
+                <span class="avatar"><i class="bi bi-person" aria-hidden="true"></i></span>
+                <div class="flex-grow-1 min-w-0">
+                    <div class="fw-semibold">@_worker.FullName <span class="ltr text-body-secondary">(@_worker.EmployeeNumber)</span></div>
+                    <div class="small text-body-secondary">
+                        @_worker.EmployerName ·
+                        @if (_worker.BedId is null) { @L["NoCurrentBed"] }
+                        else { <text>@L["CurrentBed"]: <span class="ltr">@_worker.BuildingCode / @_worker.RoomNumber / @_worker.BedCode</span></text> }
+                    </div>
+                </div>
+                @if (!_lockWorker)
+                {
+                    <button type="button" class="btn btn-sm btn-outline-secondary" @onclick="ClearWorker" aria-label="@L["Cancel"]"><i class="bi bi-x-lg" aria-hidden="true"></i></button>
+                }
+            </div>
+
+            <div class="row g-3">
+                <div class="col-md-6">
+                    <label class="form-label" for="mv-type">@L["Type"]</label>
+                    <select id="mv-type" class="form-select" value="@_type" @onchange="OnTypeChangedAsync">
+                        @foreach (var t in AllowedTypes) { <option value="@t">@L[$"MovementType.{t}"]</option> }
+                    </select>
+                    <div class="form-text">@L[$"MovementTypeHint.{_type}"]</div>
+                </div>
+                @if (_type == MovementType.Reservation)
+                {
+                    <div class="col-md-6">
+                        <label class="form-label" for="mv-until">@L["ReservedUntil"] <span class="text-body-secondary small">(@L["Optional"])</span></label>
+                        <input id="mv-until" type="datetime-local" class="form-control ltr" @bind="_reservedUntil" @bind:format="yyyy-MM-ddTHH:mm" />
+                        <div class="form-text">@L["ReservedUntilHint"]</div>
+                    </div>
+                }
+            </div>
+
+            @if (NeedsBed)
+            {
+                <div class="mt-3">
+                    <div class="form-label">@L["TargetBed"] @if (_location is not null) { <span class="ltr fw-semibold">· @_location</span> }</div>
+                    <BedSelector @ref="_beds" Buildings="Buildings" BedId="_bedId" BedIdChanged="v => _bedId = v" LocationChanged="v => _location = v" />
+                </div>
+            }
+
+            @if (_capacity is { } cap && AddsOccupancy)
+            {
+                var over = cap.FreeContractedBeds <= 0;
+                <div class="alert @(!over ? "alert-light border" : cap.Policy == OverContractPolicy.Block ? "alert-danger" : "alert-warning") py-2 mt-3 mb-0">
+                    <div class="small">
+                        <i class="bi bi-file-earmark-text me-1" aria-hidden="true"></i><strong>@cap.EmployerName</strong>:
+                        @L["ContractedBeds"] <span class="ltr">@cap.ContractedBeds</span> ·
+                        @L["BedStatus.Occupied"] <span class="ltr">@cap.OccupiedBeds</span> ·
+                        @L["BedStatus.Reserved"] <span class="ltr">@cap.ReservedBeds</span> ·
+                        @L["FreeContractedBeds"] <span class="ltr">@cap.FreeContractedBeds</span>
+                    </div>
+                    @if (over) { <div class="mt-1">@(cap.Policy == OverContractPolicy.Block ? L["OverContractBlocked"] : L["OverContractWarning"])</div> }
+                </div>
+                @if (over && cap.Policy == OverContractPolicy.Warn)
+                {
+                    <div class="mt-3">
+                        <label class="form-label" for="mv-exc">@L["ExceptionReason"]</label>
+                        <textarea id="mv-exc" class="form-control" rows="2" @bind="_exceptionReason"></textarea>
+                    </div>
+                }
+            }
+
+            @if (_type is MovementType.CheckIn or MovementType.Transfer)
+            {
+                <div class="d-flex flex-wrap gap-4 mt-3">
+                    <div class="form-check form-switch"><input class="form-check-input" type="checkbox" id="mv-key" @bind="_key" /><label class="form-check-label" for="mv-key">@L["KeyHandedOver"]</label></div>
+                    <div class="form-check form-switch"><input class="form-check-input" type="checkbox" id="mv-card" @bind="_card" /><label class="form-check-label" for="mv-card">@L["CardHandedOver"]</label></div>
+                </div>
+            }
+            else if (_type is MovementType.CheckOut or MovementType.MoveOut)
+            {
+                <div class="d-flex flex-wrap gap-4 mt-3">
+                    <div class="form-check form-switch"><input class="form-check-input" type="checkbox" id="mv-key" @bind="_key" /><label class="form-check-label" for="mv-key">@L["KeyReturned"]</label></div>
+                    <div class="form-check form-switch"><input class="form-check-input" type="checkbox" id="mv-card" @bind="_card" /><label class="form-check-label" for="mv-card">@L["CardReturned"]</label></div>
+                    <div class="form-check form-switch"><input class="form-check-input" type="checkbox" id="mv-insp" @bind="_inspectionPassed" /><label class="form-check-label" for="mv-insp">@L["InspectionPassed"]</label></div>
+                </div>
+                <div class="mt-3">
+                    <label class="form-label" for="mv-insp-notes">@L["InspectionNotes"] <span class="text-body-secondary small">(@L["Optional"])</span></label>
+                    <textarea id="mv-insp-notes" class="form-control" rows="2" @bind="_inspectionNotes"></textarea>
+                </div>
+            }
+
+            <div class="mt-3">
+                <label class="form-label" for="mv-reason">@L["Reason"] <span class="text-body-secondary small">(@L["Optional"])</span></label>
+                <textarea id="mv-reason" class="form-control" rows="2" @bind="_reason"></textarea>
+            </div>
+            @if (_error is not null) { <div class="alert alert-danger py-2 mt-3 mb-0">@_error</div> }
+        }
+    </ChildContent>
+    <Footer>
+        <button type="button" class="btn btn-outline-secondary" @onclick="() => _open = false">@L["Cancel"]</button>
+        <button type="button" class="btn btn-primary" @onclick="SubmitAsync" disabled="@(!CanSubmit)">
+            @if (_busy) { <span class="spinner-border spinner-border-sm me-2"></span> }
+            @L[$"MovementType.{_type}"]
+        </button>
+    </Footer>
+</Modal>
+
+@code {
+    [Parameter] public List<BuildingDto> Buildings { get; set; } = [];
+    [Parameter] public EventCallback<MovementDto> OnSaved { get; set; }
+
+    private bool _open, _busy, _lockWorker, _searched, _key = true, _card = true, _inspectionPassed = true;
+    private WorkerDto? _worker;
+    private string _search = "";
+    private List<WorkerDto> _matches = [];
+    private CancellationTokenSource? _debounce;
+    private MovementType _type = MovementType.CheckIn;
+    private Guid? _bedId;
+    private string? _location;
+    private BedSelector? _beds;
+    private DateTime? _reservedUntil;
+    private string _reason = "", _exceptionReason = "", _inspectionNotes = "";
+    private string? _error;
+    private EmployerCapacityDto? _capacity;
+
+    private IEnumerable<MovementType> AllowedTypes => _worker?.BedId is null
+        ? [MovementType.Reservation, MovementType.CheckIn, MovementType.MoveOut]
+        : [MovementType.Transfer, MovementType.CheckOut, MovementType.MoveOut];
+    private bool NeedsBed => _type is MovementType.Reservation or MovementType.CheckIn or MovementType.Transfer;
+    private bool AddsOccupancy => _type is MovementType.Reservation or MovementType.CheckIn;
+    private bool CanSubmit =>
+        !_busy && _worker is not null && (!NeedsBed || _bedId is not null)
+        && !(AddsOccupancy && _capacity is { FreeContractedBeds: <= 0, Policy: OverContractPolicy.Block })
+        && !(AddsOccupancy && _capacity is { FreeContractedBeds: <= 0 } && string.IsNullOrWhiteSpace(_exceptionReason));
+
+    /// <summary>Opens the dialog; with a worker the type defaults to check-in (no bed) or transfer (has a bed).</summary>
+    public async Task OpenAsync(WorkerDto? worker = null, MovementType? type = null)
+    {
+        _worker = worker; _lockWorker = worker is not null; _search = ""; _matches = []; _searched = false;
+        _bedId = null; _location = null; _reservedUntil = null; _reason = ""; _exceptionReason = ""; _inspectionNotes = "";
+        _error = null; _capacity = null; _key = true; _card = true; _inspectionPassed = true;
+        _type = type ?? (worker?.BedId is null ? MovementType.CheckIn : MovementType.Transfer);
+        _open = true;
+        StateHasChanged();
+        await LoadCapacityAsync();
+        StateHasChanged();
+    }
+
+    private async Task SearchAsync()
+    {
+        _debounce?.Cancel();
+        var cts = _debounce = new CancellationTokenSource();
+        try { await Task.Delay(300, cts.Token); } catch (TaskCanceledException) { return; }
+        if (string.IsNullOrWhiteSpace(_search)) { _matches = []; _searched = false; return; }
+        var r = await Api.GetWorkersAsync(_search.Trim(), null, 0, 8);
+        _matches = r.Ok ? r.Value!.Items.ToList() : [];
+        _searched = true;
+    }
+
+    private async Task PickAsync(WorkerDto w)
+    {
+        _worker = w; _matches = []; _bedId = null; _location = null;
+        _type = w.BedId is null ? MovementType.CheckIn : MovementType.Transfer;
+        _beds?.Reset();
+        await LoadCapacityAsync();
+    }
+
+    private void ClearWorker() { _worker = null; _capacity = null; _bedId = null; _location = null; }
+
+    private async Task OnTypeChangedAsync(ChangeEventArgs e)
+    {
+        _type = Enum.TryParse<MovementType>(e.Value?.ToString(), out var t) ? t : _type;
+        _bedId = null; _location = null;
+        _beds?.Reset();
+        await LoadCapacityAsync();
+    }
+
+    private async Task LoadCapacityAsync()
+    {
+        _capacity = null;
+        if (_worker is null || !AddsOccupancy) return;
+        var r = await Api.GetEmployerCapacityAsync(_worker.EmployerId);
+        _capacity = r.Ok ? r.Value : null;
+    }
+
+    private async Task SubmitAsync()
+    {
+        if (_worker is null) return;
+        _busy = true; _error = null;
+        var closing = _type is MovementType.CheckOut or MovementType.MoveOut;
+        var until = _type == MovementType.Reservation && _reservedUntil is { } u ? new DateTimeOffset(DateTime.SpecifyKind(u, DateTimeKind.Local)) : (DateTimeOffset?)null;
+        var request = new RequestMovementRequest(_type, _worker.Id, NeedsBed ? _bedId : null,
+            Clean(_reason), Clean(_exceptionReason), until, _key, _card, closing ? _inspectionPassed : null, closing ? Clean(_inspectionNotes) : null);
+        var r = await Api.RequestMovementAsync(request);
+        _busy = false;
+        if (!r.Ok) { _error = r.Message; return; }
+        _open = false;
+        var m = r.Value!;
+        if (m.Status == MovementStatus.Executed) Toasts.Success(string.Format(L["MovementExecuted"], m.Number));
+        else Toasts.Info(string.Format(L["MovementRequested"], m.Number));
+        await OnSaved.InvokeAsync(m);
+    }
+
+    private static string? Clean(string? s) => string.IsNullOrWhiteSpace(s) ? null : s.Trim();
+}

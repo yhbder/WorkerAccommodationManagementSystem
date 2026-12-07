@@ -300,4 +300,28 @@
   <data name="Report.preventive-maintenance" xml:space="preserve"><value>الصيانة الوقائية</value></data>
   <data name="Report.preventive-maintenance.Hint" xml:space="preserve"><value>الخطط مع الاستحقاق التالي، والزيارات مع الحالة والتأخر وتقدم قائمة الفحص والفني والطلبات المرفوعة</value></data>
   <data name="Param.technicianId" xml:space="preserve"><value>الفني</value></data>
+  <data name="Report.movements" xml:space="preserve"><value>الحركات</value></data>
+  <data name="Report.movements.Hint" xml:space="preserve"><value>الحجوزات وتسجيلات الدخول والنقل والخروج والمغادرة مع مسار الطلب والموافقة والتنفيذ</value></data>
+  <data name="Report.accommodation-history" xml:space="preserve"><value>سجل السكن</value></data>
+  <data name="Report.accommodation-history.Hint" xml:space="preserve"><value>السرير الحالي للعامل وسجل حركاته الكامل</value></data>
+  <data name="Report.contracts" xml:space="preserve"><value>عقود جهات العمل</value></data>
+  <data name="Report.contracts.Hint" xml:space="preserve"><value>العقود مع الفترة والحالة والأسرّة المتعاقد عليها مقارنةً بالاستخدام الفعلي لكل جهة عمل</value></data>
+  <data name="Report.expected-check-outs" xml:space="preserve"><value>تسجيلات الخروج المتوقعة</value></data>
+  <data name="Report.expected-check-outs.Hint" xml:space="preserve"><value>العمال المسكَّنون المتوقع خروجهم خلال الأيام القادمة مع السرير وجهة العمل والأيام المتبقية</value></data>
+  <data name="Param.type" xml:space="preserve"><value>النوع</value></data>
+  <data name="Param.employeeNumber" xml:space="preserve"><value>الرقم الوظيفي</value></data>
+  <data name="Param.includeInactive" xml:space="preserve"><value>تضمين العقود غير السارية</value></data>
+  <data name="Param.expiringWithinDays" xml:space="preserve"><value>تنتهي خلال (أيام)</value></data>
+  <data name="Param.days" xml:space="preserve"><value>الفترة (أيام)</value></data>
+  <data name="MovementType.Reservation" xml:space="preserve"><value>حجز</value></data>
+  <data name="MovementType.CheckIn" xml:space="preserve"><value>تسجيل دخول</value></data>
+  <data name="MovementType.Transfer" xml:space="preserve"><value>نقل</value></data>
+  <data name="MovementType.CheckOut" xml:space="preserve"><value>تسجيل خروج</value></data>
+  <data name="MovementType.MoveOut" xml:space="preserve"><value>مغادرة نهائية</value></data>
+  <data name="MovementStatus.Requested" xml:space="preserve"><value>بانتظار الموافقة</value></data>
+  <data name="MovementStatus.Approved" xml:space="preserve"><value>موافق عليه</value></data>
+  <data name="MovementStatus.Rejected" xml:space="preserve"><value>مرفوض</value></data>
+  <data name="MovementStatus.Executed" xml:space="preserve"><value>منفَّذ</value></data>
+  <data name="MovementStatus.Cancelled" xml:space="preserve"><value>ملغى</value></data>
+  <data name="MovementStatus.Expired" xml:space="preserve"><value>منتهٍ</value></data>
 </root>

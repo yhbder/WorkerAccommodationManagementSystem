@@ -57,6 +57,22 @@ else
                         @foreach (var b in _buildings) { <option value="@b.Code">@b.Code · @b.Name</option> }
                     </select>
                 }
+                else if (p.Type == "MovementType")
+                {
+                    <label class="form-label" for="@id">@ParamLabel(p)</label>
+                    <select id="@id" class="form-select form-select-lg" value="@Get(p.Name)" @onchange="e => Set(p.Name, e)">
+                        <option value="">@L["All"]</option>
+                        @foreach (var mt in Enum.GetValues<MovementType>()) { <option value="@mt">@L[$"MovementType.{mt}"]</option> }
+                    </select>
+                }
+                else if (p.Type == "MovementStatus")
+                {
+                    <label class="form-label" for="@id">@ParamLabel(p)</label>
+                    <select id="@id" class="form-select form-select-lg" value="@Get(p.Name)" @onchange="e => Set(p.Name, e)">
+                        <option value="">@L["All"]</option>
+                        @foreach (var ms in Enum.GetValues<MovementStatus>()) { <option value="@ms">@L[$"MovementStatus.{ms}"]</option> }
+                    </select>
+                }
                 else if (p.Type == "MaintenanceStatus")
                 {
                     <label class="form-label" for="@id">@ParamLabel(p)</label>

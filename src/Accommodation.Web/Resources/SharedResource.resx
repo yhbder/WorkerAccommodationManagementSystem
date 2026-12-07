@@ -444,4 +444,148 @@
   <data name="InventoryResolutionAction.Confirmed" xml:space="preserve"><value>Confirm count: update the bed</value></data>
   <data name="InventoryResolutionAction.Dismissed" xml:space="preserve"><value>Dismiss: the system is right</value></data>
   <data name="InventoryResolutionAction.RaiseMaintenance" xml:space="preserve"><value>Raise a maintenance request</value></data>
+  <data name="Movements" xml:space="preserve"><value>Movements</value></data>
+  <data name="Contracts" xml:space="preserve"><value>Contracts</value></data>
+  <data name="Settings" xml:space="preserve"><value>Settings</value></data>
+  <data name="Movement" xml:space="preserve"><value>Movement</value></data>
+  <data name="NewMovement" xml:space="preserve"><value>New movement</value></data>
+  <data name="BulkMovement" xml:space="preserve"><value>Bulk check-in / transfer</value></data>
+  <data name="MovementsSubtitle" xml:space="preserve"><value>Reservations, check-ins, transfers, check-outs and move-outs, with their approvals and history</value></data>
+  <data name="MovementType.Reservation" xml:space="preserve"><value>Reservation</value></data>
+  <data name="MovementType.CheckIn" xml:space="preserve"><value>Check-in</value></data>
+  <data name="MovementType.Transfer" xml:space="preserve"><value>Transfer</value></data>
+  <data name="MovementType.CheckOut" xml:space="preserve"><value>Check-out</value></data>
+  <data name="MovementType.MoveOut" xml:space="preserve"><value>Move-out</value></data>
+  <data name="MovementTypeHint.Reservation" xml:space="preserve"><value>Holds a bed for a worker who has not arrived yet; it expires automatically.</value></data>
+  <data name="MovementTypeHint.CheckIn" xml:space="preserve"><value>The worker takes the bed now.</value></data>
+  <data name="MovementTypeHint.Transfer" xml:space="preserve"><value>The current bed is released and the new one occupied in one step.</value></data>
+  <data name="MovementTypeHint.CheckOut" xml:space="preserve"><value>Releases the bed; the worker stays registered.</value></data>
+  <data name="MovementTypeHint.MoveOut" xml:space="preserve"><value>Releases the bed and deactivates the worker.</value></data>
+  <data name="MovementStatus.Requested" xml:space="preserve"><value>Awaiting approval</value></data>
+  <data name="MovementStatus.Approved" xml:space="preserve"><value>Approved</value></data>
+  <data name="MovementStatus.Rejected" xml:space="preserve"><value>Rejected</value></data>
+  <data name="MovementStatus.Executed" xml:space="preserve"><value>Executed</value></data>
+  <data name="MovementStatus.Cancelled" xml:space="preserve"><value>Cancelled</value></data>
+  <data name="MovementStatus.Expired" xml:space="preserve"><value>Expired</value></data>
+  <data name="ContractState.Upcoming" xml:space="preserve"><value>Upcoming</value></data>
+  <data name="ContractState.Active" xml:space="preserve"><value>Active</value></data>
+  <data name="ContractState.Expiring" xml:space="preserve"><value>Expiring soon</value></data>
+  <data name="ContractState.Expired" xml:space="preserve"><value>Expired</value></data>
+  <data name="ContractState.Terminated" xml:space="preserve"><value>Terminated</value></data>
+  <data name="PendingApprovals" xml:space="preserve"><value>Pending approvals</value></data>
+  <data name="Approve" xml:space="preserve"><value>Approve</value></data>
+  <data name="Reject" xml:space="preserve"><value>Reject</value></data>
+  <data name="CancelRequest" xml:space="preserve"><value>Cancel request</value></data>
+  <data name="CancelReservation" xml:space="preserve"><value>Cancel reservation</value></data>
+  <data name="DecisionNote" xml:space="preserve"><value>Note</value></data>
+  <data name="MovementApproved" xml:space="preserve"><value>Movement approved and executed</value></data>
+  <data name="MovementRejected" xml:space="preserve"><value>Movement rejected</value></data>
+  <data name="MovementCancelled" xml:space="preserve"><value>Movement cancelled</value></data>
+  <data name="MovementExecuted" xml:space="preserve"><value>{0} executed</value></data>
+  <data name="MovementRequested" xml:space="preserve"><value>{0} requested; waiting for approval</value></data>
+  <data name="MovementWaitingHint" xml:space="preserve"><value>The movement was recorded and is waiting for approval under Movements.</value></data>
+  <data name="RequiresApproval" xml:space="preserve"><value>Needs approval</value></data>
+  <data name="OverContract" xml:space="preserve"><value>Over contract</value></data>
+  <data name="ExceptionReason" xml:space="preserve"><value>Exception reason</value></data>
+  <data name="Reason" xml:space="preserve"><value>Reason</value></data>
+  <data name="ReservedUntil" xml:space="preserve"><value>Reserved until</value></data>
+  <data name="ReservedUntilHint" xml:space="preserve"><value>Leave empty to use the configured expiry.</value></data>
+  <data name="KeyHandedOver" xml:space="preserve"><value>Key handed over</value></data>
+  <data name="CardHandedOver" xml:space="preserve"><value>Access card handed over</value></data>
+  <data name="KeyReturned" xml:space="preserve"><value>Key returned</value></data>
+  <data name="CardReturned" xml:space="preserve"><value>Access card returned</value></data>
+  <data name="InspectionPassed" xml:space="preserve"><value>Inspection passed</value></data>
+  <data name="InspectionFailed" xml:space="preserve"><value>Inspection failed</value></data>
+  <data name="InspectionNotes" xml:space="preserve"><value>Inspection notes</value></data>
+  <data name="Handover" xml:space="preserve"><value>Handover</value></data>
+  <data name="Inspection" xml:space="preserve"><value>Inspection</value></data>
+  <data name="RequestedBy" xml:space="preserve"><value>Requested by</value></data>
+  <data name="TargetBed" xml:space="preserve"><value>Target bed</value></data>
+  <data name="CurrentBed" xml:space="preserve"><value>Current bed</value></data>
+  <data name="NoCurrentBed" xml:space="preserve"><value>No bed assigned</value></data>
+  <data name="SearchWorkerHint" xml:space="preserve"><value>Type a name or employee number…</value></data>
+  <data name="SearchMovementHint" xml:space="preserve"><value>Number, worker name or employee number</value></data>
+  <data name="NoMovements" xml:space="preserve"><value>No movements</value></data>
+  <data name="NoMovementsHint" xml:space="preserve"><value>Movements appear here once workers are reserved, checked in, transferred or checked out.</value></data>
+  <data name="NoWorkerMovementsHint" xml:space="preserve"><value>This worker has no recorded movement yet.</value></data>
+  <data name="ContractedBeds" xml:space="preserve"><value>Contracted beds</value></data>
+  <data name="FreeContractedBeds" xml:space="preserve"><value>Free contracted beds</value></data>
+  <data name="OverContractWarning" xml:space="preserve"><value>The employer has no contracted bed left. The movement is allowed as an exception: give a reason; it will need approval.</value></data>
+  <data name="OverContractBlocked" xml:space="preserve"><value>The employer has no contracted bed left and the policy blocks exceptions. Raise the contracted beds first.</value></data>
+  <data name="SelfApprovalHint" xml:space="preserve"><value>You requested this movement; another user has to approve it.</value></data>
+  <data name="Type" xml:space="preserve"><value>Type</value></data>
+  <data name="Number" xml:space="preserve"><value>Number</value></data>
+  <data name="AccommodationHistory" xml:space="preserve"><value>Accommodation history</value></data>
+  <data name="AllEmployers" xml:space="preserve"><value>All employers</value></data>
+  <data name="Selected" xml:space="preserve"><value>selected</value></data>
+  <data name="UnassignedWorkers" xml:space="preserve"><value>Workers without a bed</value></data>
+  <data name="TargetRoom" xml:space="preserve"><value>Target room</value></data>
+  <data name="FreeBedsInRoom" xml:space="preserve"><value>Free beds in the room</value></data>
+  <data name="NotEnoughFreeBeds" xml:space="preserve"><value>More workers selected than free beds in this room.</value></data>
+  <data name="BulkHint" xml:space="preserve"><value>The selected workers take the room's free beds in list order. All items are checked first; then everything moves in one transaction or waits for approval together.</value></data>
+  <data name="BulkExecuted" xml:space="preserve"><value>{0} movement(s) executed</value></data>
+  <data name="BulkRequested" xml:space="preserve"><value>{0} movement(s) requested; waiting for approval</value></data>
+  <data name="ContractsSubtitle" xml:space="preserve"><value>Contract periods, contracted beds and allocated buildings per employer, against actual use</value></data>
+  <data name="NewContract" xml:space="preserve"><value>New contract</value></data>
+  <data name="EditContract" xml:space="preserve"><value>Edit contract</value></data>
+  <data name="ContractNumber" xml:space="preserve"><value>Contract number</value></data>
+  <data name="Period" xml:space="preserve"><value>Period</value></data>
+  <data name="EndDate" xml:space="preserve"><value>End date</value></data>
+  <data name="AllocatedBuildings" xml:space="preserve"><value>Allocated buildings</value></data>
+  <data name="AllocatedBuildingsHint" xml:space="preserve"><value>Informational: occupancy is counted across the estate per employer.</value></data>
+  <data name="EmployerUse" xml:space="preserve"><value>Employer use</value></data>
+  <data name="Gap" xml:space="preserve"><value>Gap</value></data>
+  <data name="DaysToExpiry" xml:space="preserve"><value>{0} days left</value></data>
+  <data name="ExpiringSoon" xml:space="preserve"><value>Expiring soon</value></data>
+  <data name="ExpiringOnly" xml:space="preserve"><value>Expiring only</value></data>
+  <data name="ActiveContracts" xml:space="preserve"><value>Active contracts</value></data>
+  <data name="ContractedBedsInForce" xml:space="preserve"><value>Contracted beds in force</value></data>
+  <data name="ContractualGap" xml:space="preserve"><value>Contractual gap</value></data>
+  <data name="ContractualGapHint" xml:space="preserve"><value>Contracted − occupied</value></data>
+  <data name="Terminate" xml:space="preserve"><value>Terminate</value></data>
+  <data name="TerminateContractConfirm" xml:space="preserve"><value>Terminate contract {0} of {1}? It is kept for history and the employer's contracted beds drop accordingly.</value></data>
+  <data name="ContractSaved" xml:space="preserve"><value>Contract saved</value></data>
+  <data name="ContractTerminated" xml:space="preserve"><value>Contract terminated</value></data>
+  <data name="NoContracts" xml:space="preserve"><value>No contracts</value></data>
+  <data name="NoContractsHint" xml:space="preserve"><value>Add a contract to track contracted beds and expiry per employer.</value></data>
+  <data name="HousedWorkers" xml:space="preserve"><value>Housed workers</value></data>
+  <data name="HousedWorkersHint" xml:space="preserve"><value>{0} worker(s) of this employer hold a bed or a reservation and are affected by contract {1}.</value></data>
+  <data name="NoHousedWorkersHint" xml:space="preserve"><value>None of this employer's workers holds a bed.</value></data>
+  <data name="NewEmployer" xml:space="preserve"><value>New employer</value></data>
+  <data name="EditEmployer" xml:space="preserve"><value>Edit employer</value></data>
+  <data name="EmployerSaved" xml:space="preserve"><value>Employer saved</value></data>
+  <data name="SettingsSubtitle" xml:space="preserve"><value>Company-wide rules for movements, reservations and contracts</value></data>
+  <data name="Approvals" xml:space="preserve"><value>Approvals</value></data>
+  <data name="ApprovalsHint" xml:space="preserve"><value>Movements of a ticked type wait for approval by a user other than the requester. Over-contract exceptions always need approval.</value></data>
+  <data name="ApproveReservations" xml:space="preserve"><value>Reservations</value></data>
+  <data name="ApproveCheckIns" xml:space="preserve"><value>Check-ins</value></data>
+  <data name="ApproveTransfers" xml:space="preserve"><value>Transfers</value></data>
+  <data name="ApproveCheckOuts" xml:space="preserve"><value>Check-outs</value></data>
+  <data name="ApproveMoveOuts" xml:space="preserve"><value>Move-outs</value></data>
+  <data name="ContractsAndReservations" xml:space="preserve"><value>Contracts and reservations</value></data>
+  <data name="ReservationExpiryHours" xml:space="preserve"><value>Reservation expiry (hours)</value></data>
+  <data name="ReservationExpiryHint" xml:space="preserve"><value>A reserved bed is freed automatically after this time.</value></data>
+  <data name="OverContractPolicy" xml:space="preserve"><value>When an employer exceeds its contracted beds</value></data>
+  <data name="OverContractPolicy.Warn" xml:space="preserve"><value>Warn: allow as an exception with a reason and approval</value></data>
+  <data name="OverContractPolicy.Block" xml:space="preserve"><value>Block: refuse the movement</value></data>
+  <data name="OverContractPolicyHint.Warn" xml:space="preserve"><value>Reservations and check-ins beyond the contract need a reason and approval.</value></data>
+  <data name="OverContractPolicyHint.Block" xml:space="preserve"><value>Reservations and check-ins beyond the contract are refused.</value></data>
+  <data name="ContractExpiryWarningDays" xml:space="preserve"><value>Contract expiry warning (days)</value></data>
+  <data name="ContractExpiryHint" xml:space="preserve"><value>Contracts ending within this window are flagged as expiring.</value></data>
+  <data name="LastUpdated" xml:space="preserve"><value>Last updated</value></data>
+  <data name="SettingsSaved" xml:space="preserve"><value>Settings saved</value></data>
+  <data name="SettingsSelfApprovalNote" xml:space="preserve"><value>Self-approval is never allowed: a movement is approved by someone other than the user who requested it.</value></data>
+  <data name="Report.movements" xml:space="preserve"><value>Movements</value></data>
+  <data name="Report.movements.Hint" xml:space="preserve"><value>Reservations, check-ins, transfers, check-outs and move-outs with their request, approval and execution trail</value></data>
+  <data name="Report.accommodation-history" xml:space="preserve"><value>Accommodation history</value></data>
+  <data name="Report.accommodation-history.Hint" xml:space="preserve"><value>A worker's current bed and complete movement history</value></data>
+  <data name="Report.contracts" xml:space="preserve"><value>Employer contracts</value></data>
+  <data name="Report.contracts.Hint" xml:space="preserve"><value>Contracts with period, state and contracted beds against each employer's actual use</value></data>
+  <data name="Report.expected-check-outs" xml:space="preserve"><value>Expected check-outs</value></data>
+  <data name="Report.expected-check-outs.Hint" xml:space="preserve"><value>Housed workers expected to check out within the coming days, with bed, employer and days left</value></data>
+  <data name="Param.type" xml:space="preserve"><value>Type</value></data>
+  <data name="Param.employeeNumber" xml:space="preserve"><value>Employee number</value></data>
+  <data name="Param.includeInactive" xml:space="preserve"><value>Include inactive contracts</value></data>
+  <data name="Param.expiringWithinDays" xml:space="preserve"><value>Expiring within (days)</value></data>
+  <data name="Param.days" xml:space="preserve"><value>Window (days)</value></data>
 </root>

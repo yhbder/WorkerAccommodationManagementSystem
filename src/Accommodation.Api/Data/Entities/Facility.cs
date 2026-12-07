@@ -58,6 +58,11 @@ public sealed class Bed : AuditableEntity
     public Guid? WorkerId { get; set; }
     public Worker? Worker { get; set; }
     public DateTimeOffset? StatusChangedAt { get; set; }
+    /// <summary>Set while the bed is Reserved for a specific worker (a Reservation movement); null for a bed reserved generically.</summary>
+    public Guid? ReservedForWorkerId { get; set; }
+    public Worker? ReservedForWorker { get; set; }
+    /// <summary>When the reservation lapses; the scheduler frees the bed after this time.</summary>
+    public DateTimeOffset? ReservedUntil { get; set; }
 }
 
 public sealed class Employer : AuditableEntity

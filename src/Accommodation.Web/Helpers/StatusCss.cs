@@ -1,5 +1,7 @@
 using Accommodation.Contracts;
+using Accommodation.Contracts.Employers;
 using Accommodation.Contracts.Maintenance;
+using Accommodation.Contracts.Movements;
 
 namespace Accommodation.Web.Helpers;
 
@@ -55,6 +57,37 @@ public static class StatusCss
         PreventiveFrequency.SemiAnnual => "bi-calendar2-range",
         PreventiveFrequency.Annual => "bi-calendar-check",
         _ => "bi-calendar"
+    };
+
+    public static string For(MovementStatus s) => s switch
+    {
+        MovementStatus.Requested => "status-reserved",
+        MovementStatus.Approved => "status-occupied",
+        MovementStatus.Executed => "status-available",
+        MovementStatus.Rejected => "status-maintenance",
+        MovementStatus.Cancelled => "status-out-of-service",
+        MovementStatus.Expired => "status-out-of-service",
+        _ => "status-out-of-service"
+    };
+
+    public static string Icon(MovementType t) => t switch
+    {
+        MovementType.Reservation => "bi-bookmark",
+        MovementType.CheckIn => "bi-box-arrow-in-right",
+        MovementType.Transfer => "bi-arrow-left-right",
+        MovementType.CheckOut => "bi-box-arrow-right",
+        MovementType.MoveOut => "bi-door-closed",
+        _ => "bi-arrow-left-right"
+    };
+
+    public static string For(ContractState s) => s switch
+    {
+        ContractState.Active => "status-available",
+        ContractState.Upcoming => "status-occupied",
+        ContractState.Expiring => "status-reserved",
+        ContractState.Expired => "status-maintenance",
+        ContractState.Terminated => "status-out-of-service",
+        _ => "status-out-of-service"
     };
 
     public static string For(MaintenancePriority p) => p switch

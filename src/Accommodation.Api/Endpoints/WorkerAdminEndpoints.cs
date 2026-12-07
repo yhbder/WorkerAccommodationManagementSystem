@@ -3,6 +3,7 @@ using Accommodation.Api.Data;
 using Accommodation.Api.Data.Entities;
 using Accommodation.Api.Infrastructure;
 using Accommodation.Contracts;
+using Accommodation.Contracts.Movements;
 using Accommodation.Contracts.Workers;
 using Microsoft.EntityFrameworkCore;
 
@@ -81,65 +82,39 @@ public static class WorkerAdminEndpoints
         return Results.Ok(worker.ToDto(bed, http.User.CanViewSensitive()));
     }
 
-    private static async Task<IResult> AssignBedAsync(Guid id, AssignBedRequest request, HttpContext http, AppDbContext db, BuildingScope scope,
-        TimeProvider clock, CancellationToken ct)
+    /// <summary>
+    /// Kept for the mobile client and older callers: the bed change is recorded as a movement (check-in, transfer or
+    /// check-out) through <see cref="MovementService"/>, so history and contract limits apply here too. When the
+    /// settings require approval the movement waits and 202 is returned with the worker unchanged.
+    /// </summary>
+    private static async Task<IResult> AssignBedAsync(Guid id, AssignBedRequest request, HttpContext http, AppDbContext db, MovementService movements, CancellationToken ct)
     {
-        var worker = await db.Workers.Include(w => w.Employer).FirstOrDefaultAsync(w => w.Id == id, ct)
+        var worker = await db.Workers.AsNoTracking().Include(w => w.Employer).FirstOrDefaultAsync(w => w.Id == id, ct)
                      ?? throw ApiProblemException.NotFound("Worker not found");
-        if (!worker.IsActive) throw ApiProblemException.Conflict("Worker is inactive");
-        var now = clock.GetUtcNow();
+        var current = await db.Beds.AsNoTracking().Include(b => b.Room).ThenInclude(r => r.Building).FirstOrDefaultAsync(b => b.WorkerId == id, ct);
+        if (request.BedId == current?.Id) return Results.Ok(worker.ToDto(current, http.User.CanViewSensitive()));
 
-        var current = await CurrentBedAsync(id, db, ct);
-        if (current is not null && !scope.Allows(current.Room.Building.Code))
-            throw ApiProblemException.Forbidden("Building outside your scope", $"The worker's current bed is in {current.Room.Building.Code}.");
-
-        Bed? target = null;
-        if (request.BedId is { } bedId)
-        {
-            if (current?.Id == bedId) return Results.Ok(worker.ToDto(current, http.User.CanViewSensitive()));
-            target = await db.Beds.Include(b => b.Room).ThenInclude(r => r.Building).FirstOrDefaultAsync(b => b.Id == bedId, ct)
-                     ?? throw ApiProblemException.Validation(nameof(request.BedId), "Bed not found.");
-            if (!scope.Allows(target.Room.Building.Code)) throw ApiProblemException.Forbidden("Building outside your scope");
-            if (target.Status is not (BedStatus.Available or BedStatus.Reserved) || target.WorkerId is not null)
-                throw ApiProblemException.Conflict("Bed is not available", $"Bed {target.Code} in room {target.Room.Number} is {target.Status}.");
-        }
-
-        if (current is not null)
-        {
-            current.WorkerId = null;
-            current.Status = BedStatus.Available;
-            current.StatusChangedAt = now;
-        }
-        if (target is not null)
-        {
-            target.WorkerId = worker.Id;
-            target.Status = BedStatus.Occupied;
-            target.StatusChangedAt = now;
-            worker.CheckedInAt ??= now;
-        }
-        else
-        {
-            worker.CheckedInAt = null;
-        }
-        await db.SaveChangesAsync(ct);
-        return Results.Ok(worker.ToDto(target, http.User.CanViewSensitive()));
+        var type = request.BedId is null ? MovementType.CheckOut : current is null ? MovementType.CheckIn : MovementType.Transfer;
+        var m = await movements.RequestAsync(new RequestMovementRequest(type, id, request.BedId, "Assigned from the Workers page", null, null), ct);
+        var dto = await WorkerDtoAsync(id, db, http, ct);
+        return m.Status == MovementStatus.Executed ? Results.Ok(dto) : Results.Accepted($"/api/movements/{m.Id}", dto);
     }
 
-    private static async Task<IResult> DeactivateAsync(Guid id, AppDbContext db, BuildingScope scope, TimeProvider clock, CancellationToken ct)
+    /// <summary>Recorded as a move-out movement; 202 when it has to wait for approval.</summary>
+    private static async Task<IResult> DeactivateAsync(Guid id, AppDbContext db, MovementService movements, CancellationToken ct)
     {
-        var worker = await db.Workers.FirstOrDefaultAsync(w => w.Id == id, ct) ?? throw ApiProblemException.NotFound("Worker not found");
-        var bed = await CurrentBedAsync(id, db, ct);
-        if (bed is not null)
-        {
-            if (!scope.Allows(bed.Room.Building.Code)) throw ApiProblemException.Forbidden("Building outside your scope");
-            bed.WorkerId = null;
-            bed.Status = BedStatus.Available;
-            bed.StatusChangedAt = clock.GetUtcNow();
-        }
-        worker.IsActive = false;
-        worker.CheckedInAt = null;
-        await db.SaveChangesAsync(ct);
-        return Results.NoContent();
+        var worker = await db.Workers.AsNoTracking().FirstOrDefaultAsync(w => w.Id == id, ct) ?? throw ApiProblemException.NotFound("Worker not found");
+        if (!worker.IsActive && !await db.Beds.AnyAsync(b => b.WorkerId == id, ct)) return Results.NoContent();
+        var m = await movements.RequestAsync(new RequestMovementRequest(MovementType.MoveOut, id, null, "Deactivated from the Workers page", null, null), ct);
+        return m.Status == MovementStatus.Executed ? Results.NoContent() : Results.Accepted($"/api/movements/{m.Id}");
+    }
+
+    private static async Task<WorkerDto> WorkerDtoAsync(Guid id, AppDbContext db, HttpContext http, CancellationToken ct)
+    {
+        db.ChangeTracker.Clear();
+        var worker = await db.Workers.AsNoTracking().Include(w => w.Employer).FirstAsync(w => w.Id == id, ct);
+        var bed = await db.Beds.AsNoTracking().Include(b => b.Room).ThenInclude(r => r.Building).FirstOrDefaultAsync(b => b.WorkerId == id, ct);
+        return worker.ToDto(bed, http.User.CanViewSensitive());
     }
 
     // ---- helpers --------------------------------------------------------------------------------------

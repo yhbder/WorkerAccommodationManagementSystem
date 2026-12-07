@@ -13,6 +13,12 @@
     <AuthorizeView Policy="Workers.View">
         <NavLink class="nav-link" href="/workers"><i class="bi bi-people"></i><span>@L["Workers"]</span></NavLink>
     </AuthorizeView>
+    <AuthorizeView Policy="Movements.View">
+        <NavLink class="nav-link" href="/movements"><i class="bi bi-arrow-left-right"></i><span>@L["Movements"]</span></NavLink>
+    </AuthorizeView>
+    <AuthorizeView Policy="Contracts.View">
+        <NavLink class="nav-link" href="/contracts"><i class="bi bi-file-earmark-text"></i><span>@L["Contracts"]</span></NavLink>
+    </AuthorizeView>
     <AuthorizeView Policy="Reports.View">
         <NavLink class="nav-link" href="/reports"><i class="bi bi-file-earmark-bar-graph"></i><span>@L["Reports"]</span></NavLink>
     </AuthorizeView>
@@ -30,6 +36,9 @@
     </AuthorizeView>
     <AuthorizeView Policy="Users.View">
         <NavLink class="nav-link" href="/admin/audit"><i class="bi bi-journal-text"></i><span>@L["AuditLog"]</span></NavLink>
+    </AuthorizeView>
+    <AuthorizeView Policy="Settings.View">
+        <NavLink class="nav-link" href="/admin/settings"><i class="bi bi-gear"></i><span>@L["Settings"]</span></NavLink>
     </AuthorizeView>
 </nav>
 

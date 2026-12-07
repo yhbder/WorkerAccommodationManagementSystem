@@ -3,9 +3,12 @@ using Accommodation.Contracts.Admin;
 using Accommodation.Contracts.Auth;
 using Accommodation.Contracts.Common;
 using Accommodation.Contracts.Dashboard;
+using Accommodation.Contracts.Employers;
 using Accommodation.Contracts.Inventory;
 using Accommodation.Contracts.Maintenance;
+using Accommodation.Contracts.Movements;
 using Accommodation.Contracts.Reports;
+using Accommodation.Contracts.Settings;
 using Accommodation.Contracts.Workers;
 
 namespace Accommodation.Web.Services.Api;
@@ -118,6 +121,67 @@ public sealed class AccommodationApiClient(HttpClient http)
 
     public async Task<List<EmployerDto>> GetEmployersAsync(CancellationToken ct = default) =>
         await GetAsync<List<EmployerDto>>("api/employers", ct) ?? [];
+
+    // ---- Movements: reservations, check-ins, transfers, check-outs and their approval ------------------
+    public Task<ApiResult<PagedResult<MovementDto>>> GetMovementsAsync(MovementFilter filter, CancellationToken ct = default) =>
+        GetResultAsync<PagedResult<MovementDto>>($"api/movements?{filter.ToQuery()}", ct);
+
+    public Task<ApiResult<MovementDto>> GetMovementAsync(Guid id, CancellationToken ct = default) =>
+        GetResultAsync<MovementDto>($"api/movements/{id}", ct);
+
+    public Task<ApiResult<PagedResult<MovementDto>>> GetWorkerMovementsAsync(Guid workerId, int skip = 0, int take = 50, CancellationToken ct = default) =>
+        GetResultAsync<PagedResult<MovementDto>>($"api/workers/{workerId}/movements?skip={skip}&take={take}", ct);
+
+    /// <summary>Contracted vs. used beds of an employer, so the dialog can warn before an over-contract request.</summary>
+    public Task<ApiResult<EmployerCapacityDto>> GetEmployerCapacityAsync(Guid employerId, CancellationToken ct = default) =>
+        GetResultAsync<EmployerCapacityDto>($"api/movements/capacity/{employerId}", ct);
+
+    public Task<ApiResult<MovementDto>> RequestMovementAsync(RequestMovementRequest request, CancellationToken ct = default) =>
+        SendAsync<RequestMovementRequest, MovementDto>(HttpMethod.Post, "api/movements", request, Guid.NewGuid(), ct);
+
+    public Task<ApiResult<BulkMovementResult>> RequestBulkMovementAsync(BulkMovementRequest request, CancellationToken ct = default) =>
+        SendAsync<BulkMovementRequest, BulkMovementResult>(HttpMethod.Post, "api/movements/bulk", request, Guid.NewGuid(), ct);
+
+    public Task<ApiResult<MovementDto>> ApproveMovementAsync(Guid id, string? note, CancellationToken ct = default) =>
+        SendAsync<DecideMovementRequest, MovementDto>(HttpMethod.Post, $"api/movements/{id}/approve", new DecideMovementRequest(note), Guid.NewGuid(), ct);
+
+    public Task<ApiResult<MovementDto>> RejectMovementAsync(Guid id, string? note, CancellationToken ct = default) =>
+        SendAsync<DecideMovementRequest, MovementDto>(HttpMethod.Post, $"api/movements/{id}/reject", new DecideMovementRequest(note), Guid.NewGuid(), ct);
+
+    public Task<ApiResult<MovementDto>> CancelMovementAsync(Guid id, string? note, CancellationToken ct = default) =>
+        SendAsync<DecideMovementRequest, MovementDto>(HttpMethod.Post, $"api/movements/{id}/cancel", new DecideMovementRequest(note), Guid.NewGuid(), ct);
+
+    // ---- Contracts and employers ----------------------------------------------------------------------
+    public Task<ApiResult<PagedResult<ContractDto>>> GetContractsAsync(ContractFilter filter, CancellationToken ct = default) =>
+        GetResultAsync<PagedResult<ContractDto>>($"api/contracts?{filter.ToQuery()}", ct);
+
+    public Task<ApiResult<ContractDetailDto>> GetContractAsync(Guid id, CancellationToken ct = default) =>
+        GetResultAsync<ContractDetailDto>($"api/contracts/{id}", ct);
+
+    public async Task<List<ContractDetailDto>> GetExpiringContractsAsync(int? days = null, CancellationToken ct = default) =>
+        await GetAsync<List<ContractDetailDto>>($"api/contracts/expiring{Query(("days", days?.ToString()))}", ct) ?? [];
+
+    public Task<ApiResult<ContractDto>> CreateContractAsync(SaveContractRequest request, CancellationToken ct = default) =>
+        SendAsync<SaveContractRequest, ContractDto>(HttpMethod.Post, "api/contracts", request, Guid.NewGuid(), ct);
+
+    public Task<ApiResult<ContractDto>> UpdateContractAsync(Guid id, SaveContractRequest request, CancellationToken ct = default) =>
+        SendAsync<SaveContractRequest, ContractDto>(HttpMethod.Put, $"api/contracts/{id}", request, null, ct);
+
+    public Task<ApiResult<Unit>> TerminateContractAsync(Guid id, CancellationToken ct = default) =>
+        SendAsync<Unit>(HttpMethod.Delete, $"api/contracts/{id}", ct);
+
+    public Task<ApiResult<EmployerDto>> CreateEmployerAsync(SaveEmployerRequest request, CancellationToken ct = default) =>
+        SendAsync<SaveEmployerRequest, EmployerDto>(HttpMethod.Post, "api/employers", request, Guid.NewGuid(), ct);
+
+    public Task<ApiResult<EmployerDto>> UpdateEmployerAsync(Guid id, SaveEmployerRequest request, CancellationToken ct = default) =>
+        SendAsync<SaveEmployerRequest, EmployerDto>(HttpMethod.Put, $"api/employers/{id}", request, null, ct);
+
+    // ---- Settings -------------------------------------------------------------------------------------
+    public Task<ApiResult<SystemSettingsDto>> GetSettingsAsync(CancellationToken ct = default) =>
+        GetResultAsync<SystemSettingsDto>("api/settings", ct);
+
+    public Task<ApiResult<SystemSettingsDto>> SaveSettingsAsync(SaveSystemSettingsRequest request, CancellationToken ct = default) =>
+        SendAsync<SaveSystemSettingsRequest, SystemSettingsDto>(HttpMethod.Put, "api/settings", request, null, ct);
 
     // ---- Reports (produced by the API; the browser only downloads) ----------------------------------
     public async Task<List<ReportDefinitionDto>> GetReportDefinitionsAsync(CancellationToken ct = default) =>

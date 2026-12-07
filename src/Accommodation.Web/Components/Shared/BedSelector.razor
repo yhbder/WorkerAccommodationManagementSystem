@@ -1,0 +1,101 @@
+@inject AccommodationApiClient Api
+@inject IStringLocalizer<SharedResource> L
+
+@* Building -> room -> bed picker. Available beds and reserved beds can be chosen (a bed held for another worker is refused by the API with a clear message). *@
+<div class="row g-3">
+    <div class="col-md-6">
+        <label class="form-label" for="@($"{_id}-b")">@L["Building"]</label>
+        <select id="@($"{_id}-b")" class="form-select" value="@_buildingId" @onchange="OnBuildingChangedAsync" disabled="@Disabled">
+            <option value="">@L["SelectBuilding"]</option>
+            @foreach (var b in Buildings) { <option value="@b.Id">@b.Code · @b.Name (@b.AvailableBeds @L["Available"])</option> }
+        </select>
+    </div>
+    <div class="col-md-6">
+        <label class="form-label" for="@($"{_id}-r")">@L["Room"]</label>
+        <select id="@($"{_id}-r")" class="form-select" value="@_roomId" @onchange="OnRoomChangedAsync" disabled="@(Disabled || _snapshot is null)">
+            <option value="">@L["SelectRoom"]</option>
+            @if (_snapshot is not null)
+            {
+                foreach (var floor in _snapshot.Floors)
+                {
+                    <optgroup label="@floor.Name">
+                        @foreach (var room in _snapshot.Rooms.Where(r => r.FloorId == floor.Id))
+                        {
+                            var free = _snapshot.Beds.Count(b => b.RoomId == room.Id && b.Status is BedStatus.Available or BedStatus.Reserved);
+                            <option value="@room.Id" disabled="@(free == 0)">@room.Number · @L[$"RoomType.{room.Type}"] · @free/@room.Capacity @L["Available"]</option>
+                        }
+                    </optgroup>
+                }
+            }
+        </select>
+    </div>
+</div>
+@if (_loading) { <Loading /> }
+@if (_snapshot is not null && Guid.TryParse(_roomId, out var roomId))
+{
+    <div class="bed-grid mt-3">
+        @foreach (var bed in _snapshot.Beds.Where(b => b.RoomId == roomId))
+        {
+            var selectable = !Disabled && bed.Status is BedStatus.Available or BedStatus.Reserved;
+            var selected = BedId == bed.Id;
+            <button type="button" class="bed-tile @StatusCss.For(bed.Status) @(selected ? "border-primary border-2" : "")" disabled="@(!selectable)" @onclick="() => SelectAsync(bed)">
+                <div class="bed-code ltr">@bed.Code</div>
+                <div class="bed-worker">@(bed.WorkerName ?? L[$"BedStatus.{bed.Status}"])</div>
+            </button>
+        }
+    </div>
+}
+@if (_error is not null) { <div class="alert alert-danger py-2 mt-3 mb-0">@_error</div> }
+
+@code {
+    [Parameter] public List<BuildingDto> Buildings { get; set; } = [];
+    [Parameter] public Guid? BedId { get; set; }
+    [Parameter] public EventCallback<Guid?> BedIdChanged { get; set; }
+    /// <summary>"B1 / 105 / A" of the selected bed, for confirmation text.</summary>
+    [Parameter] public EventCallback<string?> LocationChanged { get; set; }
+    [Parameter] public bool Disabled { get; set; }
+
+    private readonly string _id = $"bs-{Guid.NewGuid():N}";
+    private BuildingSnapshotDto? _snapshot;
+    private string _buildingId = "", _roomId = "";
+    private bool _loading;
+    private string? _error;
+
+    public void Reset()
+    {
+        _snapshot = null; _buildingId = ""; _roomId = ""; _error = null;
+        StateHasChanged();
+    }
+
+    private async Task OnBuildingChangedAsync(ChangeEventArgs e)
+    {
+        _buildingId = e.Value?.ToString() ?? ""; _roomId = ""; _snapshot = null; _error = null;
+        await ClearSelectionAsync();
+        if (!Guid.TryParse(_buildingId, out var id)) return;
+        _loading = true;
+        var r = await Api.GetBuildingSnapshotAsync(id);
+        _loading = false;
+        if (!r.Ok) { _error = r.Message; return; }
+        _snapshot = r.Value;
+    }
+
+    private async Task OnRoomChangedAsync(ChangeEventArgs e)
+    {
+        _roomId = e.Value?.ToString() ?? "";
+        await ClearSelectionAsync();
+    }
+
+    private async Task SelectAsync(BedDto bed)
+    {
+        var room = _snapshot!.Rooms.Single(r => r.Id == bed.RoomId);
+        await BedIdChanged.InvokeAsync(bed.Id);
+        await LocationChanged.InvokeAsync($"{_snapshot.Building.Code} / {room.Number} / {bed.Code}");
+    }
+
+    private async Task ClearSelectionAsync()
+    {
+        if (BedId is null) return;
+        await BedIdChanged.InvokeAsync(null);
+        await LocationChanged.InvokeAsync(null);
+    }
+}

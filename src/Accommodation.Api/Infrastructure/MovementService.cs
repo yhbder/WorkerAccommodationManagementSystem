@@ -1,0 +1,492 @@
+using System.Data;
+using System.Security.Claims;
+using Accommodation.Api.Auth;
+using Accommodation.Api.Data;
+using Accommodation.Api.Data.Entities;
+using Accommodation.Contracts;
+using Accommodation.Contracts.Movements;
+using Accommodation.Contracts.Settings;
+using Microsoft.Data.SqlClient;
+using Microsoft.EntityFrameworkCore;
+
+namespace Accommodation.Api.Infrastructure;
+
+/// <summary>
+/// The movement workflow: request → (approval) → execution, plus reservation expiry. Every write runs in one
+/// serializable transaction so a bed is never double-booked and a worker never holds two beds (the filtered
+/// unique index on Bed.WorkerId backs that at the database). Deadlocks and number collisions are retried from scratch.
+/// </summary>
+public sealed class MovementService(AppDbContext db, BuildingScope scope, ContractService contracts, IHttpContextAccessor accessor,
+    TimeProvider clock, ILogger<MovementService> log)
+{
+    private const int MaxAttempts = 3;
+    private ClaimsPrincipal User => accessor.HttpContext?.User ?? new ClaimsPrincipal();
+
+    // ---- Public operations ----------------------------------------------------------------------
+
+    public Task<Movement> RequestAsync(RequestMovementRequest r, CancellationToken ct) =>
+        InTransactionAsync(async now =>
+        {
+            ValidateText(r.Reason, nameof(r.Reason));
+            ValidateText(r.ExceptionReason, nameof(r.ExceptionReason));
+            ValidateText(r.InspectionNotes, nameof(r.InspectionNotes));
+            if (r.Type is MovementType.CheckOut or MovementType.MoveOut && r.ToBedId is not null)
+                throw ApiProblemException.Validation(nameof(r.ToBedId), "A check-out or move-out has no target bed.");
+
+            var settings = await contracts.SettingsAsync(ct);
+            var (m, ctx) = await BuildAsync(r.Type, r.WorkerId, r.ToBedId, r.Reason, r.ExceptionReason, r.ReservedUntil,
+                r.KeyHandedOver, r.CardHandedOver, r.InspectionPassed, r.InspectionNotes, null, settings, new Dictionary<Guid, int>(), now, ct);
+            m.Number = (await NextNumberAsync(now, 1, ct))[0];
+            db.Movements.Add(m);
+            if (!m.RequiresApproval) await ApplyAsync(m, ctx, now, ct);
+            return m;
+        }, ct);
+
+    public Task<(Guid BatchId, List<Movement> Items, bool Pending)> BulkAsync(BulkMovementRequest r, CancellationToken ct)
+    {
+        if (r.Type is not (MovementType.CheckIn or MovementType.Transfer))
+            throw ApiProblemException.Validation(nameof(r.Type), "Bulk movements are check-ins or transfers.");
+        if (r.Items is null || r.Items.Count == 0) throw ApiProblemException.Validation(nameof(r.Items), "At least one item is required.");
+        if (r.Items.Count > 200) throw ApiProblemException.Validation(nameof(r.Items), "At most 200 items per batch.");
+        if (r.Items.Select(i => i.WorkerId).Distinct().Count() != r.Items.Count)
+            throw ApiProblemException.Validation(nameof(r.Items), "A worker appears more than once.");
+        if (r.Items.Select(i => i.ToBedId).Distinct().Count() != r.Items.Count)
+            throw ApiProblemException.Validation(nameof(r.Items), "A bed appears more than once.");
+        ValidateText(r.Reason, nameof(r.Reason));
+        ValidateText(r.ExceptionReason, nameof(r.ExceptionReason));
+
+        return InTransactionAsync(async now =>
+        {
+            var settings = await contracts.SettingsAsync(ct);
+            var batch = Guid.NewGuid();
+            var pendingAdds = new Dictionary<Guid, int>();
+            var errors = new Dictionary<string, string[]>();
+            var built = new List<(Movement Movement, Context Ctx)>();
+            for (var i = 0; i < r.Items.Count; i++)
+            {
+                var item = r.Items[i];
+                try
+                {
+                    built.Add(await BuildAsync(r.Type, item.WorkerId, item.ToBedId, r.Reason, r.ExceptionReason, null,
+                        r.KeyHandedOver, r.CardHandedOver, null, null, batch, settings, pendingAdds, now, ct));
+                }
+                catch (ApiProblemException ex) when (ex.Status is StatusCodes.Status400BadRequest or StatusCodes.Status404NotFound or StatusCodes.Status409Conflict)
+                {
+                    errors[$"Items[{i}]"] = [ex.Errors is { Count: > 0 } ? string.Join(" ", ex.Errors.Values.SelectMany(v => v)) : ex.Detail ?? ex.Title];
+                }
+            }
+            if (errors.Count > 0)
+                throw new ApiProblemException(StatusCodes.Status400BadRequest, "One or more items cannot be moved.", null, errors);
+
+            // The batch waits or runs as a whole: one item needing approval holds all of them.
+            var pending = built.Any(x => x.Movement.RequiresApproval);
+            var numbers = await NextNumberAsync(now, built.Count, ct);
+            for (var i = 0; i < built.Count; i++)
+            {
+                var m = built[i].Movement;
+                m.Number = numbers[i];
+                m.RequiresApproval = pending;
+                db.Movements.Add(m);
+            }
+            if (!pending)
+                foreach (var (m, ctx) in built) await ApplyAsync(m, ctx, now, ct);
+            return (batch, built.Select(x => x.Movement).ToList(), pending);
+        }, ct);
+    }
+
+    public Task<Movement> ApproveAsync(Guid id, string? note, CancellationToken ct) =>
+        InTransactionAsync(async now =>
+        {
+            ValidateText(note, "Note");
+            var m = await LoadForDecisionAsync(id, ct);
+            if (m.RequestedByUserId == User.UserId())
+                throw ApiProblemException.Forbidden("Self-approval is not allowed", "A movement must be approved by someone other than the user who requested it.");
+            var ctx = await LoadAndCheckAsync(m, ct);
+            Decide(m, MovementStatus.Approved, note, now);
+            await ApplyAsync(m, ctx, now, ct);
+            return m;
+        }, ct);
+
+    public Task<Movement> RejectAsync(Guid id, string? note, CancellationToken ct) =>
+        InTransactionAsync(async now =>
+        {
+            ValidateText(note, "Note");
+            var m = await LoadForDecisionAsync(id, ct);
+            Decide(m, MovementStatus.Rejected, note, now);
+            return m;
+        }, ct);
+
+    /// <summary>Withdraws a pending request, or releases the bed held by an executed reservation.</summary>
+    public Task<Movement> CancelAsync(Guid id, string? note, CancellationToken ct) =>
+        InTransactionAsync(async now =>
+        {
+            ValidateText(note, "Note");
+            var m = await db.Movements.Include(x => x.Worker).ThenInclude(w => w.Employer)
+                .Include(x => x.FromBed).ThenInclude(b => b!.Room).ThenInclude(r => r.Building)
+                .Include(x => x.ToBed).ThenInclude(b => b!.Room).ThenInclude(r => r.Building)
+                .FirstOrDefaultAsync(x => x.Id == id, ct) ?? throw ApiProblemException.NotFound("Movement not found");
+            EnsureInScope(m);
+            if (m.Status == MovementStatus.Requested)
+            {
+                Decide(m, MovementStatus.Cancelled, note, now);
+                return m;
+            }
+            if (m is { Status: MovementStatus.Executed, Type: MovementType.Reservation, ToBed: not null }
+                && m.ToBed.Status == BedStatus.Reserved && m.ToBed.ReservedForWorkerId == m.WorkerId)
+            {
+                Release(m.ToBed, now);
+                Decide(m, MovementStatus.Cancelled, note, now);
+                return m;
+            }
+            throw ApiProblemException.Conflict("Movement cannot be cancelled",
+                "Only pending requests and active reservations can be cancelled; correct an executed movement with a new one.");
+        }, ct);
+
+    /// <summary>Frees beds whose reservation ran out and marks their reservation movements Expired. Returns the count.</summary>
+    public async Task<int> ExpireReservationsAsync(DateTimeOffset now, CancellationToken ct)
+    {
+        var beds = await db.Beds.Where(b => b.Status == BedStatus.Reserved && b.ReservedUntil != null && b.ReservedUntil < now).ToListAsync(ct);
+        if (beds.Count == 0) return 0;
+        var bedIds = beds.Select(b => b.Id).ToList();
+        var reservations = await db.Movements
+            .Where(m => m.Type == MovementType.Reservation && m.Status == MovementStatus.Executed && m.ToBedId != null && bedIds.Contains(m.ToBedId.Value))
+            .ToListAsync(ct);
+        foreach (var bed in beds)
+        {
+            foreach (var m in reservations.Where(m => m.ToBedId == bed.Id && m.WorkerId == bed.ReservedForWorkerId))
+            {
+                m.Status = MovementStatus.Expired;
+                m.DecidedAt = now;
+                m.DecisionNote = "Reservation expired";
+            }
+            Release(bed, now);
+        }
+        await db.SaveChangesAsync(ct);
+        return beds.Count;
+    }
+
+    // ---- Building a movement ---------------------------------------------------------------------
+
+    private sealed record Context(Worker Worker, Bed? Current, Bed? Target);
+
+    private async Task<(Movement, Context)> BuildAsync(MovementType type, Guid workerId, Guid? toBedId, string? reason, string? exceptionReason,
+        DateTimeOffset? reservedUntil, bool key, bool card, bool? inspectionPassed, string? inspectionNotes, Guid? batchId,
+        SystemSettings settings, Dictionary<Guid, int> pendingAdds, DateTimeOffset now, CancellationToken ct)
+    {
+        if (type is MovementType.Reservation or MovementType.CheckIn or MovementType.Transfer && toBedId is null)
+            throw ApiProblemException.Validation("ToBedId", "A target bed is required.");
+
+        var m = new Movement
+        {
+            Id = Guid.NewGuid(),
+            Type = type,
+            Status = MovementStatus.Requested,
+            WorkerId = workerId,
+            ToBedId = type is MovementType.CheckOut or MovementType.MoveOut ? null : toBedId,
+            Reason = Clean(reason),
+            ExceptionReason = Clean(exceptionReason),
+            KeyHandedOver = key,
+            CardHandedOver = card,
+            InspectionPassed = type is MovementType.CheckOut or MovementType.MoveOut ? inspectionPassed : null,
+            InspectionNotes = type is MovementType.CheckOut or MovementType.MoveOut ? Clean(inspectionNotes) : null,
+            BatchId = batchId,
+            RequestedByUserId = User.UserId(),
+            RequestedByName = User.DisplayName(),
+            RequestedAt = now
+        };
+        var ctx = await LoadAndCheckAsync(m, ct);
+        m.Worker = ctx.Worker;
+        m.FromBedId = ctx.Current?.Id;
+        m.FromLocation = ctx.Current is null ? null : Location(ctx.Current);
+        m.ToLocation = ctx.Target is null ? null : Location(ctx.Target);
+
+        if (type == MovementType.Reservation)
+        {
+            if (reservedUntil is { } until && until <= now)
+                throw ApiProblemException.Validation("ReservedUntil", "The reservation must end in the future.");
+            m.ReservedUntil = reservedUntil ?? now.AddHours(Math.Max(1, settings.ReservationExpiryHours));
+        }
+
+        // Contract check: reservations and check-ins add to the employer's use of beds, unless the worker is
+        // checking into the bed already reserved for them (the reservation is simply consumed).
+        var addsOccupancy = type is MovementType.Reservation || (type is MovementType.CheckIn && ctx.Target!.ReservedForWorkerId != ctx.Worker.Id);
+        if (addsOccupancy)
+        {
+            var employerId = ctx.Worker.EmployerId;
+            var cap = await contracts.CapacityAsync(employerId, DateOnly.FromDateTime(now.UtcDateTime), ct);
+            var already = pendingAdds.GetValueOrDefault(employerId);
+            if (cap.Free - already <= 0)
+            {
+                var detail = $"{ctx.Worker.Employer.Name} has {cap.Contracted} contracted bed(s) in force, {cap.Occupied} occupied and {cap.Reserved} reserved.";
+                if (settings.OverContractPolicy == OverContractPolicy.Block)
+                    throw ApiProblemException.Conflict("Employer has no contracted bed left", detail);
+                if (m.ExceptionReason is null)
+                    throw ApiProblemException.Validation("ExceptionReason", $"The employer has no contracted bed left ({detail}) Give a reason for the exception; it will need approval.");
+                m.OverContract = true;
+            }
+            pendingAdds[employerId] = already + 1;
+        }
+        m.RequiresApproval = m.OverContract || settings.RequiresApproval(type);
+        return (m, ctx);
+    }
+
+    /// <summary>
+    /// Loads the worker and the beds involved (tracked, inside the caller's transaction) and checks the movement's
+    /// preconditions against the current state. Used when a movement is requested and again when it is approved.
+    /// </summary>
+    private async Task<Context> LoadAndCheckAsync(Movement m, CancellationToken ct)
+    {
+        var worker = await db.Workers.Include(w => w.Employer).FirstOrDefaultAsync(w => w.Id == m.WorkerId, ct)
+                     ?? throw ApiProblemException.NotFound("Worker not found");
+        var current = await db.Beds.Include(b => b.Room).ThenInclude(r => r.Building).FirstOrDefaultAsync(b => b.WorkerId == worker.Id, ct);
+        Bed? target = null;
+        if (m.ToBedId is { } toBedId)
+            target = await db.Beds.Include(b => b.Room).ThenInclude(r => r.Building).Include(b => b.Worker).Include(b => b.ReservedForWorker)
+                         .FirstOrDefaultAsync(b => b.Id == toBedId, ct)
+                     ?? throw ApiProblemException.Validation("ToBedId", "Bed not found.");
+
+        if (current is not null && !scope.Allows(current.Room.Building.Code))
+            throw ApiProblemException.Forbidden("Building outside your scope", $"The worker's current bed is in {current.Room.Building.Code}.");
+        if (target is not null && !scope.Allows(target.Room.Building.Code))
+            throw ApiProblemException.Forbidden("Building outside your scope", $"Bed {Location(target)} is in {target.Room.Building.Code}.");
+        if (m.FromBedId is not null && current?.Id != m.FromBedId)
+            throw ApiProblemException.Conflict("Worker's bed changed since the request",
+                $"{worker.FullName} no longer occupies {m.FromLocation}; reject this request and raise a new one.");
+
+        switch (m.Type)
+        {
+            case MovementType.Reservation:
+                if (!worker.IsActive) throw ApiProblemException.Conflict("Worker is inactive");
+                if (current is not null) throw ApiProblemException.Conflict("Worker already has a bed", $"{worker.FullName} occupies {Location(current)}.");
+                var held = await db.Beds.Include(b => b.Room).ThenInclude(r => r.Building)
+                    .FirstOrDefaultAsync(b => b.ReservedForWorkerId == worker.Id && b.Status == BedStatus.Reserved && b.Id != target!.Id, ct);
+                if (held is not null)
+                    throw ApiProblemException.Conflict("Worker already holds a reservation", $"Bed {Location(held)} is reserved for {worker.FullName}; cancel that reservation first.");
+                EnsureFree(target!, worker);
+                break;
+            case MovementType.CheckIn:
+                if (current is not null) throw ApiProblemException.Conflict("Worker already has a bed", $"{worker.FullName} occupies {Location(current)}; use a transfer.");
+                EnsureFree(target!, worker);
+                break;
+            case MovementType.Transfer:
+                if (current is null) throw ApiProblemException.Conflict("Worker has no bed", "Check the worker in first.");
+                if (target!.Id == current.Id) throw ApiProblemException.Validation("ToBedId", "The worker already occupies this bed.");
+                EnsureFree(target, worker);
+                break;
+            case MovementType.CheckOut:
+                if (current is null) throw ApiProblemException.Conflict("Worker has no bed", $"{worker.FullName} is not checked in.");
+                break;
+            case MovementType.MoveOut:
+                if (!worker.IsActive && current is null) throw ApiProblemException.Conflict("Worker already moved out");
+                break;
+        }
+        return new Context(worker, current, target);
+    }
+
+    private static void EnsureFree(Bed bed, Worker worker)
+    {
+        if (bed.WorkerId is not null || bed.Status == BedStatus.Occupied)
+            throw ApiProblemException.Conflict("Bed is occupied", $"Bed {Location(bed)} is occupied by {bed.Worker?.FullName ?? "another worker"}.");
+        if (bed.Status is BedStatus.UnderMaintenance or BedStatus.OutOfService)
+            throw ApiProblemException.Conflict("Bed is not available", $"Bed {Location(bed)} is {bed.Status}.");
+        if (bed.Status == BedStatus.Reserved && bed.ReservedForWorkerId is not null && bed.ReservedForWorkerId != worker.Id)
+            throw ApiProblemException.Conflict("Bed is reserved for another worker", $"Bed {Location(bed)} is held for {bed.ReservedForWorker?.FullName ?? "another worker"}.");
+    }
+
+    // ---- Executing a movement --------------------------------------------------------------------
+
+    private async Task ApplyAsync(Movement m, Context ctx, DateTimeOffset now, CancellationToken ct)
+    {
+        var (worker, current, target) = ctx;
+        switch (m.Type)
+        {
+            case MovementType.Reservation:
+                target!.Status = BedStatus.Reserved;
+                target.ReservedForWorkerId = worker.Id;
+                target.ReservedUntil = m.ReservedUntil;
+                target.StatusChangedAt = now;
+                break;
+            case MovementType.CheckIn:
+                await ReleaseOtherReservationsAsync(worker, target!.Id, m, now, ct);
+                Occupy(target, worker, now);
+                worker.CheckedInAt = now;
+                worker.IsActive = true;
+                break;
+            case MovementType.Transfer:
+                Release(current!, now);
+                Occupy(target!, worker, now);
+                break;
+            case MovementType.CheckOut:
+                Release(current!, now);
+                worker.CheckedInAt = null;
+                break;
+            case MovementType.MoveOut:
+                if (current is not null) Release(current, now);
+                await ReleaseOtherReservationsAsync(worker, null, m, now, ct);
+                worker.CheckedInAt = null;
+                worker.IsActive = false;
+                break;
+        }
+        m.Status = MovementStatus.Executed;
+        m.ExecutedAt = now;
+        m.ExecutedByUserId = User.UserId() is var id && id != Guid.Empty ? id : null;
+        m.ExecutedByName = User.Identity?.IsAuthenticated == true ? User.DisplayName() : "system";
+    }
+
+    /// <summary>A worker checking in or moving out gives up any bed still held for them elsewhere.</summary>
+    private async Task ReleaseOtherReservationsAsync(Worker worker, Guid? exceptBedId, Movement by, DateTimeOffset now, CancellationToken ct)
+    {
+        var held = await db.Beds.Where(b => b.ReservedForWorkerId == worker.Id && b.Status == BedStatus.Reserved && b.Id != exceptBedId).ToListAsync(ct);
+        if (held.Count == 0) return;
+        var ids = held.Select(b => b.Id).ToList();
+        var reservations = await db.Movements
+            .Where(r => r.WorkerId == worker.Id && r.Type == MovementType.Reservation && r.Status == MovementStatus.Executed && r.ToBedId != null && ids.Contains(r.ToBedId.Value))
+            .ToListAsync(ct);
+        foreach (var r in reservations)
+        {
+            r.Status = MovementStatus.Cancelled;
+            r.DecidedAt = now;
+            r.DecisionNote = $"Superseded by {by.Number}";
+        }
+        foreach (var bed in held) Release(bed, now);
+    }
+
+    private static void Occupy(Bed bed, Worker worker, DateTimeOffset now)
+    {
+        bed.Status = BedStatus.Occupied;
+        bed.WorkerId = worker.Id;
+        bed.ReservedForWorkerId = null;
+        bed.ReservedUntil = null;
+        bed.StatusChangedAt = now;
+    }
+
+    /// <summary>Frees the bed. A bed under maintenance or out of service keeps that state and only loses its occupant.</summary>
+    private static void Release(Bed bed, DateTimeOffset now)
+    {
+        if (bed.Status is BedStatus.Occupied or BedStatus.Reserved) bed.Status = BedStatus.Available;
+        bed.WorkerId = null;
+        bed.ReservedForWorkerId = null;
+        bed.ReservedUntil = null;
+        bed.StatusChangedAt = now;
+    }
+
+    // ---- Decisions -------------------------------------------------------------------------------
+
+    private async Task<Movement> LoadForDecisionAsync(Guid id, CancellationToken ct)
+    {
+        var m = await db.Movements.Include(x => x.Worker).ThenInclude(w => w.Employer)
+            .Include(x => x.FromBed).ThenInclude(b => b!.Room).ThenInclude(r => r.Building)
+            .Include(x => x.ToBed).ThenInclude(b => b!.Room).ThenInclude(r => r.Building)
+            .FirstOrDefaultAsync(x => x.Id == id, ct) ?? throw ApiProblemException.NotFound("Movement not found");
+        EnsureInScope(m);
+        if (m.Status != MovementStatus.Requested)
+            throw ApiProblemException.Conflict("Movement is not awaiting approval", $"{m.Number} is {m.Status}.");
+        return m;
+    }
+
+    private void EnsureInScope(Movement m)
+    {
+        if (m.FromBed is not null && !scope.Allows(m.FromBed.Room.Building.Code)) throw ApiProblemException.Forbidden("Building outside your scope");
+        if (m.ToBed is not null && !scope.Allows(m.ToBed.Room.Building.Code)) throw ApiProblemException.Forbidden("Building outside your scope");
+    }
+
+    private void Decide(Movement m, MovementStatus status, string? note, DateTimeOffset now)
+    {
+        m.Status = status;
+        m.DecidedByUserId = User.UserId();
+        m.DecidedByName = User.DisplayName();
+        m.DecidedAt = now;
+        m.DecisionNote = Clean(note);
+    }
+
+    // ---- Plumbing --------------------------------------------------------------------------------
+
+    /// <summary>
+    /// Runs the work in a serializable transaction and saves. The context uses SQL Server's retrying execution
+    /// strategy, so the transaction has to run inside it; on top of that, a deadlock (two requests racing for one
+    /// bed) or a movement-number collision rolls back, clears the tracker and retries from scratch, so the loser
+    /// re-reads the bed and gets the business conflict instead of a database error.
+    /// </summary>
+    private Task<T> InTransactionAsync<T>(Func<DateTimeOffset, Task<T>> work, CancellationToken ct) =>
+        db.Database.CreateExecutionStrategy().ExecuteAsync(async () =>
+        {
+            for (var attempt = 1; ; attempt++)
+            {
+                db.ChangeTracker.Clear();
+                var now = clock.GetUtcNow();
+                await using var tx = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, ct);
+                try
+                {
+                    var result = await work(now);
+                    await db.SaveChangesAsync(ct);
+                    await tx.CommitAsync(ct);
+                    return result;
+                }
+                catch (Exception ex) when (attempt < MaxAttempts && IsTransient(ex))
+                {
+                    log.LogWarning(ex, "Movement transaction attempt {Attempt} failed; retrying", attempt);
+                    try { await tx.RollbackAsync(CancellationToken.None); } catch { /* already rolled back by the server */ }
+                    await Task.Delay(TimeSpan.FromMilliseconds(50 * attempt), ct);
+                }
+            }
+        });
+
+    private static bool IsTransient(Exception ex)
+    {
+        var sql = ex as SqlException ?? ex.InnerException as SqlException;
+        return sql is not null && sql.Errors.Cast<SqlError>().Any(e => e.Number is 1205 or 2601 or 2627);
+    }
+
+    /// <summary>MV-yyyy-nnnn, continuing after the highest number of the year (read inside the serializable transaction).</summary>
+    private async Task<string[]> NextNumberAsync(DateTimeOffset now, int count, CancellationToken ct)
+    {
+        var prefix = $"MV-{now.Year}-";
+        var last = await db.Movements.Where(m => m.Number.StartsWith(prefix)).MaxAsync(m => (string?)m.Number, ct);
+        var next = last is null ? 1 : int.Parse(last[prefix.Length..]) + 1;
+        return Enumerable.Range(next, count).Select(n => $"{prefix}{n:0000}").ToArray();
+    }
+
+    public static string Location(Bed bed) => $"{bed.Room.Building.Code} / {bed.Room.Number} / {bed.Code}";
+
+    private static string? Clean(string? text) => string.IsNullOrWhiteSpace(text) ? null : text.Trim();
+
+    private static void ValidateText(string? text, string field)
+    {
+        if (text is { Length: > 2000 }) throw ApiProblemException.Validation(field, $"{field} must be at most 2000 characters.");
+    }
+}
+
+/// <summary>Every 10 minutes: expire lapsed reservations; once a day refresh the employers' cached contract summaries.</summary>
+public sealed class MovementScheduler(IServiceScopeFactory scopes, TimeProvider clock, ILogger<MovementScheduler> log) : BackgroundService
+{
+    public static readonly TimeSpan Period = TimeSpan.FromMinutes(10);
+    private DateOnly _summariesRefreshedOn;
+
+    protected override async Task ExecuteAsync(CancellationToken stoppingToken)
+    {
+        using var timer = new PeriodicTimer(Period);
+        do
+        {
+            try { await RunOnceAsync(stoppingToken); }
+            catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested) { return; }
+            catch (Exception ex) { log.LogError(ex, "Movement scheduling pass failed"); }
+        }
+        while (await timer.WaitForNextTickAsync(stoppingToken));
+    }
+
+    public async Task RunOnceAsync(CancellationToken ct)
+    {
+        using var scope = scopes.CreateScope();
+        var now = clock.GetUtcNow();
+        var expired = await scope.ServiceProvider.GetRequiredService<MovementService>().ExpireReservationsAsync(now, ct);
+        if (expired > 0) log.LogInformation("Expired {Count} reservation(s)", expired);
+
+        var today = DateOnly.FromDateTime(now.UtcDateTime);
+        if (today != _summariesRefreshedOn)
+        {
+            var changed = await scope.ServiceProvider.GetRequiredService<ContractService>().RefreshAllSummariesAsync(today, ct);
+            _summariesRefreshedOn = today;
+            if (changed > 0) log.LogInformation("Refreshed the contract summary of {Count} employer(s)", changed);
+        }
+    }
+}

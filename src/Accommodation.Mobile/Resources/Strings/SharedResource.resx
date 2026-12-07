@@ -300,4 +300,28 @@
   <data name="Report.preventive-maintenance" xml:space="preserve"><value>Preventive maintenance</value></data>
   <data name="Report.preventive-maintenance.Hint" xml:space="preserve"><value>Plans with next due date, and visits with status, overdue flag, checklist progress, technician and raised requests</value></data>
   <data name="Param.technicianId" xml:space="preserve"><value>Technician</value></data>
+  <data name="Report.movements" xml:space="preserve"><value>Movements</value></data>
+  <data name="Report.movements.Hint" xml:space="preserve"><value>Reservations, check-ins, transfers, check-outs and move-outs with their request, approval and execution trail</value></data>
+  <data name="Report.accommodation-history" xml:space="preserve"><value>Accommodation history</value></data>
+  <data name="Report.accommodation-history.Hint" xml:space="preserve"><value>A worker's current bed and complete movement history</value></data>
+  <data name="Report.contracts" xml:space="preserve"><value>Employer contracts</value></data>
+  <data name="Report.contracts.Hint" xml:space="preserve"><value>Contracts with period, state and contracted beds against each employer's actual use</value></data>
+  <data name="Report.expected-check-outs" xml:space="preserve"><value>Expected check-outs</value></data>
+  <data name="Report.expected-check-outs.Hint" xml:space="preserve"><value>Housed workers expected to check out within the coming days, with bed, employer and days left</value></data>
+  <data name="Param.type" xml:space="preserve"><value>Type</value></data>
+  <data name="Param.employeeNumber" xml:space="preserve"><value>Employee number</value></data>
+  <data name="Param.includeInactive" xml:space="preserve"><value>Include inactive contracts</value></data>
+  <data name="Param.expiringWithinDays" xml:space="preserve"><value>Expiring within (days)</value></data>
+  <data name="Param.days" xml:space="preserve"><value>Window (days)</value></data>
+  <data name="MovementType.Reservation" xml:space="preserve"><value>Reservation</value></data>
+  <data name="MovementType.CheckIn" xml:space="preserve"><value>Check-in</value></data>
+  <data name="MovementType.Transfer" xml:space="preserve"><value>Transfer</value></data>
+  <data name="MovementType.CheckOut" xml:space="preserve"><value>Check-out</value></data>
+  <data name="MovementType.MoveOut" xml:space="preserve"><value>Move-out</value></data>
+  <data name="MovementStatus.Requested" xml:space="preserve"><value>Awaiting approval</value></data>
+  <data name="MovementStatus.Approved" xml:space="preserve"><value>Approved</value></data>
+  <data name="MovementStatus.Rejected" xml:space="preserve"><value>Rejected</value></data>
+  <data name="MovementStatus.Executed" xml:space="preserve"><value>Executed</value></data>
+  <data name="MovementStatus.Cancelled" xml:space="preserve"><value>Cancelled</value></data>
+  <data name="MovementStatus.Expired" xml:space="preserve"><value>Expired</value></data>
 </root>

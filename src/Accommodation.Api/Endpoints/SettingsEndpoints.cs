@@ -1,0 +1,49 @@
+using Accommodation.Api.Auth;
+using Accommodation.Api.Data;
+using Accommodation.Api.Data.Entities;
+using Accommodation.Contracts.Settings;
+using Microsoft.EntityFrameworkCore;
+
+namespace Accommodation.Api.Endpoints;
+
+/// <summary>Company-wide operational settings: which movements need approval, reservation expiry, over-contract policy, contract warning window.</summary>
+public static class SettingsEndpoints
+{
+    public static IEndpointRouteBuilder MapSettings(this IEndpointRouteBuilder app)
+    {
+        var g = app.MapGroup("api/settings").WithTags("Settings");
+        g.MapGet("", GetAsync).RequireAuthorization("Settings.View");
+        g.MapPut("", UpdateAsync).RequireAuthorization("Settings.Edit");
+        return app;
+    }
+
+    private static async Task<IResult> GetAsync(AppDbContext db, CancellationToken ct) =>
+        Results.Ok(ToDto(await db.SystemSettings.AsNoTracking().FirstOrDefaultAsync(s => s.Id == SystemSettings.SingletonId, ct) ?? new SystemSettings()));
+
+    private static async Task<IResult> UpdateAsync(SaveSystemSettingsRequest request, HttpContext http, AppDbContext db, TimeProvider clock, CancellationToken ct)
+    {
+        if (request.ReservationExpiryHours is < 1 or > 720)
+            throw ApiProblemException.Validation(nameof(request.ReservationExpiryHours), "Reservation expiry must be between 1 and 720 hours.");
+        if (request.ContractExpiryWarningDays is < 1 or > 365)
+            throw ApiProblemException.Validation(nameof(request.ContractExpiryWarningDays), "The contract warning window must be between 1 and 365 days.");
+
+        var s = await db.SystemSettings.FirstOrDefaultAsync(x => x.Id == SystemSettings.SingletonId, ct);
+        if (s is null) { s = new SystemSettings(); db.SystemSettings.Add(s); }
+        s.ApproveReservations = request.ApproveReservations;
+        s.ApproveCheckIns = request.ApproveCheckIns;
+        s.ApproveTransfers = request.ApproveTransfers;
+        s.ApproveCheckOuts = request.ApproveCheckOuts;
+        s.ApproveMoveOuts = request.ApproveMoveOuts;
+        s.ReservationExpiryHours = request.ReservationExpiryHours;
+        s.OverContractPolicy = request.OverContractPolicy;
+        s.ContractExpiryWarningDays = request.ContractExpiryWarningDays;
+        s.UpdatedAt = clock.GetUtcNow();
+        s.UpdatedByName = http.User.DisplayName();
+        await db.SaveChangesAsync(ct);
+        return Results.Ok(ToDto(s));
+    }
+
+    private static SystemSettingsDto ToDto(SystemSettings s) =>
+        new(s.ApproveReservations, s.ApproveCheckIns, s.ApproveTransfers, s.ApproveCheckOuts, s.ApproveMoveOuts,
+            s.ReservationExpiryHours, s.OverContractPolicy, s.ContractExpiryWarningDays, s.UpdatedAt, s.UpdatedByName);
+}

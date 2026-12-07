@@ -1,0 +1,251 @@
+@inject AccommodationApiClient Api
+@inject ToastService Toasts
+@inject IStringLocalizer<SharedResource> L
+
+@* Bulk check-in (workers without a bed) or transfer (workers with one) into the free beds of one room, in list order. *@
+<Modal Open="_open" OpenChanged="v => _open = v" Title="@L["BulkMovement"]" Size="modal-xl">
+    <ChildContent>
+        <div class="row g-3">
+            <div class="col-md-4">
+                <label class="form-label" for="bk-type">@L["Type"]</label>
+                <select id="bk-type" class="form-select" value="@_type" @onchange="OnTypeChangedAsync">
+                    <option value="@MovementType.CheckIn">@L["MovementType.CheckIn"]</option>
+                    <option value="@MovementType.Transfer">@L["MovementType.Transfer"]</option>
+                </select>
+            </div>
+            <div class="col-md-4">
+                <label class="form-label" for="bk-emp">@L["Employer"]</label>
+                <select id="bk-emp" class="form-select" @bind="_employerId" @bind:after="LoadWorkersAsync">
+                    <option value="">@L["AllEmployers"]</option>
+                    @foreach (var e in Employers) { <option value="@e.Id">@e.Code · @e.Name</option> }
+                </select>
+            </div>
+            <div class="col-md-4">
+                <label class="form-label" for="bk-search">@L["Search"]</label>
+                <input id="bk-search" class="form-control" placeholder="@L["SearchHint"]" @bind="_search" @bind:event="oninput" @bind:after="DebouncedLoadAsync" />
+            </div>
+        </div>
+
+        <div class="row g-3 mt-1">
+            <div class="col-lg-6">
+                <div class="card h-100">
+                    <div class="card-header d-flex align-items-center">
+                        <span class="fw-semibold">@(_type == MovementType.CheckIn ? L["UnassignedWorkers"] : L["Workers"])</span>
+                        <span class="badge text-bg-primary ms-auto">@_selected.Count @L["Selected"]</span>
+                    </div>
+                    @if (_loading) { <Loading /> }
+                    else if (_workers.Count == 0) { <div class="card-body text-body-secondary">@L["NoWorkers"]</div> }
+                    else
+                    {
+                        <div class="list-group list-group-flush" style="max-height: 22rem; overflow: auto;">
+                            @foreach (var w in _workers)
+                            {
+                                var id = $"bk-w-{w.Id:N}";
+                                <label class="list-group-item d-flex align-items-center gap-2" for="@id">
+                                    <input class="form-check-input mt-0" type="checkbox" id="@id" checked="@_selected.Contains(w.Id)" @onchange="e => Toggle(w.Id, e.Value is true)" />
+                                    <span class="flex-grow-1 min-w-0 text-truncate">@w.FullName <span class="ltr text-body-secondary">(@w.EmployeeNumber)</span></span>
+                                    <span class="small text-body-secondary text-nowrap">@w.EmployerName</span>
+                                    @if (w.BedId is not null) { <span class="small ltr text-body-secondary text-nowrap">@w.BuildingCode / @w.RoomNumber / @w.BedCode</span> }
+                                </label>
+                            }
+                        </div>
+                    }
+                </div>
+            </div>
+            <div class="col-lg-6">
+                <div class="card h-100">
+                    <div class="card-header fw-semibold">@L["TargetRoom"]</div>
+                    <div class="card-body">
+                        <div class="row g-3">
+                            <div class="col-md-6">
+                                <label class="form-label" for="bk-b">@L["Building"]</label>
+                                <select id="bk-b" class="form-select" value="@_buildingId" @onchange="OnBuildingChangedAsync">
+                                    <option value="">@L["SelectBuilding"]</option>
+                                    @foreach (var b in Buildings) { <option value="@b.Id">@b.Code · @b.Name (@b.AvailableBeds @L["Available"])</option> }
+                                </select>
+                            </div>
+                            <div class="col-md-6">
+                                <label class="form-label" for="bk-r">@L["Room"]</label>
+                                <select id="bk-r" class="form-select" @bind="_roomId" disabled="@(_snapshot is null)">
+                                    <option value="">@L["SelectRoom"]</option>
+                                    @if (_snapshot is not null)
+                                    {
+                                        foreach (var floor in _snapshot.Floors)
+                                        {
+                                            <optgroup label="@floor.Name">
+                                                @foreach (var room in _snapshot.Rooms.Where(r => r.FloorId == floor.Id))
+                                                {
+                                                    var free = _snapshot.Beds.Count(b => b.RoomId == room.Id && b.Status == BedStatus.Available);
+                                                    <option value="@room.Id" disabled="@(free == 0)">@room.Number · @free/@room.Capacity @L["Available"]</option>
+                                                }
+                                            </optgroup>
+                                        }
+                                    }
+                                </select>
+                            </div>
+                        </div>
+                        @if (_loadingSnapshot) { <Loading /> }
+                        <p class="small text-body-secondary mt-3 mb-0">@L["BulkHint"]</p>
+                        @if (Room is not null)
+                        {
+                            <div class="mt-2">@L["FreeBedsInRoom"]: <strong class="ltr">@FreeBeds.Count</strong></div>
+                            @if (_selected.Count > FreeBeds.Count)
+                            {
+                                <div class="alert alert-warning py-2 mt-2 mb-0">@L["NotEnoughFreeBeds"]</div>
+                            }
+                            else if (_selected.Count > 0)
+                            {
+                                <table class="table table-sm mt-2 mb-0">
+                                    <thead><tr><th>@L["Worker"]</th><th>@L["Bed"]</th></tr></thead>
+                                    <tbody>
+                                        @foreach (var (w, b) in Assignment())
+                                        {
+                                            <tr><td>@w.FullName</td><td class="ltr">@_snapshot!.Building.Code / @Room.Number / @b.Code</td></tr>
+                                        }
+                                    </tbody>
+                                </table>
+                            }
+                        }
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="row g-3 mt-1">
+            <div class="col-md-7">
+                <label class="form-label" for="bk-reason">@L["Reason"] <span class="text-body-secondary small">(@L["Optional"])</span></label>
+                <input id="bk-reason" class="form-control" @bind="_reason" />
+            </div>
+            <div class="col-md-5 d-flex align-items-end gap-4">
+                <div class="form-check form-switch"><input class="form-check-input" type="checkbox" id="bk-key" @bind="_key" /><label class="form-check-label" for="bk-key">@L["KeyHandedOver"]</label></div>
+                <div class="form-check form-switch"><input class="form-check-input" type="checkbox" id="bk-card" @bind="_card" /><label class="form-check-label" for="bk-card">@L["CardHandedOver"]</label></div>
+            </div>
+            @if (_exceptionNeeded)
+            {
+                <div class="col-12">
+                    <label class="form-label" for="bk-exc">@L["ExceptionReason"]</label>
+                    <textarea id="bk-exc" class="form-control" rows="2" @bind="_exceptionReason"></textarea>
+                    <div class="form-text">@L["OverContractWarning"]</div>
+                </div>
+            }
+        </div>
+        @if (_error is not null) { <div class="alert alert-danger py-2 mt-3 mb-0" style="white-space: pre-line;">@_error</div> }
+    </ChildContent>
+    <Footer>
+        <button type="button" class="btn btn-outline-secondary" @onclick="() => _open = false">@L["Cancel"]</button>
+        <button type="button" class="btn btn-primary" @onclick="SubmitAsync" disabled="@(!CanSubmit)">
+            @if (_busy) { <span class="spinner-border spinner-border-sm me-2"></span> }
+            @L[$"MovementType.{_type}"] (@_selected.Count)
+        </button>
+    </Footer>
+</Modal>
+
+@code {
+    [Parameter] public List<BuildingDto> Buildings { get; set; } = [];
+    [Parameter] public List<EmployerDto> Employers { get; set; } = [];
+    [Parameter] public EventCallback OnSaved { get; set; }
+
+    private bool _open, _busy, _loading, _loadingSnapshot, _exceptionNeeded, _key = true, _card = true;
+    private MovementType _type = MovementType.CheckIn;
+    private string _employerId = "", _search = "", _buildingId = "", _roomId = "", _reason = "", _exceptionReason = "";
+    private List<WorkerDto> _workers = [];
+    private readonly List<Guid> _selected = [];
+    private BuildingSnapshotDto? _snapshot;
+    private CancellationTokenSource? _debounce;
+    private string? _error;
+
+    private RoomDto? Room => _snapshot is not null && Guid.TryParse(_roomId, out var id) ? _snapshot.Rooms.FirstOrDefault(r => r.Id == id) : null;
+    private List<BedDto> FreeBeds => Room is null ? [] : _snapshot!.Beds.Where(b => b.RoomId == Room.Id && b.Status == BedStatus.Available).OrderBy(b => b.Code).ToList();
+    private bool CanSubmit => !_busy && Room is not null && _selected.Count > 0 && _selected.Count <= FreeBeds.Count && !(_exceptionNeeded && string.IsNullOrWhiteSpace(_exceptionReason));
+
+    private IEnumerable<(WorkerDto Worker, BedDto Bed)> Assignment() =>
+        _workers.Where(w => _selected.Contains(w.Id)).Zip(FreeBeds, (w, b) => (w, b));
+
+    public async Task OpenAsync()
+    {
+        _type = MovementType.CheckIn; _employerId = ""; _search = ""; _buildingId = ""; _roomId = ""; _reason = ""; _exceptionReason = "";
+        _selected.Clear(); _snapshot = null; _error = null; _exceptionNeeded = false; _key = true; _card = true;
+        _open = true;
+        StateHasChanged();
+        await LoadWorkersAsync();
+        StateHasChanged();
+    }
+
+    private async Task OnTypeChangedAsync(ChangeEventArgs e)
+    {
+        _type = Enum.TryParse<MovementType>(e.Value?.ToString(), out var t) ? t : MovementType.CheckIn;
+        _selected.Clear();
+        await LoadWorkersAsync();
+    }
+
+    private async Task DebouncedLoadAsync()
+    {
+        _debounce?.Cancel();
+        var cts = _debounce = new CancellationTokenSource();
+        try { await Task.Delay(300, cts.Token); } catch (TaskCanceledException) { return; }
+        await LoadWorkersAsync();
+    }
+
+    private async Task LoadWorkersAsync()
+    {
+        _loading = true;
+        var r = await Api.GetWorkersAsync(string.IsNullOrWhiteSpace(_search) ? null : _search.Trim(), null, 0, 200);
+        _loading = false;
+        var all = r.Ok ? r.Value!.Items : [];
+        Guid.TryParse(_employerId, out var employerId);
+        _workers = all.Where(w => (employerId == Guid.Empty || w.EmployerId == employerId) && (_type == MovementType.CheckIn ? w.BedId is null : w.BedId is not null))
+            .OrderBy(w => w.FullName).ToList();
+        _selected.RemoveAll(id => _workers.All(w => w.Id != id));
+    }
+
+    private void Toggle(Guid workerId, bool on)
+    {
+        if (on) { if (!_selected.Contains(workerId)) _selected.Add(workerId); }
+        else _selected.Remove(workerId);
+    }
+
+    private async Task OnBuildingChangedAsync(ChangeEventArgs e)
+    {
+        _buildingId = e.Value?.ToString() ?? ""; _roomId = ""; _snapshot = null; _error = null;
+        if (!Guid.TryParse(_buildingId, out var id)) return;
+        _loadingSnapshot = true;
+        var r = await Api.GetBuildingSnapshotAsync(id);
+        _loadingSnapshot = false;
+        if (!r.Ok) { _error = r.Message; return; }
+        _snapshot = r.Value;
+    }
+
+    private async Task SubmitAsync()
+    {
+        _busy = true; _error = null;
+        var items = Assignment().Select(x => new BulkMovementItem(x.Worker.Id, x.Bed.Id)).ToList();
+        var r = await Api.RequestBulkMovementAsync(new BulkMovementRequest(_type, items,
+            string.IsNullOrWhiteSpace(_reason) ? null : _reason.Trim(),
+            string.IsNullOrWhiteSpace(_exceptionReason) ? null : _exceptionReason.Trim(), _key, _card));
+        _busy = false;
+        if (!r.Ok)
+        {
+            if (r.Errors is { Count: > 0 })
+            {
+                if (r.Errors.Values.Any(v => v.Any(s => s.Contains("ExceptionReason", StringComparison.OrdinalIgnoreCase) || s.Contains("contracted bed", StringComparison.OrdinalIgnoreCase))))
+                    _exceptionNeeded = true;
+                _error = string.Join("\n", r.Errors.Select(kv => $"{ItemLabel(kv.Key, items)}: {string.Join(" ", kv.Value)}"));
+            }
+            else _error = r.Message;
+            return;
+        }
+        _open = false;
+        var result = r.Value!;
+        if (result.PendingApproval) Toasts.Info(string.Format(L["BulkRequested"], result.Movements.Count));
+        else Toasts.Success(string.Format(L["BulkExecuted"], result.Movements.Count));
+        await OnSaved.InvokeAsync();
+    }
+
+    private string ItemLabel(string key, List<BulkMovementItem> items)
+    {
+        var start = key.IndexOf('[');
+        var end = key.IndexOf(']');
+        if (start < 0 || end < start || !int.TryParse(key[(start + 1)..end], out var i) || i >= items.Count) return key;
+        return _workers.FirstOrDefault(w => w.Id == items[i].WorkerId)?.FullName ?? key;
+    }
+}

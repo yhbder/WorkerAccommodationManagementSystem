@@ -2,7 +2,9 @@ using System.Security.Cryptography;
 using Accommodation.Api.Data.Entities;
 using Accommodation.Api.Endpoints;
 using Accommodation.Contracts;
+using Accommodation.Api.Infrastructure;
 using Accommodation.Contracts.Maintenance;
+using Accommodation.Contracts.Movements;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
@@ -27,10 +29,13 @@ public sealed class DbSeeder(AppDbContext db, IOptions<SeedOptions> options, IPa
     {
         await SeedPermissionsAsync(ct);
         await SeedRolesAsync(ct);
+        await SeedSettingsAsync(ct);
         if (_opt.DemoData && !await db.Sites.AnyAsync(ct)) await SeedEstateAsync(ct);
+        if (_opt.DemoData && !await db.EmployerContracts.AnyAsync(ct)) await SeedContractsAsync(ct);
         await SeedUsersAsync(ct);
         if (_opt.DemoData && !await db.MaintenanceRequests.AnyAsync(ct)) await SeedMaintenanceAsync(ct);
         if (_opt.DemoData && !await db.PreventivePlans.AnyAsync(ct)) await SeedPreventiveAsync(ct);
+        if (_opt.DemoData && !await db.Movements.AnyAsync(ct)) await SeedMovementsAsync(ct);
         log.LogInformation("Seeding complete");
     }
 
@@ -201,7 +206,7 @@ public sealed class DbSeeder(AppDbContext db, IOptions<SeedOptions> options, IPa
                         var bed = new Bed { Id = Guid.NewGuid(), RoomId = room.Id, Code = ((char)('A' + b)).ToString(), Status = PickStatus(rng), StatusChangedAt = now.AddDays(-rng.Next(1, 120)) };
                         if (bed.Status == BedStatus.Occupied)
                         {
-                            var employer = employers[rng.Next(employers.Length)];
+                            var employer = PickEmployer(rng, employers);
                             var worker = new Worker
                             {
                                 Id = Guid.NewGuid(),
@@ -429,5 +434,113 @@ public sealed class DbSeeder(AppDbContext db, IOptions<SeedOptions> options, IPa
                 _ => from.AddYears(-n)
             };
         }
+    }
+
+    // ---- Settings, contracts and movements --------------------------------------------------------
+    private async Task SeedSettingsAsync(CancellationToken ct)
+    {
+        if (await db.SystemSettings.AnyAsync(s => s.Id == SystemSettings.SingletonId, ct)) return;
+        db.SystemSettings.Add(new SystemSettings());
+        await db.SaveChangesAsync(ct);
+    }
+
+    /// <summary>One contract per demo employer, matching the summary figures seeded on the employer row.</summary>
+    private async Task SeedContractsAsync(CancellationToken ct)
+    {
+        var employers = await db.Employers.OrderBy(e => e.Code).ToListAsync(ct);
+        var buildings = await db.Buildings.ToDictionaryAsync(b => b.Code, ct);
+        var allocation = new Dictionary<string, string[]> { ["ALR"] = ["B1", "B2"], ["DLT"] = ["B1"], ["GLF"] = ["B2"] };
+        var seq = 1;
+        foreach (var e in employers)
+        {
+            if (e.ContractStart is null || e.ContractEnd is null) continue;
+            var c = new EmployerContract
+            {
+                Id = Guid.NewGuid(), EmployerId = e.Id, Number = $"CT-{e.ContractStart.Value.Year}-{seq++:000}",
+                StartDate = e.ContractStart.Value, EndDate = e.ContractEnd.Value, ContractedBeds = e.ContractedBeds, IsActive = true,
+                Notes = "Demo contract"
+            };
+            foreach (var code in allocation.GetValueOrDefault(e.Code, []))
+                if (buildings.TryGetValue(code, out var b)) c.Buildings.Add(new ContractBuilding { ContractId = c.Id, BuildingId = b.Id });
+            db.EmployerContracts.Add(c);
+        }
+        await db.SaveChangesAsync(ct);
+    }
+
+    /// <summary>History for the seeded occupants (an executed check-in each), one live reservation and one transfer awaiting approval.</summary>
+    private async Task SeedMovementsAsync(CancellationToken ct)
+    {
+        var now = clock.GetUtcNow();
+        var beds = await db.Beds.Include(b => b.Room).ThenInclude(r => r.Building).Include(b => b.Worker)
+            .OrderBy(b => b.Room.Building.Code).ThenBy(b => b.Room.Number).ThenBy(b => b.Code).ToListAsync(ct);
+        if (beds.Count == 0) return;
+        var seq = 1;
+        string Next() => $"MV-{now.Year}-{seq++:0000}";
+        var movements = new List<Movement>();
+
+        foreach (var bed in beds.Where(b => b.Worker is not null).OrderBy(b => b.Worker!.CheckedInAt))
+        {
+            var at = bed.Worker!.CheckedInAt ?? now.AddDays(-30);
+            movements.Add(new Movement
+            {
+                Id = Guid.NewGuid(), Number = Next(), Type = MovementType.CheckIn, Status = MovementStatus.Executed,
+                WorkerId = bed.Worker.Id, ToBedId = bed.Id, ToLocation = MovementService.Location(bed), Reason = "Initial check-in (migrated)",
+                RequestedByName = "system", RequestedAt = at, ExecutedAt = at, ExecutedByName = "system", KeyHandedOver = true, CardHandedOver = true
+            });
+        }
+
+        var manager = await db.Users.FirstOrDefaultAsync(u => u.Roles.Any(r => r.Role.Name == CampManagerRole), ct)
+                      ?? await db.Users.OrderBy(u => u.EmployeeNumber).FirstOrDefaultAsync(ct);
+        var requesterId = manager?.Id ?? Guid.Empty;
+        var requesterName = manager?.FullName ?? "system";
+
+        // A worker who is expected but has not arrived: a bed in B1 is held for 48 hours.
+        var employer = await db.Employers.OrderBy(e => e.Code).FirstAsync(ct);
+        var arriving = new Worker
+        {
+            Id = Guid.NewGuid(), EmployerId = employer.Id, EmployeeNumber = "W19001", FullName = "Nadeem Akhtar", Nationality = "Pakistani",
+            NationalId = "2555019001", Phone = "0555019001", ExpectedCheckOut = DateOnly.FromDateTime(now.UtcDateTime).AddMonths(12)
+        };
+        db.Workers.Add(arriving);
+        var hold = beds.FirstOrDefault(b => b.Status == BedStatus.Available && b.Room.Building.Code == "B1");
+        if (hold is not null)
+        {
+            hold.Status = BedStatus.Reserved; hold.ReservedForWorkerId = arriving.Id; hold.ReservedUntil = now.AddHours(48); hold.StatusChangedAt = now;
+            movements.Add(new Movement
+            {
+                Id = Guid.NewGuid(), Number = Next(), Type = MovementType.Reservation, Status = MovementStatus.Executed,
+                WorkerId = arriving.Id, ToBedId = hold.Id, ToLocation = MovementService.Location(hold), Reason = "Arriving on the next flight",
+                RequestedByUserId = requesterId, RequestedByName = requesterName, RequestedAt = now.AddHours(-2),
+                ExecutedAt = now.AddHours(-2), ExecutedByUserId = manager?.Id, ExecutedByName = requesterName, ReservedUntil = now.AddHours(48)
+            });
+        }
+
+        // A transfer waiting for approval: an occupant of B1 moving to a free bed in B2.
+        var mover = beds.FirstOrDefault(b => b.Worker is not null && b.Room.Building.Code == "B1");
+        var free = beds.FirstOrDefault(b => b.Status == BedStatus.Available && b.Room.Building.Code == "B2" && b.Id != hold?.Id);
+        if (mover is not null && free is not null)
+            movements.Add(new Movement
+            {
+                Id = Guid.NewGuid(), Number = Next(), Type = MovementType.Transfer, Status = MovementStatus.Requested, RequiresApproval = true,
+                WorkerId = mover.Worker!.Id, FromBedId = mover.Id, FromLocation = MovementService.Location(mover),
+                ToBedId = free.Id, ToLocation = MovementService.Location(free), Reason = "Closer to the new work site",
+                RequestedByUserId = requesterId, RequestedByName = requesterName, RequestedAt = now.AddHours(-1)
+            });
+
+        db.Movements.AddRange(movements);
+        await db.SaveChangesAsync(ct);
+        log.LogInformation("Seeded {Count} movement(s)", movements.Count);
+    }
+
+    /// <summary>Spreads the demo occupants over the employers in proportion to their contracted beds, so nobody starts over contract.</summary>
+    private static Employer PickEmployer(Random rng, Employer[] employers)
+    {
+        var n = rng.Next(employers.Sum(e => e.ContractedBeds));
+        foreach (var e in employers)
+        {
+            if (n < e.ContractedBeds) return e;
+            n -= e.ContractedBeds;
+        }
+        return employers[^1];
     }
 }

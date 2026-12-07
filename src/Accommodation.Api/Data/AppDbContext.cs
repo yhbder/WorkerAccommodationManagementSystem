@@ -19,6 +19,9 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
     public DbSet<PreventiveOccurrence> PreventiveOccurrences => Set<PreventiveOccurrence>();
     public DbSet<InventoryReport> InventoryReports => Set<InventoryReport>();
     public DbSet<InventoryReportLine> InventoryReportLines => Set<InventoryReportLine>();
+    public DbSet<EmployerContract> EmployerContracts => Set<EmployerContract>();
+    public DbSet<Movement> Movements => Set<Movement>();
+    public DbSet<SystemSettings> SystemSettings => Set<SystemSettings>();
     public DbSet<AppUser> Users => Set<AppUser>();
     public DbSet<Role> Roles => Set<Role>();
     public DbSet<Permission> Permissions => Set<Permission>();
@@ -79,6 +82,8 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
             e.HasIndex(x => x.WorkerId).IsUnique().HasFilter("[WorkerId] IS NOT NULL");
             e.HasOne(x => x.Room).WithMany(x => x.Beds).HasForeignKey(x => x.RoomId);
             e.HasOne(x => x.Worker).WithOne().HasForeignKey<Bed>(x => x.WorkerId).OnDelete(DeleteBehavior.SetNull);
+            e.HasOne(x => x.ReservedForWorker).WithMany().HasForeignKey(x => x.ReservedForWorkerId).OnDelete(DeleteBehavior.ClientSetNull);
+            e.HasIndex(x => x.ReservedUntil).HasFilter("[ReservedUntil] IS NOT NULL");
         });
 
         b.Entity<Employer>(e =>
@@ -226,5 +231,6 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
 
         b.ConfigurePreventiveMaintenance();
         b.ConfigureAudit();
+        b.ConfigureMovementsAndContracts();
     }
 }

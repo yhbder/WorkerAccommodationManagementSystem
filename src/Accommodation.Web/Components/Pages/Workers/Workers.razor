@@ -1,5 +1,6 @@
 @page "/workers"
 @attribute [Authorize(Policy = "Workers.View")]
+@using Accommodation.Web.Components.Pages.Movements
 @inject AccommodationApiClient Api
 @inject ToastService Toasts
 @inject AuthenticationStateProvider AuthState
@@ -63,21 +64,24 @@ else
                 </TemplateColumn>
                 <TemplateColumn Title="@L["ExpectedCheckOut"]"><DateText Date="context.ExpectedCheckOut" Empty="—" /></TemplateColumn>
                 <TemplateColumn Class="text-end">
-                    @if (_canEdit)
-                    {
-                        <div class="btn-group btn-group-sm">
+                    <div class="btn-group btn-group-sm">
+                        @if (_canEdit)
+                        {
                             <button type="button" class="btn btn-outline-primary" @onclick="() => OpenEditor(context)" title="@L["Edit"]"><i class="bi bi-pencil" aria-hidden="true"></i></button>
-                            <button type="button" class="btn btn-outline-primary" @onclick="() => OpenBedPicker(context)" title="@L["AssignBed"]"><i class="bi bi-door-open" aria-hidden="true"></i></button>
-                            @if (context.BedId is not null)
-                            {
-                                <button type="button" class="btn btn-outline-secondary" @onclick="() => ReleaseAsync(context)" title="@L["ReleaseBed"]"><i class="bi bi-box-arrow-right" aria-hidden="true"></i></button>
-                            }
-                            @if (_canDelete)
-                            {
-                                <button type="button" class="btn btn-outline-danger" @onclick="() => DeactivateAsync(context)" title="@L["Deactivate"]"><i class="bi bi-person-x" aria-hidden="true"></i></button>
-                            }
-                        </div>
-                    }
+                        }
+                        @if (_canMove)
+                        {
+                            <button type="button" class="btn btn-outline-primary" @onclick="() => _movement!.OpenAsync(context)" title="@L["NewMovement"]"><i class="bi bi-arrow-left-right" aria-hidden="true"></i></button>
+                        }
+                        @if (_canViewMovements)
+                        {
+                            <button type="button" class="btn btn-outline-secondary" @onclick="() => _history!.OpenAsync(context)" title="@L["AccommodationHistory"]"><i class="bi bi-clock-history" aria-hidden="true"></i></button>
+                        }
+                        @if (_canDelete)
+                        {
+                            <button type="button" class="btn btn-outline-danger" @onclick="() => DeactivateAsync(context)" title="@L["Deactivate"]"><i class="bi bi-person-x" aria-hidden="true"></i></button>
+                        }
+                    </div>
                 </TemplateColumn>
             </QuickGrid>
         </div>
@@ -92,7 +96,8 @@ else
 }
 
 <WorkerEditor @ref="_editor" Employers="_employers" OnSaved="LoadAsync" />
-<BedPicker @ref="_bedPicker" Buildings="_buildings" OnAssigned="LoadAsync" />
+<MovementDialog @ref="_movement" Buildings="_buildings" OnSaved="_ => LoadAsync()" />
+<WorkerHistory @ref="_history" CanMove="_canMove" OnNewMovement="w => _movement!.OpenAsync(w)" />
 <ConfirmDialog @ref="_confirm" />
 
 @code {
@@ -103,10 +108,11 @@ else
     private string? _search;
     private string _buildingCode = "";
     private int _skip;
-    private bool _canEdit, _canDelete, _canViewSensitive;
+    private bool _canEdit, _canDelete, _canViewSensitive, _canMove, _canViewMovements;
     private CancellationTokenSource? _debounce;
     private WorkerEditor? _editor;
-    private BedPicker? _bedPicker;
+    private MovementDialog? _movement;
+    private WorkerHistory? _history;
     private ConfirmDialog? _confirm;
 
     protected override async Task OnInitializedAsync()
@@ -115,6 +121,8 @@ else
         _canEdit = user.Can(Features.Workers, PermissionAction.Edit);
         _canDelete = user.Can(Features.Workers, PermissionAction.Delete);
         _canViewSensitive = user.CanViewSensitive();
+        _canMove = user.Can(Features.Movements, PermissionAction.Edit);
+        _canViewMovements = user.Can(Features.Movements, PermissionAction.View);
         _buildings = await Api.GetMyBuildingsAsync();
         _employers = await Api.GetEmployersAsync();
         await LoadAsync();
@@ -143,23 +151,14 @@ else
     private async Task ClearAsync() { _search = null; _buildingCode = ""; await LoadAsync(); }
 
     private void OpenEditor(WorkerDto? worker) => _editor?.Open(worker);
-    private void OpenBedPicker(WorkerDto worker) => _bedPicker?.Open(worker);
 
-    private async Task ReleaseAsync(WorkerDto worker)
-    {
-        if (_confirm is null || !await _confirm.ShowAsync(L["ReleaseBed"], L["ReleaseBedConfirm"], L["ReleaseBed"])) return;
-        var r = await Api.AssignBedAsync(worker.Id, new AssignBedRequest(null));
-        if (!r.Ok) { Toasts.Error(r.Message ?? L["Error.Generic"]); return; }
-        Toasts.Success(L["BedReleased"]);
-        await LoadAsync();
-    }
-
+    /// <summary>Deactivation is a move-out: the bed is released and the movement recorded (or queued for approval).</summary>
     private async Task DeactivateAsync(WorkerDto worker)
     {
         if (_confirm is null || !await _confirm.ShowAsync(L["Deactivate"], L["DeactivateWorkerConfirm"], L["Deactivate"], danger: true)) return;
         var r = await Api.DeactivateWorkerAsync(worker.Id);
         if (!r.Ok) { Toasts.Error(r.Message ?? L["Error.Generic"]); return; }
-        Toasts.Success(L["WorkerDeactivated"]);
+        if (r.Status == 202) Toasts.Info(L["MovementWaitingHint"]); else Toasts.Success(L["WorkerDeactivated"]);
         await LoadAsync();
     }
 }

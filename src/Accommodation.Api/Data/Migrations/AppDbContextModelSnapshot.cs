@@ -16,7 +16,7 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261207113803_AddInventoryResolution";
+    public override string LastMigrationId => "20261207131603_AddMovementsAndContracts";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -241,6 +241,12 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                 b.Property<DateTime?>("ModifiedOnUtc")
                     .HasColumnType("datetime2");
 
+                b.Property<Guid?>("ReservedForWorkerId")
+                    .HasColumnType("uniqueidentifier");
+
+                b.Property<DateTimeOffset?>("ReservedUntil")
+                    .HasColumnType("datetimeoffset");
+
                 b.Property<Guid>("RoomId")
                     .HasColumnType("uniqueidentifier");
 
@@ -256,6 +262,11 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                     .HasColumnType("uniqueidentifier");
 
                 b.HasKey("Id");
+
+                b.HasIndex("ReservedForWorkerId");
+
+                b.HasIndex("ReservedUntil")
+                    .HasFilter("[ReservedUntil] IS NOT NULL");
 
                 b.HasIndex("WorkerId")
                     .IsUnique()
@@ -313,6 +324,21 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                 b.ToTable("Buildings");
             });
 
+        modelBuilder.Entity("Accommodation.Api.Data.Entities.ContractBuilding", b =>
+            {
+                b.Property<Guid>("ContractId")
+                    .HasColumnType("uniqueidentifier");
+
+                b.Property<Guid>("BuildingId")
+                    .HasColumnType("uniqueidentifier");
+
+                b.HasKey("ContractId", "BuildingId");
+
+                b.HasIndex("BuildingId");
+
+                b.ToTable("ContractBuilding");
+            });
+
         modelBuilder.Entity("Accommodation.Api.Data.Entities.Employer", b =>
             {
                 b.Property<Guid>("Id")
@@ -358,6 +384,60 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                     .IsUnique();
 
                 b.ToTable("Employers");
+            });
+
+        modelBuilder.Entity("Accommodation.Api.Data.Entities.EmployerContract", b =>
+            {
+                b.Property<Guid>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uniqueidentifier");
+
+                b.Property<int>("ContractedBeds")
+                    .HasColumnType("int");
+
+                b.Property<Guid?>("CreatedByUserId")
+                    .HasColumnType("uniqueidentifier");
+
+                b.Property<DateTime>("CreatedOnUtc")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("datetime2")
+                    .HasDefaultValueSql("SYSUTCDATETIME()");
+
+                b.Property<Guid>("EmployerId")
+                    .HasColumnType("uniqueidentifier");
+
+                b.Property<DateOnly>("EndDate")
+                    .HasColumnType("date");
+
+                b.Property<bool>("IsActive")
+                    .HasColumnType("bit");
+
+                b.Property<Guid?>("ModifiedByUserId")
+                    .HasColumnType("uniqueidentifier");
+
+                b.Property<DateTime?>("ModifiedOnUtc")
+                    .HasColumnType("datetime2");
+
+                b.Property<string>("Notes")
+                    .HasMaxLength(2000)
+                    .HasColumnType("nvarchar(2000)");
+
+                b.Property<string>("Number")
+                    .IsRequired()
+                    .HasMaxLength(50)
+                    .HasColumnType("nvarchar(50)");
+
+                b.Property<DateOnly>("StartDate")
+                    .HasColumnType("date");
+
+                b.HasKey("Id");
+
+                b.HasIndex("Number")
+                    .IsUnique();
+
+                b.HasIndex("EmployerId", "EndDate");
+
+                b.ToTable("EmployerContracts");
             });
 
         modelBuilder.Entity("Accommodation.Api.Data.Entities.Floor", b =>
@@ -706,6 +786,144 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                 b.HasIndex("Status", "DueAt");
 
                 b.ToTable("MaintenanceRequests");
+            });
+
+        modelBuilder.Entity("Accommodation.Api.Data.Entities.Movement", b =>
+            {
+                b.Property<Guid>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uniqueidentifier");
+
+                b.Property<Guid?>("BatchId")
+                    .HasColumnType("uniqueidentifier");
+
+                b.Property<bool>("CardHandedOver")
+                    .HasColumnType("bit");
+
+                b.Property<Guid?>("CreatedByUserId")
+                    .HasColumnType("uniqueidentifier");
+
+                b.Property<DateTime>("CreatedOnUtc")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("datetime2")
+                    .HasDefaultValueSql("SYSUTCDATETIME()");
+
+                b.Property<DateTimeOffset?>("DecidedAt")
+                    .HasColumnType("datetimeoffset");
+
+                b.Property<string>("DecidedByName")
+                    .HasMaxLength(200)
+                    .HasColumnType("nvarchar(200)");
+
+                b.Property<Guid?>("DecidedByUserId")
+                    .HasColumnType("uniqueidentifier");
+
+                b.Property<string>("DecisionNote")
+                    .HasMaxLength(2000)
+                    .HasColumnType("nvarchar(2000)");
+
+                b.Property<string>("ExceptionReason")
+                    .HasMaxLength(2000)
+                    .HasColumnType("nvarchar(2000)");
+
+                b.Property<DateTimeOffset?>("ExecutedAt")
+                    .HasColumnType("datetimeoffset");
+
+                b.Property<string>("ExecutedByName")
+                    .HasMaxLength(200)
+                    .HasColumnType("nvarchar(200)");
+
+                b.Property<Guid?>("ExecutedByUserId")
+                    .HasColumnType("uniqueidentifier");
+
+                b.Property<Guid?>("FromBedId")
+                    .HasColumnType("uniqueidentifier");
+
+                b.Property<string>("FromLocation")
+                    .HasMaxLength(100)
+                    .HasColumnType("nvarchar(100)");
+
+                b.Property<string>("InspectionNotes")
+                    .HasMaxLength(2000)
+                    .HasColumnType("nvarchar(2000)");
+
+                b.Property<bool?>("InspectionPassed")
+                    .HasColumnType("bit");
+
+                b.Property<bool>("KeyHandedOver")
+                    .HasColumnType("bit");
+
+                b.Property<Guid?>("ModifiedByUserId")
+                    .HasColumnType("uniqueidentifier");
+
+                b.Property<DateTime?>("ModifiedOnUtc")
+                    .HasColumnType("datetime2");
+
+                b.Property<string>("Number")
+                    .IsRequired()
+                    .HasMaxLength(20)
+                    .HasColumnType("nvarchar(20)");
+
+                b.Property<bool>("OverContract")
+                    .HasColumnType("bit");
+
+                b.Property<string>("Reason")
+                    .HasMaxLength(2000)
+                    .HasColumnType("nvarchar(2000)");
+
+                b.Property<DateTimeOffset>("RequestedAt")
+                    .HasColumnType("datetimeoffset");
+
+                b.Property<string>("RequestedByName")
+                    .IsRequired()
+                    .HasMaxLength(200)
+                    .HasColumnType("nvarchar(200)");
+
+                b.Property<Guid>("RequestedByUserId")
+                    .HasColumnType("uniqueidentifier");
+
+                b.Property<bool>("RequiresApproval")
+                    .HasColumnType("bit");
+
+                b.Property<DateTimeOffset?>("ReservedUntil")
+                    .HasColumnType("datetimeoffset");
+
+                b.Property<string>("Status")
+                    .IsRequired()
+                    .HasMaxLength(30)
+                    .HasColumnType("nvarchar(30)");
+
+                b.Property<Guid?>("ToBedId")
+                    .HasColumnType("uniqueidentifier");
+
+                b.Property<string>("ToLocation")
+                    .HasMaxLength(100)
+                    .HasColumnType("nvarchar(100)");
+
+                b.Property<string>("Type")
+                    .IsRequired()
+                    .HasMaxLength(30)
+                    .HasColumnType("nvarchar(30)");
+
+                b.Property<Guid>("WorkerId")
+                    .HasColumnType("uniqueidentifier");
+
+                b.HasKey("Id");
+
+                b.HasIndex("BatchId");
+
+                b.HasIndex("FromBedId");
+
+                b.HasIndex("Number")
+                    .IsUnique();
+
+                b.HasIndex("ToBedId");
+
+                b.HasIndex("Status", "RequestedAt");
+
+                b.HasIndex("WorkerId", "RequestedAt");
+
+                b.ToTable("Movements");
             });
 
         modelBuilder.Entity("Accommodation.Api.Data.Entities.Permission", b =>
@@ -1144,6 +1362,63 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                 b.ToTable("Sites");
             });
 
+        modelBuilder.Entity("Accommodation.Api.Data.Entities.SystemSettings", b =>
+            {
+                b.Property<int>("Id")
+                    .HasColumnType("int");
+
+                b.Property<bool>("ApproveCheckIns")
+                    .HasColumnType("bit");
+
+                b.Property<bool>("ApproveCheckOuts")
+                    .HasColumnType("bit");
+
+                b.Property<bool>("ApproveMoveOuts")
+                    .HasColumnType("bit");
+
+                b.Property<bool>("ApproveReservations")
+                    .HasColumnType("bit");
+
+                b.Property<bool>("ApproveTransfers")
+                    .HasColumnType("bit");
+
+                b.Property<int>("ContractExpiryWarningDays")
+                    .HasColumnType("int");
+
+                b.Property<Guid?>("CreatedByUserId")
+                    .HasColumnType("uniqueidentifier");
+
+                b.Property<DateTime>("CreatedOnUtc")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("datetime2")
+                    .HasDefaultValueSql("SYSUTCDATETIME()");
+
+                b.Property<Guid?>("ModifiedByUserId")
+                    .HasColumnType("uniqueidentifier");
+
+                b.Property<DateTime?>("ModifiedOnUtc")
+                    .HasColumnType("datetime2");
+
+                b.Property<string>("OverContractPolicy")
+                    .IsRequired()
+                    .HasMaxLength(30)
+                    .HasColumnType("nvarchar(30)");
+
+                b.Property<int>("ReservationExpiryHours")
+                    .HasColumnType("int");
+
+                b.Property<DateTimeOffset?>("UpdatedAt")
+                    .HasColumnType("datetimeoffset");
+
+                b.Property<string>("UpdatedByName")
+                    .HasMaxLength(200)
+                    .HasColumnType("nvarchar(200)");
+
+                b.HasKey("Id");
+
+                b.ToTable("SystemSettings");
+            });
+
         modelBuilder.Entity("Accommodation.Api.Data.Entities.UserBuilding", b =>
             {
                 b.Property<Guid>("UserId")
@@ -1269,6 +1544,10 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
 
         modelBuilder.Entity("Accommodation.Api.Data.Entities.Bed", b =>
             {
+                b.HasOne("Accommodation.Api.Data.Entities.Worker", "ReservedForWorker")
+                    .WithMany()
+                    .HasForeignKey("ReservedForWorkerId");
+
                 b.HasOne("Accommodation.Api.Data.Entities.Room", "Room")
                     .WithMany("Beds")
                     .HasForeignKey("RoomId")
@@ -1279,6 +1558,8 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                     .WithOne()
                     .HasForeignKey("Accommodation.Api.Data.Entities.Bed", "WorkerId")
                     .OnDelete(DeleteBehavior.SetNull);
+
+                b.Navigation("ReservedForWorker");
 
                 b.Navigation("Room");
 
@@ -1294,6 +1575,36 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                     .IsRequired();
 
                 b.Navigation("Site");
+            });
+
+        modelBuilder.Entity("Accommodation.Api.Data.Entities.ContractBuilding", b =>
+            {
+                b.HasOne("Accommodation.Api.Data.Entities.Building", "Building")
+                    .WithMany()
+                    .HasForeignKey("BuildingId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired();
+
+                b.HasOne("Accommodation.Api.Data.Entities.EmployerContract", "Contract")
+                    .WithMany("Buildings")
+                    .HasForeignKey("ContractId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+
+                b.Navigation("Building");
+
+                b.Navigation("Contract");
+            });
+
+        modelBuilder.Entity("Accommodation.Api.Data.Entities.EmployerContract", b =>
+            {
+                b.HasOne("Accommodation.Api.Data.Entities.Employer", "Employer")
+                    .WithMany()
+                    .HasForeignKey("EmployerId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+
+                b.Navigation("Employer");
             });
 
         modelBuilder.Entity("Accommodation.Api.Data.Entities.Floor", b =>
@@ -1384,6 +1695,31 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                 b.Navigation("Room");
 
                 b.Navigation("Technician");
+            });
+
+        modelBuilder.Entity("Accommodation.Api.Data.Entities.Movement", b =>
+            {
+                b.HasOne("Accommodation.Api.Data.Entities.Bed", "FromBed")
+                    .WithMany()
+                    .HasForeignKey("FromBedId")
+                    .OnDelete(DeleteBehavior.Restrict);
+
+                b.HasOne("Accommodation.Api.Data.Entities.Bed", "ToBed")
+                    .WithMany()
+                    .HasForeignKey("ToBedId")
+                    .OnDelete(DeleteBehavior.Restrict);
+
+                b.HasOne("Accommodation.Api.Data.Entities.Worker", "Worker")
+                    .WithMany()
+                    .HasForeignKey("WorkerId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired();
+
+                b.Navigation("FromBed");
+
+                b.Navigation("ToBed");
+
+                b.Navigation("Worker");
             });
 
         modelBuilder.Entity("Accommodation.Api.Data.Entities.PreventiveOccurrence", b =>
@@ -1553,6 +1889,11 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
         modelBuilder.Entity("Accommodation.Api.Data.Entities.Employer", b =>
             {
                 b.Navigation("Workers");
+            });
+
+        modelBuilder.Entity("Accommodation.Api.Data.Entities.EmployerContract", b =>
+            {
+                b.Navigation("Buildings");
             });
 
         modelBuilder.Entity("Accommodation.Api.Data.Entities.Floor", b =>

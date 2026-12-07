@@ -1,0 +1,143 @@
+@page "/admin/settings"
+@attribute [Authorize(Policy = "Settings.View")]
+@inject AccommodationApiClient Api
+@inject ToastService Toasts
+@inject AuthenticationStateProvider AuthState
+@inject IStringLocalizer<SharedResource> L
+
+<PageHeader Title="@L["Settings"]" Subtitle="@L["SettingsSubtitle"]" />
+
+@if (_result is null)
+{
+    <Loading />
+}
+else if (!_result.Ok)
+{
+    <ApiError Status="_result.Status" Message="@_result.Message" OnRetry="LoadAsync" />
+}
+else
+{
+    <div class="row g-3">
+        <div class="col-lg-8">
+            <EditForm Model="Model" OnValidSubmit="SaveAsync" FormName="settings">
+                <DataAnnotationsValidator />
+                <fieldset disabled="@(!_canEdit)">
+                    <div class="card mb-3">
+                        <div class="card-header fw-semibold"><i class="bi bi-check2-square me-2" aria-hidden="true"></i>@L["Approvals"]</div>
+                        <div class="card-body">
+                            <p class="small text-body-secondary">@L["ApprovalsHint"]</p>
+                            <div class="row g-2">
+                                <div class="col-md-6"><div class="form-check form-switch"><InputCheckbox id="s-res" class="form-check-input" @bind-Value="Model.ApproveReservations" /><label class="form-check-label" for="s-res">@L["ApproveReservations"]</label></div></div>
+                                <div class="col-md-6"><div class="form-check form-switch"><InputCheckbox id="s-in" class="form-check-input" @bind-Value="Model.ApproveCheckIns" /><label class="form-check-label" for="s-in">@L["ApproveCheckIns"]</label></div></div>
+                                <div class="col-md-6"><div class="form-check form-switch"><InputCheckbox id="s-tr" class="form-check-input" @bind-Value="Model.ApproveTransfers" /><label class="form-check-label" for="s-tr">@L["ApproveTransfers"]</label></div></div>
+                                <div class="col-md-6"><div class="form-check form-switch"><InputCheckbox id="s-out" class="form-check-input" @bind-Value="Model.ApproveCheckOuts" /><label class="form-check-label" for="s-out">@L["ApproveCheckOuts"]</label></div></div>
+                                <div class="col-md-6"><div class="form-check form-switch"><InputCheckbox id="s-mo" class="form-check-input" @bind-Value="Model.ApproveMoveOuts" /><label class="form-check-label" for="s-mo">@L["ApproveMoveOuts"]</label></div></div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="card mb-3">
+                        <div class="card-header fw-semibold"><i class="bi bi-file-earmark-text me-2" aria-hidden="true"></i>@L["ContractsAndReservations"]</div>
+                        <div class="card-body">
+                            <div class="row g-3">
+                                <div class="col-md-4">
+                                    <label class="form-label" for="s-hours">@L["ReservationExpiryHours"]</label>
+                                    <InputNumber id="s-hours" class="form-control ltr" @bind-Value="Model.ReservationExpiryHours" min="1" max="720" />
+                                    <div class="form-text">@L["ReservationExpiryHint"]</div>
+                                    <ValidationMessage For="() => Model.ReservationExpiryHours" />
+                                </div>
+                                <div class="col-md-4">
+                                    <label class="form-label" for="s-policy">@L["OverContractPolicy"]</label>
+                                    <InputSelect id="s-policy" class="form-select" @bind-Value="Model.OverContractPolicy">
+                                        @foreach (var p in Enum.GetValues<OverContractPolicy>()) { <option value="@p">@L[$"OverContractPolicy.{p}"]</option> }
+                                    </InputSelect>
+                                    <div class="form-text">@L[$"OverContractPolicyHint.{Model.OverContractPolicy}"]</div>
+                                </div>
+                                <div class="col-md-4">
+                                    <label class="form-label" for="s-days">@L["ContractExpiryWarningDays"]</label>
+                                    <InputNumber id="s-days" class="form-control ltr" @bind-Value="Model.ContractExpiryWarningDays" min="1" max="365" />
+                                    <div class="form-text">@L["ContractExpiryHint"]</div>
+                                    <ValidationMessage For="() => Model.ContractExpiryWarningDays" />
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </fieldset>
+                @if (_error is not null) { <div class="alert alert-danger py-2 mb-3">@_error</div> }
+                @if (_canEdit)
+                {
+                    <button type="submit" class="btn btn-primary" disabled="@_busy">
+                        @if (_busy) { <span class="spinner-border spinner-border-sm me-2"></span> }
+                        @L["Save"]
+                    </button>
+                }
+            </EditForm>
+        </div>
+        <div class="col-lg-4">
+            <div class="card">
+                <div class="card-body small text-body-secondary">
+                    <div class="fw-semibold text-body mb-1">@L["LastUpdated"]</div>
+                    @if (_result.Value!.UpdatedAt is null) { <span>—</span> }
+                    else { <DateText Offset="_result.Value.UpdatedAt" Format="g" /> <span>· @_result.Value.UpdatedBy</span> }
+                    <hr />
+                    <p class="mb-0">@L["SettingsSelfApprovalNote"]</p>
+                </div>
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    private ApiResult<SystemSettingsDto>? _result;
+    private SettingsModel Model { get; set; } = new();
+    private bool _canEdit, _busy;
+    private string? _error;
+
+    protected override async Task OnInitializedAsync()
+    {
+        _canEdit = (await AuthState.GetAuthenticationStateAsync()).User.Can(Features.Settings, PermissionAction.Edit);
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        _result = await Api.GetSettingsAsync();
+        if (_result.Ok) Model = SettingsModel.From(_result.Value!);
+    }
+
+    private async Task SaveAsync()
+    {
+        _busy = true; _error = null;
+        var r = await Api.SaveSettingsAsync(new SaveSystemSettingsRequest(Model.ApproveReservations, Model.ApproveCheckIns, Model.ApproveTransfers, Model.ApproveCheckOuts, Model.ApproveMoveOuts,
+            Model.ReservationExpiryHours, Model.OverContractPolicy, Model.ContractExpiryWarningDays));
+        _busy = false;
+        if (!r.Ok) { _error = r.Message; return; }
+        _result = r;
+        Model = SettingsModel.From(r.Value!);
+        Toasts.Success(L["SettingsSaved"]);
+    }
+
+    public sealed class SettingsModel
+    {
+        public bool ApproveReservations { get; set; }
+        public bool ApproveCheckIns { get; set; }
+        public bool ApproveTransfers { get; set; }
+        public bool ApproveCheckOuts { get; set; }
+        public bool ApproveMoveOuts { get; set; }
+
+        [Range(1, 720, ErrorMessageResourceType = typeof(ValidationText), ErrorMessageResourceName = nameof(ValidationText.Range))]
+        public int ReservationExpiryHours { get; set; } = 48;
+
+        public OverContractPolicy OverContractPolicy { get; set; }
+
+        [Range(1, 365, ErrorMessageResourceType = typeof(ValidationText), ErrorMessageResourceName = nameof(ValidationText.Range))]
+        public int ContractExpiryWarningDays { get; set; } = 60;
+
+        public static SettingsModel From(SystemSettingsDto s) => new()
+        {
+            ApproveReservations = s.ApproveReservations, ApproveCheckIns = s.ApproveCheckIns, ApproveTransfers = s.ApproveTransfers,
+            ApproveCheckOuts = s.ApproveCheckOuts, ApproveMoveOuts = s.ApproveMoveOuts, ReservationExpiryHours = s.ReservationExpiryHours,
+            OverContractPolicy = s.OverContractPolicy, ContractExpiryWarningDays = s.ContractExpiryWarningDays
+        };
+    }
+}

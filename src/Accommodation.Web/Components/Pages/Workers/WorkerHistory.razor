@@ -1,0 +1,76 @@
+@inject AccommodationApiClient Api
+@inject IStringLocalizer<SharedResource> L
+
+@* A worker's accommodation history: every reservation, check-in, transfer, check-out and move-out, newest first. *@
+<Modal Open="_open" OpenChanged="v => _open = v" Title="@(_worker is null ? L["AccommodationHistory"] : $"{L["AccommodationHistory"]} · {_worker.FullName}")" Size="modal-lg">
+    <ChildContent>
+        @if (_worker is not null)
+        {
+            <p class="small text-body-secondary mb-3">
+                <span class="ltr">@_worker.EmployeeNumber</span> · @_worker.EmployerName ·
+                @if (_worker.BedId is null) { @L["NoCurrentBed"] } else { <text>@L["CurrentBed"]: <span class="ltr">@_worker.BuildingCode / @_worker.RoomNumber / @_worker.BedCode</span></text> }
+            </p>
+        }
+        @if (_result is null) { <Loading /> }
+        else if (!_result.Ok) { <ApiError Status="_result.Status" Message="@_result.Message" OnRetry="ReloadAsync" /> }
+        else if (_result.Value!.TotalCount == 0) { <EmptyState Icon="bi-clock-history" Title="@L["NoMovements"]" Text="@L["NoWorkerMovementsHint"]" /> }
+        else
+        {
+            <div class="table-responsive">
+                <table class="table table-sm align-middle mb-0">
+                    <thead><tr><th>@L["Date"]</th><th>@L["Type"]</th><th>@L["From"]</th><th>@L["To"]</th><th>@L["Status"]</th><th>@L["RequestedBy"]</th><th>@L["Reason"]</th></tr></thead>
+                    <tbody>
+                        @foreach (var m in _result.Value.Items)
+                        {
+                            <tr>
+                                <td class="text-nowrap"><DateText Offset="m.RequestedAt" Format="g" /></td>
+                                <td class="text-nowrap"><i class="bi @StatusCss.Icon(m.Type) me-1 text-body-secondary" aria-hidden="true"></i>@L[$"MovementType.{m.Type}"]</td>
+                                <td class="ltr text-nowrap">@(m.FromLocation ?? "—")</td>
+                                <td class="ltr text-nowrap">@(m.ToLocation ?? "—")</td>
+                                <td><StatusBadge Movement="m.Status" Small="true" /></td>
+                                <td class="text-nowrap">@m.RequestedBy</td>
+                                <td class="small text-body-secondary">@m.Reason</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+    </ChildContent>
+    <Footer>
+        <button type="button" class="btn btn-outline-secondary" @onclick="() => _open = false">@L["Close"]</button>
+        @if (CanMove && _worker is not null)
+        {
+            <button type="button" class="btn btn-primary" @onclick="NewMovementAsync"><i class="bi bi-arrow-left-right me-1" aria-hidden="true"></i>@L["NewMovement"]</button>
+        }
+    </Footer>
+</Modal>
+
+@code {
+    [Parameter] public bool CanMove { get; set; }
+    [Parameter] public EventCallback<WorkerDto> OnNewMovement { get; set; }
+
+    private bool _open;
+    private WorkerDto? _worker;
+    private ApiResult<PagedResult<MovementDto>>? _result;
+
+    public async Task OpenAsync(WorkerDto worker)
+    {
+        _worker = worker; _result = null; _open = true;
+        StateHasChanged();
+        await ReloadAsync();
+        StateHasChanged();
+    }
+
+    private async Task ReloadAsync()
+    {
+        if (_worker is null) return;
+        _result = await Api.GetWorkerMovementsAsync(_worker.Id);
+    }
+
+    private async Task NewMovementAsync()
+    {
+        _open = false;
+        if (_worker is not null) await OnNewMovement.InvokeAsync(_worker);
+    }
+}

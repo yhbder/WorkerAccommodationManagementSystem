@@ -34,6 +34,8 @@ builder.Services.AddDbContext<AppDbContext>((sp, o) =>
     o.UseSqlServer(builder.Configuration.GetConnectionString("Default")
                    ?? throw new InvalidOperationException("ConnectionStrings:Default is missing."),
         sql => sql.EnableRetryOnFailure())
+     // Movements run in explicit serializable transactions; MARS disables savepoints, which they do not need.
+     .ConfigureWarnings(w => w.Ignore(Microsoft.EntityFrameworkCore.Diagnostics.SqlServerEventId.SavepointsDisabledBecauseOfMARS))
      .AddInterceptors(sp.GetRequiredService<AuditInterceptor>()));
 builder.Services.AddOptions<DatabaseOptions>().BindConfiguration(DatabaseOptions.Section);
 builder.Services.AddSingleton(TimeProvider.System);
@@ -82,6 +84,10 @@ builder.Services.AddScoped<IReportBuilder, MaintenanceReportBuilder>();
 builder.Services.AddScoped<IReportBuilder, InventoryDiscrepanciesReportBuilder>();
 builder.Services.AddScoped<IReportBuilder, WorkersReportBuilder>();
 builder.Services.AddScoped<IReportBuilder, PreventiveMaintenanceReportBuilder>();
+builder.Services.AddScoped<IReportBuilder, MovementsReportBuilder>();
+builder.Services.AddScoped<IReportBuilder, AccommodationHistoryReportBuilder>();
+builder.Services.AddScoped<IReportBuilder, ContractsReportBuilder>();
+builder.Services.AddScoped<IReportBuilder, ExpectedCheckOutsReportBuilder>();
 builder.Services.AddSingleton<IReportRenderer, PdfRenderer>();
 builder.Services.AddSingleton<IReportRenderer, XlsxRenderer>();
 builder.Services.AddSingleton<IReportRenderer, CsvRenderer>();
@@ -90,6 +96,9 @@ builder.Services.AddSingleton<IReportRenderer, CsvRenderer>();
 builder.Services.AddOptions<SeedOptions>().BindConfiguration(SeedOptions.Section);
 builder.Services.AddScoped<DbSeeder>();
 builder.Services.AddHostedService<PreventiveMaintenanceScheduler>();   // hourly: materialise missing preventive occurrences
+builder.Services.AddScoped<ContractService>();
+builder.Services.AddScoped<MovementService>();
+builder.Services.AddHostedService<MovementScheduler>();              // every 10 min: expire reservations; daily: refresh contract summaries
 
 // --- OpenAPI / Swagger --------------------------------------------------------------------------
 builder.Services.AddEndpointsApiExplorer();
@@ -176,6 +185,9 @@ app.MapAdminUsers();
 app.MapAdminRoles();
 app.MapWorkerAdmin();
 app.MapAudit();
+app.MapMovements();
+app.MapContracts();
+app.MapSettings();
 
 app.Run();
 

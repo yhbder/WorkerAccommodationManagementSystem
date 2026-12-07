@@ -9,7 +9,7 @@ public sealed class ReportTests(ApiFactory factory)
     public static TheoryData<string, string> ReportsAndFormats()
     {
         var data = new TheoryData<string, string>();
-        foreach (var name in new[] { "occupancy", "maintenance", "preventive-maintenance", "inventory-discrepancies", "workers" })
+        foreach (var name in new[] { "occupancy", "maintenance", "preventive-maintenance", "inventory-discrepancies", "workers", "movements", "accommodation-history", "contracts", "expected-check-outs" })
             foreach (var format in new[] { "pdf", "xlsx", "csv" })
                 data.Add(name, format);
         return data;
@@ -20,7 +20,9 @@ public sealed class ReportTests(ApiFactory factory)
     {
         var faisal = await factory.AsAsync(TestUsers.Faisal);
         var defs = await faisal.GetAsync<List<ReportDefinitionDto>>("api/reports");
-        Assert.Equal(["inventory-discrepancies", "maintenance", "occupancy", "preventive-maintenance", "workers"], defs.Select(d => d.Name).ToArray());
+        Assert.Equal(["accommodation-history", "contracts", "expected-check-outs", "inventory-discrepancies", "maintenance", "movements", "occupancy", "preventive-maintenance", "workers"], defs.Select(d => d.Name).ToArray());
+        Assert.Contains(defs.Single(d => d.Name == "movements").Parameters, p => p is { Name: "type", Type: "MovementType" });
+        Assert.Contains("Contracts.View", defs.Single(d => d.Name == "contracts").RequiredPermissions);
         Assert.All(defs, d => Assert.Equal(["pdf", "xlsx", "csv"], d.Formats));
         Assert.Contains("Workers.View", defs.Single(d => d.Name == "workers").RequiredPermissions);
         Assert.Contains(defs.Single(d => d.Name == "maintenance").Parameters, p => p.Name == "status");
@@ -60,7 +62,8 @@ public sealed class ReportTests(ApiFactory factory)
     public async Task Every_report_renders_in_every_format(string name, string format)
     {
         var faisal = await factory.AsAsync(TestUsers.Faisal);
-        using var resp = await faisal.GetAsync($"api/reports/{name}?format={format}");
+        var extra = name == "accommodation-history" ? "&employeeNumber=W10001" : "";
+        using var resp = await faisal.GetAsync($"api/reports/{name}?format={format}{extra}");
         Assert.True(resp.IsSuccessStatusCode, $"{name}/{format} -> {(int)resp.StatusCode}: {await resp.Content.ReadAsStringAsync()}");
 
         var bytes = await resp.Content.ReadAsByteArrayAsync();
@@ -110,6 +113,53 @@ public sealed class ReportTests(ApiFactory factory)
         var scoped = await b1.Content.ReadAsStringAsync();
         Assert.Contains("\nB1,", scoped);
         Assert.DoesNotContain("\nB2,", scoped);
+    }
+
+    [Fact]
+    public async Task Movement_contract_and_check_out_reports_filter_and_check_permissions()
+    {
+        var faisal = await factory.AsAsync(TestUsers.Faisal);
+        using var all = await faisal.GetAsync("api/reports/movements?format=csv");
+        var csv = await all.Content.ReadAsStringAsync();
+        Assert.Contains("Initial check-in (migrated)", csv);                      // seeded history rows
+        Assert.Contains("Check-ins,", csv);
+        using var checkIns = await faisal.GetAsync("api/reports/movements?type=CheckIn&format=csv");
+        var rows = (await checkIns.Content.ReadAsStringAsync()).Split('\n').Where(l => l.StartsWith("MV-")).ToList();
+        Assert.NotEmpty(rows);
+        Assert.All(rows, l => Assert.Contains(",Check in,", l));
+        using var badType = await faisal.GetAsync("api/reports/movements?type=Teleport");
+        Assert.Equal(HttpStatusCode.BadRequest, badType.StatusCode);
+
+        using var history = await faisal.GetAsync("api/reports/accommodation-history?employeeNumber=W10001&format=csv");
+        var historyCsv = await history.Content.ReadAsStringAsync();
+        Assert.Contains("Dinesh Hameed (W10001)", historyCsv);
+        Assert.Contains("Initial check-in (migrated)", historyCsv);
+        using var unknown = await faisal.GetAsync("api/reports/accommodation-history?employeeNumber=NOPE");
+        Assert.Equal(HttpStatusCode.NotFound, unknown.StatusCode);
+        using var missing = await faisal.GetAsync("api/reports/accommodation-history");
+        Assert.Equal(HttpStatusCode.BadRequest, missing.StatusCode);
+
+        using var contracts = await faisal.GetAsync("api/reports/contracts?format=csv");
+        var contractsCsv = await contracts.Content.ReadAsStringAsync();
+        Assert.Contains("Delta Facilities,DLT,CT-2026-002,", contractsCsv);
+        Assert.Contains("Contracted beds in force,", contractsCsv);
+        using var expiring = await faisal.GetAsync("api/reports/contracts?expiringWithinDays=60&format=csv");
+        var expiringRows = (await expiring.Content.ReadAsStringAsync()).Split('\n').Where(l => l.Contains(",CT-")).ToList();
+        Assert.All(expiringRows, l => Assert.Contains(",Expiring,", l));
+        Assert.Contains(expiringRows, l => l.Contains(",DLT,"));
+
+        using var checkOuts = await faisal.GetAsync("api/reports/expected-check-outs?days=400&format=csv");
+        var checkOutsCsv = await checkOuts.Content.ReadAsStringAsync();
+        Assert.Contains("Past due,", checkOutsCsv);
+        Assert.Contains(",W1", checkOutsCsv);
+        using var badDays = await faisal.GetAsync("api/reports/expected-check-outs?days=soon");
+        Assert.Equal(HttpStatusCode.BadRequest, badDays.StatusCode);
+
+        var ali = await factory.AsAsync(TestUsers.Ali);                 // technician: no Movements.View / Contracts.View
+        using var noMovements = await ali.GetAsync("api/reports/movements");
+        Assert.Equal(HttpStatusCode.Forbidden, noMovements.StatusCode);
+        using var noContracts = await ali.GetAsync("api/reports/contracts");
+        Assert.Equal(HttpStatusCode.Forbidden, noContracts.StatusCode);
     }
 
     [Fact]

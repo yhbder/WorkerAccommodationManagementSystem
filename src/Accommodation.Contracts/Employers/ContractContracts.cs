@@ -1,0 +1,78 @@
+using Accommodation.Contracts.Common;
+using Accommodation.Contracts.Workers;
+
+namespace Accommodation.Contracts.Employers;
+
+/// <summary>Derived from the dates and the active flag; never stored.</summary>
+public enum ContractState
+{
+    Upcoming,
+    Active,
+    /// <summary>Active and ending within the configured warning window (60 days by default).</summary>
+    Expiring,
+    Expired,
+    /// <summary>Deactivated before its end date.</summary>
+    Terminated
+}
+
+/// <summary>
+/// An employer's accommodation contract: the period, the beds the employer has contracted and the buildings
+/// those beds are allocated in. The employer-level figures compare the beds in force today with actual use.
+/// </summary>
+public sealed record ContractDto(
+    Guid Id,
+    Guid EmployerId,
+    string EmployerCode,
+    string EmployerName,
+    string Number,
+    DateOnly StartDate,
+    DateOnly EndDate,
+    int ContractedBeds,
+    bool IsActive,
+    ContractState State,
+    /// <summary>Days until the end date; negative once expired.</summary>
+    int DaysToExpiry,
+    IReadOnlyList<LookupDto> Buildings,
+    string? Notes,
+    /// <summary>Sum of the employer's contracts in force today.</summary>
+    int EmployerContractedBeds,
+    int EmployerOccupiedBeds,
+    int EmployerReservedBeds,
+    /// <summary>Contracted − occupied, per the proposal's definition of the contractual gap.</summary>
+    int ContractualGap);
+
+/// <summary>A contract with the workers it would affect: the employer's workers who hold a bed or a reservation.</summary>
+public sealed record ContractDetailDto(ContractDto Contract, IReadOnlyList<WorkerDto> HousedWorkers);
+
+public sealed record SaveContractRequest(
+    Guid EmployerId,
+    string Number,
+    DateOnly StartDate,
+    DateOnly EndDate,
+    int ContractedBeds,
+    IReadOnlyList<Guid>? BuildingIds,
+    string? Notes,
+    bool IsActive);
+
+public sealed record SaveEmployerRequest(string Code, string Name);
+
+public sealed class ContractFilter
+{
+    public Guid? EmployerId { get; set; }
+    public bool IncludeInactive { get; set; }
+    /// <summary>Only contracts ending within this many days (and not yet expired).</summary>
+    public int? ExpiringWithinDays { get; set; }
+    public int Skip { get; set; }
+    public int Take { get; set; } = 25;
+
+    public string ToQuery()
+    {
+        var parts = new List<string>();
+        if (EmployerId is not null) parts.Add($"employerId={EmployerId}");
+        if (IncludeInactive) parts.Add("includeInactive=true");
+        if (ExpiringWithinDays is not null) parts.Add($"expiringWithinDays={ExpiringWithinDays}");
+        parts.Add($"skip={Skip}");
+        parts.Add($"take={Take}");
+        return string.Join('&', parts);
+    }
+}

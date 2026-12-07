@@ -444,4 +444,148 @@
   <data name="InventoryResolutionAction.Confirmed" xml:space="preserve"><value>تأكيد الجرد: تحديث السرير</value></data>
   <data name="InventoryResolutionAction.Dismissed" xml:space="preserve"><value>تجاوز: النظام صحيح</value></data>
   <data name="InventoryResolutionAction.RaiseMaintenance" xml:space="preserve"><value>رفع طلب صيانة</value></data>
+  <data name="Movements" xml:space="preserve"><value>الحركات</value></data>
+  <data name="Contracts" xml:space="preserve"><value>العقود</value></data>
+  <data name="Settings" xml:space="preserve"><value>الإعدادات</value></data>
+  <data name="Movement" xml:space="preserve"><value>الحركة</value></data>
+  <data name="NewMovement" xml:space="preserve"><value>حركة جديدة</value></data>
+  <data name="BulkMovement" xml:space="preserve"><value>تسكين / نقل جماعي</value></data>
+  <data name="MovementsSubtitle" xml:space="preserve"><value>الحجوزات وتسجيلات الدخول والنقل والخروج، مع الموافقات والسجل</value></data>
+  <data name="MovementType.Reservation" xml:space="preserve"><value>حجز</value></data>
+  <data name="MovementType.CheckIn" xml:space="preserve"><value>تسجيل دخول</value></data>
+  <data name="MovementType.Transfer" xml:space="preserve"><value>نقل</value></data>
+  <data name="MovementType.CheckOut" xml:space="preserve"><value>تسجيل خروج</value></data>
+  <data name="MovementType.MoveOut" xml:space="preserve"><value>مغادرة نهائية</value></data>
+  <data name="MovementTypeHint.Reservation" xml:space="preserve"><value>يحجز سريراً لعامل لم يصل بعد؛ وينتهي تلقائياً.</value></data>
+  <data name="MovementTypeHint.CheckIn" xml:space="preserve"><value>يشغل العامل السرير الآن.</value></data>
+  <data name="MovementTypeHint.Transfer" xml:space="preserve"><value>يُحرَّر السرير الحالي ويُشغل الجديد في خطوة واحدة.</value></data>
+  <data name="MovementTypeHint.CheckOut" xml:space="preserve"><value>يُحرِّر السرير ويبقى العامل مسجلاً.</value></data>
+  <data name="MovementTypeHint.MoveOut" xml:space="preserve"><value>يُحرِّر السرير ويُعطِّل العامل.</value></data>
+  <data name="MovementStatus.Requested" xml:space="preserve"><value>بانتظار الموافقة</value></data>
+  <data name="MovementStatus.Approved" xml:space="preserve"><value>موافق عليه</value></data>
+  <data name="MovementStatus.Rejected" xml:space="preserve"><value>مرفوض</value></data>
+  <data name="MovementStatus.Executed" xml:space="preserve"><value>منفَّذ</value></data>
+  <data name="MovementStatus.Cancelled" xml:space="preserve"><value>ملغى</value></data>
+  <data name="MovementStatus.Expired" xml:space="preserve"><value>منتهٍ</value></data>
+  <data name="ContractState.Upcoming" xml:space="preserve"><value>قادم</value></data>
+  <data name="ContractState.Active" xml:space="preserve"><value>ساري</value></data>
+  <data name="ContractState.Expiring" xml:space="preserve"><value>ينتهي قريباً</value></data>
+  <data name="ContractState.Expired" xml:space="preserve"><value>منتهٍ</value></data>
+  <data name="ContractState.Terminated" xml:space="preserve"><value>مُنهى</value></data>
+  <data name="PendingApprovals" xml:space="preserve"><value>موافقات معلقة</value></data>
+  <data name="Approve" xml:space="preserve"><value>موافقة</value></data>
+  <data name="Reject" xml:space="preserve"><value>رفض</value></data>
+  <data name="CancelRequest" xml:space="preserve"><value>إلغاء الطلب</value></data>
+  <data name="CancelReservation" xml:space="preserve"><value>إلغاء الحجز</value></data>
+  <data name="DecisionNote" xml:space="preserve"><value>ملاحظة القرار</value></data>
+  <data name="MovementApproved" xml:space="preserve"><value>تمت الموافقة على الحركة وتنفيذها</value></data>
+  <data name="MovementRejected" xml:space="preserve"><value>تم رفض الحركة</value></data>
+  <data name="MovementCancelled" xml:space="preserve"><value>تم إلغاء الحركة</value></data>
+  <data name="MovementExecuted" xml:space="preserve"><value>تم تنفيذ {0}</value></data>
+  <data name="MovementRequested" xml:space="preserve"><value>تم طلب {0}؛ بانتظار الموافقة</value></data>
+  <data name="MovementWaitingHint" xml:space="preserve"><value>تم تسجيل الحركة وهي بانتظار الموافقة في صفحة الحركات.</value></data>
+  <data name="RequiresApproval" xml:space="preserve"><value>يتطلب موافقة</value></data>
+  <data name="OverContract" xml:space="preserve"><value>يتجاوز العقد</value></data>
+  <data name="ExceptionReason" xml:space="preserve"><value>سبب الاستثناء</value></data>
+  <data name="Reason" xml:space="preserve"><value>السبب</value></data>
+  <data name="ReservedUntil" xml:space="preserve"><value>محجوز حتى</value></data>
+  <data name="ReservedUntilHint" xml:space="preserve"><value>اتركه فارغاً لاستخدام المدة المحددة في الإعدادات.</value></data>
+  <data name="KeyHandedOver" xml:space="preserve"><value>تم تسليم المفتاح</value></data>
+  <data name="CardHandedOver" xml:space="preserve"><value>تم تسليم بطاقة الدخول</value></data>
+  <data name="KeyReturned" xml:space="preserve"><value>تم إرجاع المفتاح</value></data>
+  <data name="CardReturned" xml:space="preserve"><value>تم إرجاع بطاقة الدخول</value></data>
+  <data name="InspectionPassed" xml:space="preserve"><value>اجتاز الفحص</value></data>
+  <data name="InspectionFailed" xml:space="preserve"><value>لم يجتز الفحص</value></data>
+  <data name="InspectionNotes" xml:space="preserve"><value>ملاحظات الفحص</value></data>
+  <data name="Handover" xml:space="preserve"><value>التسليم</value></data>
+  <data name="Inspection" xml:space="preserve"><value>الفحص</value></data>
+  <data name="RequestedBy" xml:space="preserve"><value>طلبها</value></data>
+  <data name="TargetBed" xml:space="preserve"><value>السرير المستهدف</value></data>
+  <data name="CurrentBed" xml:space="preserve"><value>السرير الحالي</value></data>
+  <data name="NoCurrentBed" xml:space="preserve"><value>لا يوجد سرير مخصص</value></data>
+  <data name="SearchWorkerHint" xml:space="preserve"><value>اكتب الاسم أو الرقم الوظيفي…</value></data>
+  <data name="SearchMovementHint" xml:space="preserve"><value>الرقم أو اسم العامل أو الرقم الوظيفي</value></data>
+  <data name="NoMovements" xml:space="preserve"><value>لا توجد حركات</value></data>
+  <data name="NoMovementsHint" xml:space="preserve"><value>تظهر الحركات هنا عند حجز الأسرّة أو تسجيل دخول العمال أو نقلهم أو خروجهم.</value></data>
+  <data name="NoWorkerMovementsHint" xml:space="preserve"><value>لا توجد حركات مسجلة لهذا العامل بعد.</value></data>
+  <data name="ContractedBeds" xml:space="preserve"><value>الأسرّة المتعاقد عليها</value></data>
+  <data name="FreeContractedBeds" xml:space="preserve"><value>الأسرّة المتعاقد عليها المتاحة</value></data>
+  <data name="OverContractWarning" xml:space="preserve"><value>لا يتبقى للجهة أسرّة متعاقد عليها. يُسمح بالحركة كاستثناء: اذكر السبب، وستحتاج إلى موافقة.</value></data>
+  <data name="OverContractBlocked" xml:space="preserve"><value>لا يتبقى للجهة أسرّة متعاقد عليها والسياسة تمنع الاستثناءات. ارفع عدد الأسرّة المتعاقد عليها أولاً.</value></data>
+  <data name="SelfApprovalHint" xml:space="preserve"><value>أنت من طلب هذه الحركة؛ يجب أن يوافق عليها مستخدم آخر.</value></data>
+  <data name="Type" xml:space="preserve"><value>النوع</value></data>
+  <data name="Number" xml:space="preserve"><value>الرقم</value></data>
+  <data name="AccommodationHistory" xml:space="preserve"><value>سجل السكن</value></data>
+  <data name="AllEmployers" xml:space="preserve"><value>كل جهات العمل</value></data>
+  <data name="Selected" xml:space="preserve"><value>محدد</value></data>
+  <data name="UnassignedWorkers" xml:space="preserve"><value>عمال بلا سرير</value></data>
+  <data name="TargetRoom" xml:space="preserve"><value>الغرفة المستهدفة</value></data>
+  <data name="FreeBedsInRoom" xml:space="preserve"><value>الأسرّة المتاحة في الغرفة</value></data>
+  <data name="NotEnoughFreeBeds" xml:space="preserve"><value>عدد العمال المحددين أكبر من الأسرّة المتاحة في هذه الغرفة.</value></data>
+  <data name="BulkHint" xml:space="preserve"><value>يشغل العمال المحددون الأسرّة المتاحة في الغرفة بترتيب القائمة. تُفحص كل البنود أولاً، ثم تُنفَّذ كلها في معاملة واحدة أو تنتظر الموافقة معاً.</value></data>
+  <data name="BulkExecuted" xml:space="preserve"><value>تم تنفيذ {0} حركة</value></data>
+  <data name="BulkRequested" xml:space="preserve"><value>تم طلب {0} حركة؛ بانتظار الموافقة</value></data>
+  <data name="ContractsSubtitle" xml:space="preserve"><value>فترات العقود والأسرّة المتعاقد عليها والمباني المخصصة لكل جهة عمل، مقارنةً بالاستخدام الفعلي</value></data>
+  <data name="NewContract" xml:space="preserve"><value>عقد جديد</value></data>
+  <data name="EditContract" xml:space="preserve"><value>تعديل العقد</value></data>
+  <data name="ContractNumber" xml:space="preserve"><value>رقم العقد</value></data>
+  <data name="Period" xml:space="preserve"><value>الفترة</value></data>
+  <data name="EndDate" xml:space="preserve"><value>تاريخ الانتهاء</value></data>
+  <data name="AllocatedBuildings" xml:space="preserve"><value>المباني المخصصة</value></data>
+  <data name="AllocatedBuildingsHint" xml:space="preserve"><value>للعلم فقط: يُحسب الإشغال على مستوى المجمع لكل جهة عمل.</value></data>
+  <data name="EmployerUse" xml:space="preserve"><value>استخدام جهة العمل</value></data>
+  <data name="Gap" xml:space="preserve"><value>الفجوة</value></data>
+  <data name="DaysToExpiry" xml:space="preserve"><value>متبقٍ {0} يوماً</value></data>
+  <data name="ExpiringSoon" xml:space="preserve"><value>تنتهي قريباً</value></data>
+  <data name="ExpiringOnly" xml:space="preserve"><value>التي تنتهي قريباً فقط</value></data>
+  <data name="ActiveContracts" xml:space="preserve"><value>العقود السارية</value></data>
+  <data name="ContractedBedsInForce" xml:space="preserve"><value>الأسرّة المتعاقد عليها السارية</value></data>
+  <data name="ContractualGap" xml:space="preserve"><value>الفجوة التعاقدية</value></data>
+  <data name="ContractualGapHint" xml:space="preserve"><value>المتعاقد عليها − المشغولة</value></data>
+  <data name="Terminate" xml:space="preserve"><value>إنهاء</value></data>
+  <data name="TerminateContractConfirm" xml:space="preserve"><value>إنهاء العقد {0} الخاص بـ {1}؟ يُحتفظ به في السجل وتنخفض الأسرّة المتعاقد عليها لجهة العمل وفقاً لذلك.</value></data>
+  <data name="ContractSaved" xml:space="preserve"><value>تم حفظ العقد</value></data>
+  <data name="ContractTerminated" xml:space="preserve"><value>تم إنهاء العقد</value></data>
+  <data name="NoContracts" xml:space="preserve"><value>لا توجد عقود</value></data>
+  <data name="NoContractsHint" xml:space="preserve"><value>أضف عقداً لتتبع الأسرّة المتعاقد عليها وتاريخ الانتهاء لكل جهة عمل.</value></data>
+  <data name="HousedWorkers" xml:space="preserve"><value>العمال المسكَّنون</value></data>
+  <data name="HousedWorkersHint" xml:space="preserve"><value>{0} عامل من هذه الجهة يشغلون سريراً أو حجزاً ويتأثرون بالعقد {1}.</value></data>
+  <data name="NoHousedWorkersHint" xml:space="preserve"><value>لا يشغل أي من عمال هذه الجهة سريراً.</value></data>
+  <data name="NewEmployer" xml:space="preserve"><value>جهة عمل جديدة</value></data>
+  <data name="EditEmployer" xml:space="preserve"><value>تعديل جهة العمل</value></data>
+  <data name="EmployerSaved" xml:space="preserve"><value>تم حفظ جهة العمل</value></data>
+  <data name="SettingsSubtitle" xml:space="preserve"><value>قواعد الشركة للحركات والحجوزات والعقود</value></data>
+  <data name="Approvals" xml:space="preserve"><value>الموافقات</value></data>
+  <data name="ApprovalsHint" xml:space="preserve"><value>تنتظر حركات الأنواع المحددة موافقة مستخدم غير مقدم الطلب. استثناءات تجاوز العقد تحتاج موافقة دائماً.</value></data>
+  <data name="ApproveReservations" xml:space="preserve"><value>الحجوزات</value></data>
+  <data name="ApproveCheckIns" xml:space="preserve"><value>تسجيلات الدخول</value></data>
+  <data name="ApproveTransfers" xml:space="preserve"><value>عمليات النقل</value></data>
+  <data name="ApproveCheckOuts" xml:space="preserve"><value>تسجيلات الخروج</value></data>
+  <data name="ApproveMoveOuts" xml:space="preserve"><value>المغادرات النهائية</value></data>
+  <data name="ContractsAndReservations" xml:space="preserve"><value>العقود والحجوزات</value></data>
+  <data name="ReservationExpiryHours" xml:space="preserve"><value>انتهاء الحجز (ساعات)</value></data>
+  <data name="ReservationExpiryHint" xml:space="preserve"><value>يُحرَّر السرير المحجوز تلقائياً بعد هذه المدة.</value></data>
+  <data name="OverContractPolicy" xml:space="preserve"><value>عند تجاوز جهة العمل أسرّتها المتعاقد عليها</value></data>
+  <data name="OverContractPolicy.Warn" xml:space="preserve"><value>تحذير: السماح كاستثناء مع سبب وموافقة</value></data>
+  <data name="OverContractPolicy.Block" xml:space="preserve"><value>منع: رفض الحركة</value></data>
+  <data name="OverContractPolicyHint.Warn" xml:space="preserve"><value>تحتاج الحجوزات وتسجيلات الدخول التي تتجاوز العقد إلى سبب وموافقة.</value></data>
+  <data name="OverContractPolicyHint.Block" xml:space="preserve"><value>تُرفض الحجوزات وتسجيلات الدخول التي تتجاوز العقد.</value></data>
+  <data name="ContractExpiryWarningDays" xml:space="preserve"><value>التنبيه قبل انتهاء العقد (أيام)</value></data>
+  <data name="ContractExpiryHint" xml:space="preserve"><value>تُعلَّم العقود التي تنتهي خلال هذه الفترة بأنها تنتهي قريباً.</value></data>
+  <data name="LastUpdated" xml:space="preserve"><value>آخر تحديث</value></data>
+  <data name="SettingsSaved" xml:space="preserve"><value>تم حفظ الإعدادات</value></data>
+  <data name="SettingsSelfApprovalNote" xml:space="preserve"><value>لا يُسمح بالموافقة الذاتية أبداً: يوافق على الحركة مستخدم غير الذي طلبها.</value></data>
+  <data name="Report.movements" xml:space="preserve"><value>الحركات</value></data>
+  <data name="Report.movements.Hint" xml:space="preserve"><value>الحجوزات وتسجيلات الدخول والنقل والخروج والمغادرة مع مسار الطلب والموافقة والتنفيذ</value></data>
+  <data name="Report.accommodation-history" xml:space="preserve"><value>سجل السكن</value></data>
+  <data name="Report.accommodation-history.Hint" xml:space="preserve"><value>السرير الحالي للعامل وسجل حركاته الكامل</value></data>
+  <data name="Report.contracts" xml:space="preserve"><value>عقود جهات العمل</value></data>
+  <data name="Report.contracts.Hint" xml:space="preserve"><value>العقود مع الفترة والحالة والأسرّة المتعاقد عليها مقارنةً بالاستخدام الفعلي لكل جهة عمل</value></data>
+  <data name="Report.expected-check-outs" xml:space="preserve"><value>تسجيلات الخروج المتوقعة</value></data>
+  <data name="Report.expected-check-outs.Hint" xml:space="preserve"><value>العمال المسكَّنون المتوقع خروجهم خلال الأيام القادمة مع السرير وجهة العمل والأيام المتبقية</value></data>
+  <data name="Param.type" xml:space="preserve"><value>النوع</value></data>
+  <data name="Param.employeeNumber" xml:space="preserve"><value>الرقم الوظيفي</value></data>
+  <data name="Param.includeInactive" xml:space="preserve"><value>تضمين العقود غير السارية</value></data>
+  <data name="Param.expiringWithinDays" xml:space="preserve"><value>تنتهي خلال (أيام)</value></data>
+  <data name="Param.days" xml:space="preserve"><value>الفترة (أيام)</value></data>
 </root>

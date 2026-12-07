@@ -1,0 +1,158 @@
+@inject AccommodationApiClient Api
+@inject AuthenticationStateProvider AuthState
+@inject ToastService Toasts
+@inject IStringLocalizer<SharedResource> L
+
+@* One movement with its request / decision / execution trail and the actions its state allows. *@
+<Modal Open="_open" OpenChanged="v => _open = v" Title="@(_m is null ? L["Movement"] : $"{_m.Number} · {L[$"MovementType.{_m.Type}"]}")" Size="modal-lg">
+    <ChildContent>
+        @if (_m is null)
+        {
+            @if (_loadError is { } err) { <ApiError Status="err.Status" Message="@err.Message" /> } else { <Loading /> }
+        }
+        else
+        {
+            var m = _m;
+            <div class="d-flex flex-wrap align-items-center gap-2 mb-3">
+                <StatusBadge Movement="m.Status" />
+                @if (m.OverContract) { <span class="badge text-bg-warning"><i class="bi bi-exclamation-triangle me-1" aria-hidden="true"></i>@L["OverContract"]</span> }
+                @if (m.RequiresApproval) { <span class="badge text-bg-light border">@L["RequiresApproval"]</span> }
+                @if (m.BatchId is not null) { <span class="badge text-bg-light border">@L["BulkMovement"]</span> }
+            </div>
+
+            <dl class="row mb-0">
+                <dt class="col-sm-3">@L["Worker"]</dt>
+                <dd class="col-sm-9">@m.WorkerName <span class="ltr text-body-secondary">(@m.WorkerEmployeeNumber)</span> · @m.EmployerName</dd>
+                <dt class="col-sm-3">@L["From"]</dt>
+                <dd class="col-sm-9"><span class="ltr">@(m.FromLocation ?? "—")</span></dd>
+                <dt class="col-sm-3">@L["To"]</dt>
+                <dd class="col-sm-9"><span class="ltr">@(m.ToLocation ?? "—")</span></dd>
+                @if (m.ReservedUntil is not null)
+                {
+                    <dt class="col-sm-3">@L["ReservedUntil"]</dt>
+                    <dd class="col-sm-9"><DateText Offset="m.ReservedUntil" Format="g" /></dd>
+                }
+                @if (m.Reason is not null)
+                {
+                    <dt class="col-sm-3">@L["Reason"]</dt>
+                    <dd class="col-sm-9">@m.Reason</dd>
+                }
+                @if (m.ExceptionReason is not null)
+                {
+                    <dt class="col-sm-3">@L["ExceptionReason"]</dt>
+                    <dd class="col-sm-9">@m.ExceptionReason</dd>
+                }
+                @if (m.Type is MovementType.CheckIn or MovementType.Transfer)
+                {
+                    <dt class="col-sm-3">@L["Handover"]</dt>
+                    <dd class="col-sm-9">@L["KeyHandedOver"]: @(m.KeyHandedOver ? L["Yes"] : L["No"]) · @L["CardHandedOver"]: @(m.CardHandedOver ? L["Yes"] : L["No"])</dd>
+                }
+                else if (m.Type is MovementType.CheckOut or MovementType.MoveOut)
+                {
+                    <dt class="col-sm-3">@L["Inspection"]</dt>
+                    <dd class="col-sm-9">
+                        @(m.InspectionPassed is null ? "—" : m.InspectionPassed.Value ? L["InspectionPassed"] : L["InspectionFailed"])
+                        · @L["KeyReturned"]: @(m.KeyHandedOver ? L["Yes"] : L["No"]) · @L["CardReturned"]: @(m.CardHandedOver ? L["Yes"] : L["No"])
+                        @if (m.InspectionNotes is not null) { <div class="small text-body-secondary">@m.InspectionNotes</div> }
+                    </dd>
+                }
+            </dl>
+
+            <h3 class="h6 mt-3">@L["Timeline"]</h3>
+            <ul class="list-group list-group-flush small">
+                <li class="list-group-item px-0"><i class="bi bi-send me-2" aria-hidden="true"></i>@L["RequestedBy"] <strong>@m.RequestedBy</strong> · <DateText Offset="m.RequestedAt" Format="g" /></li>
+                @if (m.DecidedAt is not null)
+                {
+                    <li class="list-group-item px-0">
+                        <i class="bi @(m.Status is MovementStatus.Rejected or MovementStatus.Cancelled or MovementStatus.Expired ? "bi-x-circle" : "bi-check-circle") me-2" aria-hidden="true"></i>
+                        @L[$"MovementStatus.{(m.Status == MovementStatus.Executed ? MovementStatus.Approved : m.Status)}"]<text> </text>
+                        @if (m.DecidedBy is not null) { <text>· <strong>@m.DecidedBy</strong></text> }
+                        · <DateText Offset="m.DecidedAt" Format="g" />
+                        @if (m.DecisionNote is not null) { <div class="text-body-secondary">@m.DecisionNote</div> }
+                    </li>
+                }
+                @if (m.ExecutedAt is not null)
+                {
+                    <li class="list-group-item px-0"><i class="bi bi-check2-all me-2" aria-hidden="true"></i>@L["MovementStatus.Executed"] · <strong>@m.ExecutedBy</strong> · <DateText Offset="m.ExecutedAt" Format="g" /></li>
+                }
+            </ul>
+
+            @if (_canEdit && (m.Status == MovementStatus.Requested || IsActiveReservation))
+            {
+                <div class="mt-3">
+                    <label class="form-label" for="mv-note">@L["DecisionNote"] <span class="text-body-secondary small">(@L["Optional"])</span></label>
+                    <textarea id="mv-note" class="form-control" rows="2" @bind="_note"></textarea>
+                </div>
+                @if (m.Status == MovementStatus.Requested && IsMine) { <div class="form-text mt-2">@L["SelfApprovalHint"]</div> }
+            }
+            @if (_error is not null) { <div class="alert alert-danger py-2 mt-3 mb-0">@_error</div> }
+        }
+    </ChildContent>
+    <Footer>
+        <button type="button" class="btn btn-outline-secondary" @onclick="() => _open = false">@L["Close"]</button>
+        @if (_m is not null && _canEdit)
+        {
+            @if (_m.Status == MovementStatus.Requested)
+            {
+                <button type="button" class="btn btn-outline-secondary" @onclick="CancelAsync" disabled="@_busy">@L["CancelRequest"]</button>
+                <button type="button" class="btn btn-outline-danger" @onclick="RejectAsync" disabled="@_busy">@L["Reject"]</button>
+                <button type="button" class="btn btn-primary" @onclick="ApproveAsync" disabled="@(_busy || IsMine)">
+                    @if (_busy) { <span class="spinner-border spinner-border-sm me-2"></span> }
+                    @L["Approve"]
+                </button>
+            }
+            else if (IsActiveReservation)
+            {
+                <button type="button" class="btn btn-outline-danger" @onclick="CancelAsync" disabled="@_busy">@L["CancelReservation"]</button>
+            }
+        }
+    </Footer>
+</Modal>
+
+@code {
+    [Parameter] public EventCallback OnChanged { get; set; }
+
+    private bool _open, _busy, _canEdit;
+    private MovementDto? _m;
+    private ApiResult<MovementDto>? _loadError;
+    private Guid _me;
+    private string _note = "";
+    private string? _error;
+
+    private bool IsMine => _m is not null && _m.RequestedByUserId == _me;
+    private bool IsActiveReservation => _m is { Status: MovementStatus.Executed, Type: MovementType.Reservation } && (_m.ReservedUntil is null || _m.ReservedUntil > DateTimeOffset.UtcNow);
+
+    protected override async Task OnInitializedAsync()
+    {
+        var user = (await AuthState.GetAuthenticationStateAsync()).User;
+        _canEdit = user.Can(Features.Movements, PermissionAction.Edit);
+        Guid.TryParse(user.FindFirst(AppClaimTypes.Subject)?.Value, out _me);
+    }
+
+    public async Task OpenAsync(Guid id)
+    {
+        _m = null; _loadError = null; _note = ""; _error = null;
+        _open = true;
+        StateHasChanged();
+        var r = await Api.GetMovementAsync(id);
+        if (r.Ok) _m = r.Value; else _loadError = r;
+        StateHasChanged();   // opened from a parent event: nothing else re-renders this component after the await
+    }
+
+    private Task ApproveAsync() => DecideAsync(Api.ApproveMovementAsync, L["MovementApproved"]);
+    private Task RejectAsync() => DecideAsync(Api.RejectMovementAsync, L["MovementRejected"]);
+    private Task CancelAsync() => DecideAsync(Api.CancelMovementAsync, L["MovementCancelled"]);
+
+    private async Task DecideAsync(Func<Guid, string?, CancellationToken, Task<ApiResult<MovementDto>>> action, string successText)
+    {
+        if (_m is null) return;
+        _busy = true; _error = null;
+        var r = await action(_m.Id, string.IsNullOrWhiteSpace(_note) ? null : _note.Trim(), CancellationToken.None);
+        _busy = false;
+        if (!r.Ok) { _error = r.Message; return; }
+        _m = r.Value;
+        _note = "";
+        Toasts.Success(successText);
+        await OnChanged.InvokeAsync();
+    }
+}

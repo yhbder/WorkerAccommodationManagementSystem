@@ -1,0 +1,224 @@
+using Accommodation.Api.Auth;
+using Accommodation.Api.Data;
+using Accommodation.Api.Data.Entities;
+using Accommodation.Api.Infrastructure;
+using Accommodation.Contracts;
+using Accommodation.Contracts.Common;
+using Accommodation.Contracts.Employers;
+using Accommodation.Contracts.Workers;
+using Microsoft.EntityFrameworkCore;
+
+namespace Accommodation.Api.Endpoints;
+
+/// <summary>
+/// Employer contracts (period, contracted beds, allocated buildings) and the employers themselves. Contracts are
+/// per employer, not per building, so they are estate-wide: Contracts.View / Edit / Delete decide access.
+/// </summary>
+public static class ContractEndpoints
+{
+    private const string View = "Contracts.View";
+    private const string Edit = "Contracts.Edit";
+    private const string Delete = "Contracts.Delete";
+
+    public static IEndpointRouteBuilder MapContracts(this IEndpointRouteBuilder app)
+    {
+        var g = app.MapGroup("api/contracts").WithTags("Contracts");
+        g.MapGet("", ListAsync).RequireAuthorization(View)
+            .WithSummary("Paged contracts with the employer's contracted vs. used beds; filters: employerId, includeInactive, expiringWithinDays, skip/take.");
+        g.MapGet("expiring", ExpiringAsync).RequireAuthorization(View)
+            .WithSummary("Contracts ending within N days (default: the configured warning window), each with the workers it affects.");
+        g.MapGet("{id:guid}", GetAsync).RequireAuthorization(View);
+        g.MapPost("", CreateAsync).RequireAuthorization(Edit).WithIdempotency();
+        g.MapPut("{id:guid}", UpdateAsync).RequireAuthorization(Edit);
+        g.MapDelete("{id:guid}", TerminateAsync).RequireAuthorization(Delete)
+            .WithSummary("Terminates the contract (kept for history); the employer's contracted beds drop accordingly.");
+
+        var e = app.MapGroup("api/employers").WithTags("Workers");
+        e.MapPost("", CreateEmployerAsync).RequireAuthorization(Edit).WithIdempotency();
+        e.MapPut("{id:guid}", UpdateEmployerAsync).RequireAuthorization(Edit);
+        return app;
+    }
+
+    private static IQueryable<EmployerContract> Loaded(AppDbContext db) =>
+        db.EmployerContracts.AsNoTracking().Include(c => c.Employer).Include(c => c.Buildings).ThenInclude(b => b.Building);
+
+    private static async Task<IResult> ListAsync(Guid? employerId, bool? includeInactive, int? expiringWithinDays, int? skip, int? take,
+        AppDbContext db, ContractService contracts, TimeProvider clock, CancellationToken ct)
+    {
+        var today = DateOnly.FromDateTime(clock.GetUtcNow().UtcDateTime);
+        var q = Loaded(db);
+        if (employerId is { } eid) q = q.Where(c => c.EmployerId == eid);
+        if (includeInactive != true) q = q.Where(c => c.IsActive && c.EndDate >= today);
+        if (expiringWithinDays is { } days)
+        {
+            var limit = today.AddDays(days);
+            q = q.Where(c => c.IsActive && c.EndDate >= today && c.EndDate <= limit);
+        }
+
+        var pageTake = Math.Clamp(take is null or <= 0 ? 25 : take.Value, 1, 200);
+        var pageSkip = Math.Max(0, skip ?? 0);
+        var total = await q.CountAsync(ct);
+        var items = await q.OrderBy(c => c.IsActive && c.EndDate >= today ? 0 : 1).ThenBy(c => c.EndDate).ThenBy(c => c.Employer.Name)
+            .Skip(pageSkip).Take(pageTake).ToListAsync(ct);
+        var dtos = await ToDtosAsync(items, db, contracts, today, ct);
+        return Results.Ok(new PagedResult<ContractDto>(dtos, total, pageSkip, pageTake));
+    }
+
+    private static async Task<IResult> ExpiringAsync(int? days, AppDbContext db, ContractService contracts, TimeProvider clock, CancellationToken ct)
+    {
+        var today = DateOnly.FromDateTime(clock.GetUtcNow().UtcDateTime);
+        var settings = await contracts.SettingsAsync(ct);
+        var limit = today.AddDays(Math.Clamp(days ?? settings.ContractExpiryWarningDays, 0, 3650));
+        var items = await Loaded(db).Where(c => c.IsActive && c.EndDate >= today && c.EndDate <= limit)
+            .OrderBy(c => c.EndDate).ThenBy(c => c.Employer.Name).ToListAsync(ct);
+        var dtos = await ToDtosAsync(items, db, contracts, today, ct);
+        var result = new List<ContractDetailDto>();
+        for (var i = 0; i < items.Count; i++)
+            result.Add(new ContractDetailDto(dtos[i], await HousedWorkersAsync(items[i].EmployerId, db, ct)));
+        return Results.Ok(result);
+    }
+
+    private static async Task<IResult> GetAsync(Guid id, AppDbContext db, ContractService contracts, TimeProvider clock, CancellationToken ct)
+    {
+        var c = await Loaded(db).FirstOrDefaultAsync(x => x.Id == id, ct);
+        if (c is null) return Results.Problem(title: "Contract not found", statusCode: 404);
+        var today = DateOnly.FromDateTime(clock.GetUtcNow().UtcDateTime);
+        var dto = (await ToDtosAsync([c], db, contracts, today, ct))[0];
+        return Results.Ok(new ContractDetailDto(dto, await HousedWorkersAsync(c.EmployerId, db, ct)));
+    }
+
+    private static async Task<IResult> CreateAsync(SaveContractRequest request, AppDbContext db, ContractService contracts, TimeProvider clock, CancellationToken ct)
+    {
+        var c = new EmployerContract { Id = Guid.NewGuid() };
+        await ApplyAsync(c, request, db, ct);
+        db.EmployerContracts.Add(c);
+        await SaveAndRefreshAsync(c, db, contracts, clock, ct);
+        return Results.Created($"/api/contracts/{c.Id}", await ReloadDtoAsync(c.Id, db, contracts, clock, ct));
+    }
+
+    private static async Task<IResult> UpdateAsync(Guid id, SaveContractRequest request, AppDbContext db, ContractService contracts, TimeProvider clock, CancellationToken ct)
+    {
+        var c = await db.EmployerContracts.Include(x => x.Buildings).FirstOrDefaultAsync(x => x.Id == id, ct);
+        if (c is null) return Results.Problem(title: "Contract not found", statusCode: 404);
+        var previousEmployer = c.EmployerId;
+        await ApplyAsync(c, request, db, ct);
+        await SaveAndRefreshAsync(c, db, contracts, clock, ct, previousEmployer);
+        return Results.Ok(await ReloadDtoAsync(c.Id, db, contracts, clock, ct));
+    }
+
+    private static async Task<IResult> TerminateAsync(Guid id, AppDbContext db, ContractService contracts, TimeProvider clock, CancellationToken ct)
+    {
+        var c = await db.EmployerContracts.FirstOrDefaultAsync(x => x.Id == id, ct);
+        if (c is null) return Results.Problem(title: "Contract not found", statusCode: 404);
+        c.IsActive = false;
+        await SaveAndRefreshAsync(c, db, contracts, clock, ct);
+        return Results.NoContent();
+    }
+
+    private static async Task ApplyAsync(EmployerContract c, SaveContractRequest r, AppDbContext db, CancellationToken ct)
+    {
+        var number = r.Number?.Trim() ?? "";
+        if (number.Length == 0) throw ApiProblemException.Validation(nameof(r.Number), "Contract number is required.");
+        if (number.Length > 50) throw ApiProblemException.Validation(nameof(r.Number), "Contract number must be at most 50 characters.");
+        if (r.EndDate < r.StartDate) throw ApiProblemException.Validation(nameof(r.EndDate), "The end date must not be before the start date.");
+        if (r.ContractedBeds is < 0 or > 100_000) throw ApiProblemException.Validation(nameof(r.ContractedBeds), "Contracted beds must be between 0 and 100000.");
+        if (r.Notes is { Length: > 2000 }) throw ApiProblemException.Validation(nameof(r.Notes), "Notes must be at most 2000 characters.");
+        if (!await db.Employers.AnyAsync(e => e.Id == r.EmployerId, ct)) throw ApiProblemException.Validation(nameof(r.EmployerId), "Employer not found.");
+        if (await db.EmployerContracts.AnyAsync(x => x.Number == number && x.Id != c.Id, ct)) throw ApiProblemException.Conflict("Contract number already in use");
+
+        var buildingIds = (r.BuildingIds ?? []).Distinct().ToList();
+        var known = await db.Buildings.Where(b => buildingIds.Contains(b.Id)).Select(b => b.Id).ToListAsync(ct);
+        if (known.Count != buildingIds.Count) throw ApiProblemException.Validation(nameof(r.BuildingIds), "One or more buildings do not exist.");
+
+        c.EmployerId = r.EmployerId;
+        c.Number = number;
+        c.StartDate = r.StartDate;
+        c.EndDate = r.EndDate;
+        c.ContractedBeds = r.ContractedBeds;
+        c.Notes = string.IsNullOrWhiteSpace(r.Notes) ? null : r.Notes.Trim();
+        c.IsActive = r.IsActive;
+        c.Buildings.RemoveAll(b => !buildingIds.Contains(b.BuildingId));
+        foreach (var id in buildingIds.Where(id => c.Buildings.All(b => b.BuildingId != id)))
+            c.Buildings.Add(new ContractBuilding { ContractId = c.Id, BuildingId = id });
+    }
+
+    /// <summary>Saves the contract and refreshes the cached summary of its employer (and the previous one when moved).</summary>
+    private static async Task SaveAndRefreshAsync(EmployerContract c, AppDbContext db, ContractService contracts, TimeProvider clock, CancellationToken ct, Guid? previousEmployer = null)
+    {
+        await db.SaveChangesAsync(ct);
+        var today = DateOnly.FromDateTime(clock.GetUtcNow().UtcDateTime);
+        foreach (var employerId in new[] { c.EmployerId, previousEmployer ?? c.EmployerId }.Distinct())
+        {
+            var employer = await db.Employers.FirstAsync(e => e.Id == employerId, ct);
+            await contracts.RefreshEmployerSummaryAsync(employer, today, ct);
+        }
+        await db.SaveChangesAsync(ct);
+    }
+
+    private static async Task<ContractDto> ReloadDtoAsync(Guid id, AppDbContext db, ContractService contracts, TimeProvider clock, CancellationToken ct)
+    {
+        db.ChangeTracker.Clear();
+        var c = await Loaded(db).FirstAsync(x => x.Id == id, ct);
+        return (await ToDtosAsync([c], db, contracts, DateOnly.FromDateTime(clock.GetUtcNow().UtcDateTime), ct))[0];
+    }
+
+    private static async Task<List<ContractDto>> ToDtosAsync(IReadOnlyList<EmployerContract> items, AppDbContext db, ContractService contracts, DateOnly today, CancellationToken ct)
+    {
+        var settings = await contracts.SettingsAsync(ct);
+        var caps = await contracts.CapacitiesAsync(items.Select(c => c.EmployerId).Distinct().ToList(), today, ct);
+        return items.Select(c =>
+        {
+            var cap = caps[c.EmployerId];
+            return new ContractDto(c.Id, c.EmployerId, c.Employer.Code, c.Employer.Name, c.Number, c.StartDate, c.EndDate, c.ContractedBeds, c.IsActive,
+                ContractService.StateOf(c, today, settings.ContractExpiryWarningDays), c.EndDate.DayNumber - today.DayNumber,
+                c.Buildings.OrderBy(b => b.Building.Code).Select(b => new LookupDto(b.BuildingId, b.Building.Code, b.Building.Name)).ToList(),
+                c.Notes, cap.Contracted, cap.Occupied, cap.Reserved, cap.Contracted - cap.Occupied);
+        }).ToList();
+    }
+
+    /// <summary>The employer's workers who hold a bed or a reservation: the people a contract change or expiry affects.</summary>
+    private static async Task<List<WorkerDto>> HousedWorkersAsync(Guid employerId, AppDbContext db, CancellationToken ct)
+    {
+        var beds = await db.Beds.AsNoTracking().Include(b => b.Room).ThenInclude(r => r.Building)
+            .Include(b => b.Worker).ThenInclude(w => w!.Employer)
+            .Include(b => b.ReservedForWorker).ThenInclude(w => w!.Employer)
+            .Where(b => (b.Worker != null && b.Worker.EmployerId == employerId) || (b.ReservedForWorker != null && b.ReservedForWorker.EmployerId == employerId))
+            .OrderBy(b => b.Room.Building.Code).ThenBy(b => b.Room.Number).ThenBy(b => b.Code)
+            .ToListAsync(ct);
+        return beds.Select(b => (b.Worker ?? b.ReservedForWorker)!.ToDto(b, unmask: false)).ToList();
+    }
+
+    // ---- Employers --------------------------------------------------------------------------------
+
+    private static async Task<IResult> CreateEmployerAsync(SaveEmployerRequest request, AppDbContext db, CancellationToken ct)
+    {
+        var (code, name) = Validate(request);
+        if (await db.Employers.AnyAsync(e => e.Code == code, ct)) throw ApiProblemException.Conflict("Employer code already in use");
+        var employer = new Employer { Id = Guid.NewGuid(), Code = code, Name = name };
+        db.Employers.Add(employer);
+        await db.SaveChangesAsync(ct);
+        return Results.Created($"/api/employers/{employer.Id}", new EmployerDto(employer.Id, employer.Code, employer.Name, 0, null, null, 0));
+    }
+
+    private static async Task<IResult> UpdateEmployerAsync(Guid id, SaveEmployerRequest request, AppDbContext db, CancellationToken ct)
+    {
+        var employer = await db.Employers.FirstOrDefaultAsync(e => e.Id == id, ct);
+        if (employer is null) return Results.Problem(title: "Employer not found", statusCode: 404);
+        var (code, name) = Validate(request);
+        if (await db.Employers.AnyAsync(e => e.Code == code && e.Id != id, ct)) throw ApiProblemException.Conflict("Employer code already in use");
+        employer.Code = code;
+        employer.Name = name;
+        await db.SaveChangesAsync(ct);
+        var active = await db.Workers.CountAsync(w => w.EmployerId == id && w.IsActive, ct);
+        return Results.Ok(new EmployerDto(employer.Id, employer.Code, employer.Name, employer.ContractedBeds, employer.ContractStart, employer.ContractEnd, active));
+    }
+
+    private static (string Code, string Name) Validate(SaveEmployerRequest r)
+    {
+        var code = r.Code?.Trim().ToUpperInvariant() ?? "";
+        var name = r.Name?.Trim() ?? "";
+        if (code.Length is 0 or > 20) throw ApiProblemException.Validation(nameof(r.Code), "Code is required (at most 20 characters).");
+        if (name.Length is 0 or > 200) throw ApiProblemException.Validation(nameof(r.Name), "Name is required (at most 200 characters).");
+        return (code, name);
+    }
+}

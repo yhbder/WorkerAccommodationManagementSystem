@@ -1,0 +1,183 @@
+@page "/movements"
+@attribute [Authorize(Policy = "Movements.View")]
+@inject AccommodationApiClient Api
+@inject IStringLocalizer<SharedResource> L
+
+<PageHeader Title="@L["Movements"]" Subtitle="@L["MovementsSubtitle"]">
+    <Actions>
+        <AuthorizeView Policy="Movements.Edit">
+            <button type="button" class="btn btn-outline-primary" @onclick="() => _bulk!.OpenAsync()"><i class="bi bi-people me-1" aria-hidden="true"></i>@L["BulkMovement"]</button>
+            <button type="button" class="btn btn-primary" @onclick="() => _dialog!.OpenAsync()"><i class="bi bi-plus-lg me-1" aria-hidden="true"></i>@L["NewMovement"]</button>
+        </AuthorizeView>
+    </Actions>
+</PageHeader>
+
+<div class="card mb-3">
+    <div class="card-body filter-bar">
+        <div>
+            <label class="form-label small" for="search">@L["Search"]</label>
+            <input id="search" class="form-control" placeholder="@L["SearchMovementHint"]" @bind="_filter.Search" @bind:event="oninput" @bind:after="DebouncedLoadAsync" />
+        </div>
+        <div>
+            <label class="form-label small" for="status">@L["Status"]</label>
+            <select id="status" class="form-select" @bind="_status" @bind:after="LoadAsync">
+                <option value="">@L["All"]</option>
+                @foreach (var s in Enum.GetValues<MovementStatus>()) { <option value="@s">@L[$"MovementStatus.{s}"]</option> }
+            </select>
+        </div>
+        <div>
+            <label class="form-label small" for="type">@L["Type"]</label>
+            <select id="type" class="form-select" @bind="_type" @bind:after="LoadAsync">
+                <option value="">@L["All"]</option>
+                @foreach (var t in Enum.GetValues<MovementType>()) { <option value="@t">@L[$"MovementType.{t}"]</option> }
+            </select>
+        </div>
+        <div>
+            <label class="form-label small" for="building">@L["Building"]</label>
+            <select id="building" class="form-select" @bind="_filter.BuildingCode" @bind:after="LoadAsync">
+                <option value="">@L["AllBuildings"]</option>
+                @foreach (var b in _buildings) { <option value="@b.Code">@b.Code · @b.Name</option> }
+            </select>
+        </div>
+        <div>
+            <label class="form-label small" for="from">@L["From"]</label>
+            <input id="from" type="date" class="form-control ltr" @bind="_filter.From" @bind:after="LoadAsync" />
+        </div>
+        <div>
+            <label class="form-label small" for="to">@L["To"]</label>
+            <input id="to" type="date" class="form-control ltr" @bind="_filter.To" @bind:after="LoadAsync" />
+        </div>
+        <button type="button" class="btn btn-outline-secondary" @onclick="ClearAsync">@L["ClearFilters"]</button>
+        <button type="button" class="btn @(_status == nameof(MovementStatus.Requested) ? "btn-warning" : "btn-outline-warning")" @onclick="ShowPendingAsync">
+            <i class="bi bi-hourglass-split me-1" aria-hidden="true"></i>@L["PendingApprovals"] <span class="badge text-bg-light ms-1 ltr">@_pending</span>
+        </button>
+    </div>
+</div>
+
+@if (_result is null)
+{
+    <Loading />
+}
+else if (!_result.Ok)
+{
+    <ApiError Status="_result.Status" Message="@_result.Message" OnRetry="LoadAsync" />
+}
+else if (_result.Value!.TotalCount == 0)
+{
+    <EmptyState Icon="bi-arrow-left-right" Title="@L["NoMovements"]" Text="@L["NoMovementsHint"]" />
+}
+else
+{
+    var page = _result.Value!;
+    <div class="card table-card">
+        <div class="table-responsive">
+            <table class="table table-hover align-middle mb-0">
+                <thead>
+                    <tr>
+                        <th>@L["Number"]</th>
+                        <th>@L["Date"]</th>
+                        <th>@L["Type"]</th>
+                        <th>@L["Worker"]</th>
+                        <th>@L["From"]</th>
+                        <th>@L["To"]</th>
+                        <th>@L["Status"]</th>
+                        <th>@L["RequestedBy"]</th>
+                        <th></th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var m in page.Items)
+                    {
+                        <tr role="button" @onclick="() => _detail!.OpenAsync(m.Id)">
+                            <td class="ltr text-nowrap">@m.Number</td>
+                            <td class="text-nowrap"><DateText Offset="m.RequestedAt" Format="g" /></td>
+                            <td class="text-nowrap"><i class="bi @StatusCss.Icon(m.Type) me-1 text-body-secondary" aria-hidden="true"></i>@L[$"MovementType.{m.Type}"]</td>
+                            <td>@m.WorkerName <span class="ltr small text-body-secondary">(@m.WorkerEmployeeNumber)</span><div class="small text-body-secondary">@m.EmployerName</div></td>
+                            <td class="ltr text-nowrap">@(m.FromLocation ?? "—")</td>
+                            <td class="ltr text-nowrap">@(m.ToLocation ?? "—")</td>
+                            <td class="text-nowrap">
+                                <StatusBadge Movement="m.Status" Small="true" />
+                                @if (m.OverContract) { <span class="badge text-bg-warning ms-1" title="@L["OverContract"]"><i class="bi bi-exclamation-triangle" aria-hidden="true"></i></span> }
+                            </td>
+                            <td class="text-nowrap">@m.RequestedBy</td>
+                            <td class="text-end"><button type="button" class="btn btn-sm btn-outline-primary" @onclick:stopPropagation="true" @onclick="() => _detail!.OpenAsync(m.Id)">@L["Open"]</button></td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+        <div class="paginator">
+            <span>@string.Format(L["Showing"], page.Items.Count, page.TotalCount)</span>
+            <div class="d-flex gap-1">
+                <button type="button" @onclick="() => PageAsync(-1)" disabled="@(_filter.Skip == 0)" aria-label="@L["Back"]"><i class="bi bi-chevron-left flip-rtl"></i></button>
+                <button type="button" @onclick="() => PageAsync(1)" disabled="@(_filter.Skip + _filter.Take >= page.TotalCount)" aria-label="@L["Open"]"><i class="bi bi-chevron-right flip-rtl"></i></button>
+            </div>
+        </div>
+    </div>
+}
+
+<MovementDialog @ref="_dialog" Buildings="_buildings" OnSaved="_ => LoadAsync()" />
+<BulkMovementDialog @ref="_bulk" Buildings="_buildings" Employers="_employers" OnSaved="LoadAsync" />
+<MovementDetail @ref="_detail" OnChanged="LoadAsync" />
+
+@code {
+    private readonly MovementFilter _filter = new() { Take = 25 };
+    private ApiResult<PagedResult<MovementDto>>? _result;
+    private List<BuildingDto> _buildings = [];
+    private List<EmployerDto> _employers = [];
+    private string _status = "", _type = "";
+    private int _pending;
+    private CancellationTokenSource? _debounce;
+    private MovementDialog? _dialog;
+    private BulkMovementDialog? _bulk;
+    private MovementDetail? _detail;
+
+    protected override async Task OnInitializedAsync()
+    {
+        _buildings = await Api.GetMyBuildingsAsync();
+        _employers = await Api.GetEmployersAsync();
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        _filter.Skip = 0;
+        await QueryAsync();
+    }
+
+    private async Task QueryAsync()
+    {
+        _filter.Status = Enum.TryParse<MovementStatus>(_status, out var s) ? s : null;
+        _filter.Type = Enum.TryParse<MovementType>(_type, out var t) ? t : null;
+        if (string.IsNullOrEmpty(_filter.BuildingCode)) _filter.BuildingCode = null;
+        _result = await Api.GetMovementsAsync(_filter);
+        var pending = await Api.GetMovementsAsync(new MovementFilter { Pending = true, Take = 1 });
+        _pending = pending.Ok ? pending.Value!.TotalCount : 0;
+    }
+
+    private async Task PageAsync(int direction)
+    {
+        _filter.Skip = Math.Max(0, _filter.Skip + direction * _filter.Take);
+        await QueryAsync();
+    }
+
+    private async Task DebouncedLoadAsync()
+    {
+        _debounce?.Cancel();
+        var cts = _debounce = new CancellationTokenSource();
+        try { await Task.Delay(300, cts.Token); } catch (TaskCanceledException) { return; }
+        await LoadAsync();
+    }
+
+    private async Task ClearAsync()
+    {
+        _status = ""; _type = ""; _filter.Search = null; _filter.BuildingCode = null; _filter.From = null; _filter.To = null;
+        await LoadAsync();
+    }
+
+    private async Task ShowPendingAsync()
+    {
+        _status = _status == nameof(MovementStatus.Requested) ? "" : nameof(MovementStatus.Requested);
+        await LoadAsync();
+    }
+}
