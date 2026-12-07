@@ -1,0 +1,25 @@
+{
+  "_comment": "Copy to the web app's publish folder as appsettings.Production.json. Nothing here is secret; the web app holds no database or signing key, it only talks to the API.",
+
+  "Logging": {
+    "LogLevel": {
+      "Default": "Information",
+      "Microsoft.AspNetCore": "Warning"
+    }
+  },
+
+  "AllowedHosts": "accommodation.example.local",
+
+  "Api": {
+    "BaseUrl": "https://api.accommodation.example.local/",
+    "TimeoutSeconds": 30
+  },
+
+  "Session": {
+    "IdleHours": 10
+  },
+
+  "DataProtection": {
+    "KeysPath": "D:\\CpcAccommodation\\web-keys"
+  }
+}

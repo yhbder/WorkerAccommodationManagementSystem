@@ -9,6 +9,10 @@ else if (Maintenance is not null)
 {
     <span class="chip @(Small ? "chip-sm" : "") @StatusCss.For(Maintenance.Value)">@L[$"MaintenanceStatus.{Maintenance.Value}"]</span>
 }
+else if (Preventive is not null)
+{
+    <span class="chip @(Small ? "chip-sm" : "") @StatusCss.For(Preventive.Value)">@L[$"PreventiveStatus.{Preventive.Value}"]</span>
+}
 else if (Active is not null)
 {
     <span class="chip @(Small ? "chip-sm" : "") @(Active.Value ? "status-available" : "status-out-of-service")">@(Active.Value ? L["Active"] : L["Inactive"])</span>
@@ -17,6 +21,7 @@ else if (Active is not null)
 @code {
     [Parameter] public BedStatus? Bed { get; set; }
     [Parameter] public MaintenanceStatus? Maintenance { get; set; }
+    [Parameter] public PreventiveOccurrenceStatus? Preventive { get; set; }
     [Parameter] public bool? Active { get; set; }
     [Parameter] public bool Small { get; set; }
 }

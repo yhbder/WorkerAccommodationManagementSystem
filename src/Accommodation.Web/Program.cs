@@ -3,9 +3,12 @@ using Accommodation.Web.Components;
 using Accommodation.Web.Services.Api;
 using Accommodation.Web.Services.Auth;
 using Accommodation.Web.Services.Authorization;
+using Accommodation.Web.Services.Hosting;
 using Accommodation.Web.Services.Ui;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.DataProtection;
+using Microsoft.AspNetCore.Diagnostics.HealthChecks;
 using Microsoft.AspNetCore.Components.Authorization;
 using Microsoft.AspNetCore.Localization;
 using Microsoft.Extensions.Options;
@@ -17,6 +20,17 @@ builder.Services.AddOptions<ApiOptions>().BindConfiguration(ApiOptions.Section)
     .Validate(o => Uri.TryCreate(o.BaseUrl, UriKind.Absolute, out _), "Api:BaseUrl must be an absolute URL.").ValidateOnStart();
 builder.Services.AddOptions<WebSessionOptions>().BindConfiguration(WebSessionOptions.Section);
 builder.Services.AddSingleton(TimeProvider.System);
+
+// --- Data protection: the key ring that protects the auth cookie and antiforgery tokens ------------
+// Without DataProtection:KeysPath the keys live in the hosting account's profile (fine for one machine with
+// "Load User Profile" on). Point KeysPath at a folder shared by every instance (and restricted to the app's
+// account) so cookies survive restarts and are valid on any node.
+var dataProtection = builder.Services.AddDataProtection().SetApplicationName("Accommodation.Web");
+if (builder.Configuration["DataProtection:KeysPath"] is { Length: > 0 } keysPath)
+    dataProtection.PersistKeysToFileSystem(new DirectoryInfo(keysPath));
+
+// --- Health: /health = process is up; /health/ready = API reachable ----------------------------------
+builder.Services.AddHealthChecks().AddCheck<ApiHealthCheck>("api", tags: ["ready"]);
 
 // --- Blazor -------------------------------------------------------------------------------------
 builder.Services.AddRazorComponents().AddInteractiveServerComponents();
@@ -30,7 +44,8 @@ builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationSc
         o.Cookie.Name = "cpc.web";
         o.Cookie.HttpOnly = true;
         o.Cookie.SameSite = SameSiteMode.Lax;
-        o.Cookie.SecurePolicy = CookieSecurePolicy.SameAsRequest;
+        // Production is HTTPS only (behind a TLS proxy too: ASPNETCORE_FORWARDEDHEADERS_ENABLED restores the scheme).
+        o.Cookie.SecurePolicy = builder.Environment.IsDevelopment() ? CookieSecurePolicy.SameAsRequest : CookieSecurePolicy.Always;
         o.LoginPath = "/login";
         o.AccessDeniedPath = "/access-denied";
         o.SlidingExpiration = true;
@@ -113,6 +128,9 @@ app.UseStaticFiles();                       // libman-restored files that are no
 app.UseAuthentication();
 app.UseAuthorization();
 app.UseAntiforgery();
+
+app.MapHealthChecks("/health", new HealthCheckOptions { Predicate = _ => false }).AllowAnonymous();
+app.MapHealthChecks("/health/ready", new HealthCheckOptions { Predicate = c => c.Tags.Contains("ready") }).AllowAnonymous();
 
 app.MapWebAuth();
 app.MapRazorComponents<App>().AddInteractiveServerRenderMode();

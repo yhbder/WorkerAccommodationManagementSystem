@@ -1,0 +1,168 @@
+@page "/maintenance/preventive"
+@attribute [Authorize(Policy = "Maintenance.View")]
+@inject AccommodationApiClient Api
+@inject AuthenticationStateProvider AuthState
+@inject IStringLocalizer<SharedResource> L
+
+@* Scheduled preventive visits (occurrences) across the caller's buildings: open ones first, soonest due on top. *@
+<PageHeader Title="@L["PreventiveVisits"]" Subtitle="@(_plan is null ? null : $"{L["Plan"]}: {_plan.Title}")">
+    <Actions>
+        @if (_plan is not null)
+        {
+            <a class="btn btn-outline-secondary" href="/maintenance/preventive/plans/@_plan.Id"><i class="bi bi-list-check me-1" aria-hidden="true"></i>@L["EditPlan"]</a>
+        }
+        <AuthorizeView Policy="Maintenance.Edit">
+            <a class="btn btn-primary" href="/maintenance/preventive/plans/new"><i class="bi bi-plus-lg me-1" aria-hidden="true"></i>@L["NewPlan"]</a>
+        </AuthorizeView>
+    </Actions>
+</PageHeader>
+
+<MaintenanceTabs />
+
+<div class="card mb-3">
+    <div class="card-body filter-bar">
+        <div>
+            <label class="form-label small" for="pvbuilding">@L["Building"]</label>
+            <select id="pvbuilding" class="form-select" @bind="_filter.BuildingCode" @bind:after="LoadAsync">
+                <option value="">@L["AllBuildings"]</option>
+                @foreach (var b in _buildings) { <option value="@b.Code">@b.Code · @b.Name</option> }
+            </select>
+        </div>
+        <div>
+            <label class="form-label small" for="pvstatus">@L["Status"]</label>
+            <select id="pvstatus" class="form-select" @bind="_status" @bind:after="LoadAsync">
+                <option value="">@L["All"]</option>
+                @foreach (var s in Enum.GetValues<PreventiveOccurrenceStatus>()) { <option value="@s">@L[$"PreventiveStatus.{s}"]</option> }
+            </select>
+        </div>
+        <div>
+            <label class="form-label small" for="pvfrom">@L["From"]</label>
+            <input id="pvfrom" type="date" class="form-control ltr" value="@_from" @onchange="async e => { _from = e.Value?.ToString() ?? string.Empty; await LoadAsync(); }" />
+        </div>
+        <div>
+            <label class="form-label small" for="pvto">@L["To"]</label>
+            <input id="pvto" type="date" class="form-control ltr" value="@_to" @onchange="async e => { _to = e.Value?.ToString() ?? string.Empty; await LoadAsync(); }" />
+        </div>
+        <div class="form-check form-switch align-self-center pt-3">
+            <input class="form-check-input" type="checkbox" id="pvopen" @bind="_openOnly" @bind:after="LoadAsync" disabled="@(_status.Length > 0)" />
+            <label class="form-check-label" for="pvopen">@L["OpenOnly"]</label>
+        </div>
+        <div class="form-check form-switch align-self-center pt-3">
+            <input class="form-check-input" type="checkbox" id="pvoverdue" @bind="_overdue" @bind:after="LoadAsync" />
+            <label class="form-check-label" for="pvoverdue">@L["OverdueOnly"]</label>
+        </div>
+        @if (_isTechnician)
+        {
+            <div class="form-check form-switch align-self-center pt-3">
+                <input class="form-check-input" type="checkbox" id="pvmine" @bind="_filter.AssignedToMe" @bind:after="LoadAsync" />
+                <label class="form-check-label" for="pvmine">@L["Mine"]</label>
+            </div>
+        }
+        <button type="button" class="btn btn-outline-secondary" @onclick="ClearAsync">@L["ClearFilters"]</button>
+    </div>
+</div>
+
+@if (_result is null)
+{
+    <Loading />
+}
+else if (!_result.Ok)
+{
+    <ApiError Status="_result.Status" Message="@_result.Message" OnRetry="LoadAsync" />
+}
+else if (_result.Value!.TotalCount == 0)
+{
+    <EmptyState Icon="bi-calendar-check" Title="@L["NoVisits"]" Text="@L["NoVisitsHint"]" />
+}
+else
+{
+    var page = _result.Value!;
+    <div class="card table-card">
+        <div class="table-responsive">
+            <QuickGrid Items="page.Items.AsQueryable()" Theme="bootstrap" Class="table table-hover align-middle mb-0">
+                <TemplateColumn Title="@L["Due"]">
+                    <span class="@(context.IsOverdue ? "text-danger fw-semibold" : "")"><DateText Offset="context.DueAt" Format="g" /></span>
+                    @if (context.IsOverdue) { <span class="badge text-bg-danger ms-1">@L["Overdue"]</span> }
+                </TemplateColumn>
+                <TemplateColumn Title="@L["Plan"]"><a class="fw-semibold" href="/maintenance/preventive/visits/@context.Id">@context.PlanTitle</a></TemplateColumn>
+                <TemplateColumn Title="@L["Building"]"><span class="ltr">@context.BuildingCode@(context.RoomNumber is null ? "" : $" / {context.RoomNumber}")</span></TemplateColumn>
+                <TemplateColumn Title="@L["Asset"]"><span class="ltr">@(context.AssetTag ?? "—")</span></TemplateColumn>
+                <TemplateColumn Title="@L["Category"]"><i class="bi @StatusCss.Icon(context.Category) me-1 text-body-secondary" aria-hidden="true"></i>@L[$"MaintenanceCategory.{context.Category}"]</TemplateColumn>
+                <TemplateColumn Title="@L["Status"]"><StatusBadge Preventive="context.Status" Small="true" /></TemplateColumn>
+                <TemplateColumn Title="@L["Technician"]">@(context.TechnicianName ?? L["Unassigned"])</TemplateColumn>
+                <TemplateColumn Title="@L["Checklist"]">
+                    @if (context.ChecklistTotal > 0)
+                    {
+                        <span class="ltr small">@context.ChecklistDone / @context.ChecklistTotal</span>
+                    }
+                    else { <span class="text-body-secondary">—</span> }
+                </TemplateColumn>
+                <TemplateColumn Class="text-end"><a class="btn btn-sm btn-outline-primary" href="/maintenance/preventive/visits/@context.Id">@L["Open"]</a></TemplateColumn>
+            </QuickGrid>
+        </div>
+        <div class="paginator">
+            <span>@string.Format(L["Showing"], page.Items.Count, page.TotalCount)</span>
+            <div class="d-flex gap-1">
+                <button type="button" @onclick="() => PageAsync(-1)" disabled="@(page.Skip == 0)" aria-label="@L["Back"]"><i class="bi bi-chevron-left flip-rtl"></i></button>
+                <button type="button" @onclick="() => PageAsync(1)" disabled="@(page.Skip + page.Take >= page.TotalCount)" aria-label="@L["Open"]"><i class="bi bi-chevron-right flip-rtl"></i></button>
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    [SupplyParameterFromQuery] public Guid? PlanId { get; set; }
+
+    private readonly PreventiveOccurrenceFilter _filter = new() { Take = 25 };
+    private ApiResult<PagedResult<PreventiveOccurrenceListItemDto>>? _result;
+    private List<BuildingDto> _buildings = [];
+    private PreventivePlanDto? _plan;
+    private string _status = "", _from = "", _to = "";
+    private bool _openOnly = true, _overdue, _isTechnician;
+
+    protected override async Task OnInitializedAsync()
+    {
+        var user = (await AuthState.GetAuthenticationStateAsync()).User;
+        _isTechnician = user.IsTechnician();
+        _filter.AssignedToMe = _isTechnician;
+        _buildings = await Api.GetMyBuildingsAsync();
+    }
+
+    protected override async Task OnParametersSetAsync()
+    {
+        _filter.PlanId = PlanId;
+        _plan = null;
+        if (PlanId is { } id)
+        {
+            var r = await Api.GetPreventivePlanAsync(id);
+            if (r.Ok) _plan = r.Value;
+            _openOnly = false;                     // a plan's page is its full history
+        }
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        _filter.Status = Enum.TryParse<PreventiveOccurrenceStatus>(_status, out var s) ? s : null;
+        _filter.Open = _filter.Status is null && _openOnly ? true : null;
+        _filter.Overdue = _overdue ? true : null;
+        _filter.DueFrom = DateOnly.TryParse(_from, CultureInfo.InvariantCulture, out var f) ? f : null;
+        _filter.DueTo = DateOnly.TryParse(_to, CultureInfo.InvariantCulture, out var t) ? t : null;
+        if (string.IsNullOrEmpty(_filter.BuildingCode)) _filter.BuildingCode = null;
+        _filter.Skip = 0;
+        _result = await Api.GetPreventiveVisitsAsync(_filter);
+    }
+
+    private async Task PageAsync(int direction)
+    {
+        _filter.Skip = Math.Max(0, _filter.Skip + direction * _filter.Take);
+        _result = await Api.GetPreventiveVisitsAsync(_filter);
+    }
+
+    private async Task ClearAsync()
+    {
+        _filter.BuildingCode = null; _status = ""; _from = ""; _to = ""; _overdue = false; _filter.AssignedToMe = false;
+        _openOnly = PlanId is null;
+        await LoadAsync();
+    }
+}

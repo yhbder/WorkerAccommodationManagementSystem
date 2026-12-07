@@ -19,6 +19,17 @@
       "environmentVariables": {
         "ASPNETCORE_ENVIRONMENT": "Development"
       }
+    },
+    "test-db": {
+      "commandName": "Project",
+      "dotnetRunMessages": true,
+      "launchBrowser": false,
+      "applicationUrl": "https://localhost:7221;http://localhost:5221",
+      "environmentVariables": {
+        "ASPNETCORE_ENVIRONMENT": "Development",
+        "ConnectionStrings__Default": "Server=(localdb)\\MSSQLLocalDB;Database=CpcAccommodation_Tests;Trusted_Connection=True;MultipleActiveResultSets=true;TrustServerCertificate=True",
+        "Attachments__RootPath": "App_Data/attachments-tests"
+      }
     }
   }
 }

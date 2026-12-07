@@ -55,6 +55,29 @@ public static class Mapping
         new(r.Id, r.BuildingId, r.Building.Code, r.RoomId, r.Room?.Number, r.CountedAt, r.CountedByName,
             r.BedsCounted, r.Discrepancies, r.Resolved, r.ResolutionNote);
 
+    /// <summary>Summary plus lines, room/bed-ordered; photos are matched to the line (or the report) they were linked to.</summary>
+    public static InventoryReportDetailDto ToDetailDto(this InventoryReport r, IReadOnlyDictionary<Guid, Bed> beds, IEnumerable<Attachment> photos, AttachmentStorage storage)
+    {
+        var byEntity = photos.Where(p => p.EntityId is not null)
+            .GroupBy(p => p.EntityId!.Value)
+            .ToDictionary(g => g.Key, g => (IReadOnlyList<AttachmentDto>)g.Select(p => p.ToDto(storage)).ToList());
+        IReadOnlyList<AttachmentDto> PhotosOf(Guid id) => byEntity.TryGetValue(id, out var list) ? list : [];
+
+        var lines = r.Lines.Select(l =>
+            {
+                beds.TryGetValue(l.BedId, out var bed);
+                return new InventoryReportLineDto(l.Id, l.BedId, bed?.Room.Number ?? "?", bed?.Code ?? "?",
+                    l.ExpectedStatus, l.ObservedStatus, l.Discrepancy, l.ObservedWorkerEmployeeNumber, l.Note, PhotosOf(l.Id),
+                    l.Resolved, l.ResolutionAction, l.ResolutionNote, l.ResolvedByName, l.ResolvedAt,
+                    l.MaintenanceRequestId, l.MaintenanceRequest?.Number);
+            })
+            .OrderBy(l => l.RoomNumber).ThenBy(l => l.BedCode).ToList();
+
+        return new InventoryReportDetailDto(r.Id, r.BuildingId, r.Building.Code, r.Building.Name, r.RoomId, r.Room?.Number,
+            r.SnapshotAt, r.CountedAt, r.CountedByName, r.BedsCounted, r.Discrepancies,
+            r.Resolved, r.ResolutionNote, r.ResolvedByName, r.ResolvedAt, r.Note, PhotosOf(r.Id), lines);
+    }
+
     public static WorkerDto ToDto(this Worker w, Bed? bed, bool unmask) =>
         new(w.Id, w.EmployeeNumber, w.FullName, w.Nationality,
             unmask ? w.NationalId : MaskNationalId(w.NationalId), !unmask, w.Phone,

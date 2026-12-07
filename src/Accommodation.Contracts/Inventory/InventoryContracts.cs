@@ -1,3 +1,5 @@
+using Accommodation.Contracts.Common;
+
 namespace Accommodation.Contracts.Inventory;
 
 public sealed record SiteDto(Guid Id, string Code, string Name);
@@ -76,3 +78,67 @@ public sealed record InventoryReportDto(
     int Discrepancies,
     bool Resolved,
     string? ResolutionNote);
+
+/// <summary>What the office decided about one discrepancy line of a count.</summary>
+public enum InventoryResolutionAction
+{
+    /// <summary>The count is right: the bed is updated to the observed state.</summary>
+    Confirmed,
+    /// <summary>The system was right: nothing changes.</summary>
+    Dismissed,
+    /// <summary>A corrective maintenance request is opened for the bed and linked to the line.</summary>
+    RaiseMaintenance
+}
+
+/// <summary>One counted bed of a report with its resolution, when the office has acted on it.</summary>
+public sealed record InventoryReportLineDto(
+    Guid Id,
+    Guid BedId,
+    string RoomNumber,
+    string BedCode,
+    BedStatus ExpectedStatus,
+    BedStatus ObservedStatus,
+    DiscrepancyKind Discrepancy,
+    string? ObservedWorkerEmployeeNumber,
+    string? Note,
+    IReadOnlyList<AttachmentDto> Photos,
+    bool Resolved,
+    InventoryResolutionAction? Action,
+    string? ActionNote,
+    string? ResolvedBy,
+    DateTimeOffset? ResolvedAt,
+    Guid? MaintenanceRequestId,
+    string? MaintenanceRequestNumber)
+{
+    public bool IsDiscrepancy => Discrepancy != DiscrepancyKind.None;
+}
+
+/// <summary>GET api/inventory/reports/{id}: the summary plus every line. The list keeps <see cref="InventoryReportDto"/>.</summary>
+public sealed record InventoryReportDetailDto(
+    Guid Id,
+    Guid BuildingId,
+    string BuildingCode,
+    string BuildingName,
+    Guid? RoomId,
+    string? RoomNumber,
+    DateTimeOffset SnapshotAt,
+    DateTimeOffset CountedAt,
+    string CountedBy,
+    int BedsCounted,
+    int Discrepancies,
+    bool Resolved,
+    string? ResolutionNote,
+    string? ResolvedBy,
+    DateTimeOffset? ResolvedAt,
+    string? Note,
+    /// <summary>Photos attached to the count as a whole (older counts); per-bed photos are on the lines.</summary>
+    IReadOnlyList<AttachmentDto> Photos,
+    IReadOnlyList<InventoryReportLineDto> Lines);
+
+public sealed record ResolveInventoryLineRequest(Guid LineId, InventoryResolutionAction Action, string? Note);
+
+/// <summary>
+/// POST api/inventory/reports/{id}/resolve. Lines may be resolved over several calls; the report is
+/// Resolved once every discrepancy line has an action. Send Idempotency-Key so retries are safe.
+/// </summary>
+public sealed record ResolveInventoryReportRequest(string? ResolutionNote, IReadOnlyList<ResolveInventoryLineRequest> Lines);

@@ -63,6 +63,9 @@
                         <div class="form-text">@L["AffectsBedAvailabilityHint"]</div>
                     </div>
                 </div>
+                <div class="col-12">
+                    <PhotoUploader @ref="_photos" EntityType="MaintenanceRequest" Disabled="_busy" />
+                </div>
             </div>
             @if (_error is not null) { <div class="alert alert-danger py-2 mt-3">@_error</div> }
             <div class="mt-3 d-flex gap-2">
@@ -83,6 +86,7 @@
     private string _buildingId = "", _roomId = "", _bedId = "";
     private string? _error;
     private bool _busy;
+    private PhotoUploader? _photos;
 
     protected override async Task OnInitializedAsync() => _buildings = await Api.GetMyBuildingsAsync();
 
@@ -103,7 +107,8 @@
         var request = new CreateMaintenanceRequest(buildingId,
             Guid.TryParse(_roomId, out var room) ? room : null,
             Guid.TryParse(_bedId, out var bed) ? bed : null,
-            Model.Category, Model.Priority, Model.Description.Trim(), Model.AffectsBedAvailability && !string.IsNullOrEmpty(_bedId), null);
+            Model.Category, Model.Priority, Model.Description.Trim(), Model.AffectsBedAvailability && !string.IsNullOrEmpty(_bedId),
+            _photos is { Count: > 0 } ? _photos.Ids : null);
         var r = await Api.CreateMaintenanceAsync(request);
         _busy = false;
         if (!r.Ok) { _error = r.Message; return; }

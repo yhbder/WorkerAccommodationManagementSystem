@@ -35,6 +35,14 @@ public sealed class AccommodationApiClient(HttpClient http)
     public async Task<List<InventoryReportDto>> GetInventoryReportsAsync(string? buildingCode = null, CancellationToken ct = default) =>
         await GetAsync<List<InventoryReportDto>>($"api/inventory/reports{Query(("buildingCode", buildingCode))}", ct) ?? [];
 
+    /// <summary>One count with its lines, photos and per-line resolution.</summary>
+    public Task<ApiResult<InventoryReportDetailDto>> GetInventoryReportAsync(Guid id, CancellationToken ct = default) =>
+        GetResultAsync<InventoryReportDetailDto>($"api/inventory/reports/{id}", ct);
+
+    /// <summary>Applies the office's decision to discrepancy lines; returns the updated detail.</summary>
+    public Task<ApiResult<InventoryReportDetailDto>> ResolveInventoryReportAsync(Guid id, ResolveInventoryReportRequest request, CancellationToken ct = default) =>
+        SendAsync<ResolveInventoryReportRequest, InventoryReportDetailDto>(HttpMethod.Post, $"api/inventory/reports/{id}/resolve", request, Guid.NewGuid(), ct);
+
     // ---- Maintenance --------------------------------------------------------------------------------
     public Task<ApiResult<PagedResult<MaintenanceListItemDto>>> GetMaintenanceAsync(MaintenanceFilter filter, CancellationToken ct = default) =>
         GetResultAsync<PagedResult<MaintenanceListItemDto>>($"api/maintenance?{filter.ToQuery()}", ct);
@@ -50,6 +58,44 @@ public sealed class AccommodationApiClient(HttpClient http)
 
     public async Task<List<LookupDto>> GetTechniciansAsync(CancellationToken ct = default) =>
         await GetAsync<List<LookupDto>>("api/maintenance/technicians", ct) ?? [];
+
+    // ---- Preventive maintenance: plans and their scheduled visits (occurrences) ----------------------
+    public Task<ApiResult<PagedResult<PreventivePlanDto>>> GetPreventivePlansAsync(PreventivePlanFilter filter, CancellationToken ct = default) =>
+        GetResultAsync<PagedResult<PreventivePlanDto>>($"api/maintenance/preventive/plans?{filter.ToQuery()}", ct);
+
+    public Task<ApiResult<PreventivePlanDto>> GetPreventivePlanAsync(Guid id, CancellationToken ct = default) =>
+        GetResultAsync<PreventivePlanDto>($"api/maintenance/preventive/plans/{id}", ct);
+
+    public Task<ApiResult<PreventivePlanDto>> CreatePreventivePlanAsync(SavePreventivePlanRequest request, CancellationToken ct = default) =>
+        SendAsync<SavePreventivePlanRequest, PreventivePlanDto>(HttpMethod.Post, "api/maintenance/preventive/plans", request, Guid.NewGuid(), ct);
+
+    public Task<ApiResult<PreventivePlanDto>> UpdatePreventivePlanAsync(Guid id, SavePreventivePlanRequest request, CancellationToken ct = default) =>
+        SendAsync<SavePreventivePlanRequest, PreventivePlanDto>(HttpMethod.Put, $"api/maintenance/preventive/plans/{id}", request, null, ct);
+
+    public Task<ApiResult<Unit>> DeactivatePreventivePlanAsync(Guid id, CancellationToken ct = default) =>
+        SendAsync<Unit>(HttpMethod.Delete, $"api/maintenance/preventive/plans/{id}", ct);
+
+    public Task<ApiResult<PagedResult<PreventiveOccurrenceListItemDto>>> GetPreventiveVisitsAsync(PreventiveOccurrenceFilter filter, CancellationToken ct = default) =>
+        GetResultAsync<PagedResult<PreventiveOccurrenceListItemDto>>($"api/maintenance/preventive/occurrences?{filter.ToQuery()}", ct);
+
+    public Task<ApiResult<PreventiveOccurrenceDto>> GetPreventiveVisitAsync(Guid id, CancellationToken ct = default) =>
+        GetResultAsync<PreventiveOccurrenceDto>($"api/maintenance/preventive/occurrences/{id}", ct);
+
+    public Task<ApiResult<PreventiveOccurrenceDto>> StartPreventiveVisitAsync(Guid id, CancellationToken ct = default) =>
+        SendAsync<object, PreventiveOccurrenceDto>(HttpMethod.Post, $"api/maintenance/preventive/occurrences/{id}/start", new { }, Guid.NewGuid(), ct);
+
+    public Task<ApiResult<PreventiveOccurrenceDto>> CompletePreventiveVisitAsync(Guid id, CompletePreventiveOccurrenceRequest request, CancellationToken ct = default) =>
+        SendAsync<CompletePreventiveOccurrenceRequest, PreventiveOccurrenceDto>(HttpMethod.Post, $"api/maintenance/preventive/occurrences/{id}/complete", request, Guid.NewGuid(), ct);
+
+    public Task<ApiResult<PreventiveOccurrenceDto>> SkipPreventiveVisitAsync(Guid id, SkipPreventiveOccurrenceRequest request, CancellationToken ct = default) =>
+        SendAsync<SkipPreventiveOccurrenceRequest, PreventiveOccurrenceDto>(HttpMethod.Post, $"api/maintenance/preventive/occurrences/{id}/skip", request, Guid.NewGuid(), ct);
+
+    public Task<ApiResult<MaintenanceRequestDto>> RaiseRequestFromVisitAsync(Guid id, RaiseRequestFromOccurrenceRequest request, CancellationToken ct = default) =>
+        SendAsync<RaiseRequestFromOccurrenceRequest, MaintenanceRequestDto>(HttpMethod.Post, $"api/maintenance/preventive/occurrences/{id}/raise-request", request, Guid.NewGuid(), ct);
+
+    // ---- Attachments: photos travel as base64 JSON; the API stores them and returns a public URL ---------
+    public Task<ApiResult<AttachmentDto>> UploadPhotoAsync(UploadPhotoRequest request, CancellationToken ct = default) =>
+        SendAsync<UploadPhotoRequest, AttachmentDto>(HttpMethod.Post, "api/attachments", request, null, ct);
 
     // ---- Workers ------------------------------------------------------------------------------------
     public Task<ApiResult<PagedResult<WorkerDto>>> GetWorkersAsync(string? search, string? buildingCode, int skip, int take, CancellationToken ct = default) =>

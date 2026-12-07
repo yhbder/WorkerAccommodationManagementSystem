@@ -11,6 +11,7 @@ using Accommodation.Api.Reports.Renderers;
 using Accommodation.Contracts;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Diagnostics.HealthChecks;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.FileProviders;
@@ -34,8 +35,12 @@ builder.Services.AddDbContext<AppDbContext>((sp, o) =>
                    ?? throw new InvalidOperationException("ConnectionStrings:Default is missing."),
         sql => sql.EnableRetryOnFailure())
      .AddInterceptors(sp.GetRequiredService<AuditInterceptor>()));
+builder.Services.AddOptions<DatabaseOptions>().BindConfiguration(DatabaseOptions.Section);
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddSingleton<IPasswordHasher<AppUser>, PasswordHasher<AppUser>>();
+
+// --- Health: /health = process is up; /health/ready = database reachable --------------------------
+builder.Services.AddHealthChecks().AddCheck<DatabaseHealthCheck>("database", tags: ["ready"]);
 
 // --- Auth ---------------------------------------------------------------------------------------
 builder.Services.AddOptions<JwtOptions>().BindConfiguration(JwtOptions.Section)
@@ -106,12 +111,27 @@ builder.Services.AddSwaggerGen(o =>
 
 var app = builder.Build();
 
-// --- Database: migrate + seed (Development, or when Seed:Enabled is set) -------------------------
+// --- Database: migrate (unless Database:MigrateOnStartup is off) + seed (Development, or Seed:Enabled) ----
 using (var scope = app.Services.CreateScope())
 {
     var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-    await db.Database.MigrateAsync();
+    var dbOptions = scope.ServiceProvider.GetRequiredService<Microsoft.Extensions.Options.IOptions<DatabaseOptions>>().Value;
+    if (dbOptions.MigrateOnStartup)
+    {
+        await db.Database.MigrateAsync();
+    }
+    else
+    {
+        // Schema changes are rolled out separately; never run against a database that is behind the code.
+        var pending = (await db.Database.GetPendingMigrationsAsync()).ToList();
+        if (pending.Count > 0)
+            throw new InvalidOperationException(
+                $"{pending.Count} database migration(s) pending ({pending[0]} ...). Apply them before starting, or set Database:MigrateOnStartup=true.");
+    }
+
     var seedOptions = scope.ServiceProvider.GetRequiredService<Microsoft.Extensions.Options.IOptions<SeedOptions>>().Value;
+    if (seedOptions.DemoData && !app.Environment.IsDevelopment())
+        app.Logger.LogWarning("Seed:DemoData is on outside Development: demo site, buildings, beds and workers will be created in an empty database.");
     if (seedOptions.Enabled || app.Environment.IsDevelopment())
         await scope.ServiceProvider.GetRequiredService<DbSeeder>().SeedAsync();
 }
@@ -140,7 +160,9 @@ app.UseAuthentication();
 app.UseAuthorization();
 
 app.MapGet("/", () => Results.Redirect("/swagger")).ExcludeFromDescription();
-app.MapGet("/health", () => Results.Ok(new { status = "ok", at = DateTimeOffset.UtcNow })).WithTags("Health").AllowAnonymous();
+// Liveness runs no checks (the process answers); readiness runs the "ready" checks (database).
+app.MapHealthChecks("/health", new HealthCheckOptions { Predicate = _ => false }).AllowAnonymous();
+app.MapHealthChecks("/health/ready", new HealthCheckOptions { Predicate = c => c.Tags.Contains("ready") }).AllowAnonymous();
 
 app.MapAuth();
 app.MapMe();
