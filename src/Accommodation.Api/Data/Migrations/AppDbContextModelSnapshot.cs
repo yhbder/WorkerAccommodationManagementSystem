@@ -16,7 +16,7 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261207073659_AddAuditTrail";
+    public override string LastMigrationId => "20261207113803_AddInventoryResolution";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -453,6 +453,16 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                 b.Property<bool>("Resolved")
                     .HasColumnType("bit");
 
+                b.Property<DateTimeOffset?>("ResolvedAt")
+                    .HasColumnType("datetimeoffset");
+
+                b.Property<string>("ResolvedByName")
+                    .HasMaxLength(200)
+                    .HasColumnType("nvarchar(200)");
+
+                b.Property<Guid?>("ResolvedByUserId")
+                    .HasColumnType("uniqueidentifier");
+
                 b.Property<Guid?>("RoomId")
                     .HasColumnType("uniqueidentifier");
 
@@ -495,6 +505,9 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                     .HasMaxLength(30)
                     .HasColumnType("nvarchar(30)");
 
+                b.Property<Guid?>("MaintenanceRequestId")
+                    .HasColumnType("uniqueidentifier");
+
                 b.Property<Guid?>("ModifiedByUserId")
                     .HasColumnType("uniqueidentifier");
 
@@ -517,7 +530,30 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                 b.Property<Guid>("ReportId")
                     .HasColumnType("uniqueidentifier");
 
+                b.Property<string>("ResolutionAction")
+                    .HasMaxLength(30)
+                    .HasColumnType("nvarchar(30)");
+
+                b.Property<string>("ResolutionNote")
+                    .HasMaxLength(1000)
+                    .HasColumnType("nvarchar(1000)");
+
+                b.Property<bool>("Resolved")
+                    .HasColumnType("bit");
+
+                b.Property<DateTimeOffset?>("ResolvedAt")
+                    .HasColumnType("datetimeoffset");
+
+                b.Property<string>("ResolvedByName")
+                    .HasMaxLength(200)
+                    .HasColumnType("nvarchar(200)");
+
+                b.Property<Guid?>("ResolvedByUserId")
+                    .HasColumnType("uniqueidentifier");
+
                 b.HasKey("Id");
+
+                b.HasIndex("MaintenanceRequestId");
 
                 b.HasIndex("ReportId");
 
@@ -1291,11 +1327,18 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
 
         modelBuilder.Entity("Accommodation.Api.Data.Entities.InventoryReportLine", b =>
             {
+                b.HasOne("Accommodation.Api.Data.Entities.MaintenanceRequest", "MaintenanceRequest")
+                    .WithMany()
+                    .HasForeignKey("MaintenanceRequestId")
+                    .OnDelete(DeleteBehavior.SetNull);
+
                 b.HasOne("Accommodation.Api.Data.Entities.InventoryReport", "Report")
                     .WithMany("Lines")
                     .HasForeignKey("ReportId")
                     .OnDelete(DeleteBehavior.Cascade)
                     .IsRequired();
+
+                b.Navigation("MaintenanceRequest");
 
                 b.Navigation("Report");
             });

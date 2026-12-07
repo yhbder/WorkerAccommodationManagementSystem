@@ -35,6 +35,14 @@ public sealed class AccommodationApiClient(HttpClient http)
     public async Task<List<InventoryReportDto>> GetInventoryReportsAsync(string? buildingCode = null, CancellationToken ct = default) =>
         await GetAsync<List<InventoryReportDto>>($"api/inventory/reports{Query(("buildingCode", buildingCode))}", ct) ?? [];
 
+    /// <summary>One count with its lines, photos and per-line resolution.</summary>
+    public Task<ApiResult<InventoryReportDetailDto>> GetInventoryReportAsync(Guid id, CancellationToken ct = default) =>
+        GetResultAsync<InventoryReportDetailDto>($"api/inventory/reports/{id}", ct);
+
+    /// <summary>Applies the office's decision to discrepancy lines; returns the updated detail.</summary>
+    public Task<ApiResult<InventoryReportDetailDto>> ResolveInventoryReportAsync(Guid id, ResolveInventoryReportRequest request, CancellationToken ct = default) =>
+        SendAsync<ResolveInventoryReportRequest, InventoryReportDetailDto>(HttpMethod.Post, $"api/inventory/reports/{id}/resolve", request, Guid.NewGuid(), ct);
+
     // ---- Maintenance --------------------------------------------------------------------------------
     public Task<ApiResult<PagedResult<MaintenanceListItemDto>>> GetMaintenanceAsync(MaintenanceFilter filter, CancellationToken ct = default) =>
         GetResultAsync<PagedResult<MaintenanceListItemDto>>($"api/maintenance?{filter.ToQuery()}", ct);

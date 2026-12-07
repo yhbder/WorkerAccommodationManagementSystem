@@ -14,6 +14,20 @@
       "runtimeArgs": ["run", "--project", "src/Accommodation.Web", "--launch-profile", "https", "--no-launch-profile-browser"],
       "port": 7301,
       "url": "https://localhost:7301"
+    },
+    {
+      "name": "api-test",
+      "runtimeExecutable": "dotnet",
+      "runtimeArgs": ["run", "--project", "src/Accommodation.Api", "--launch-profile", "test-db", "--no-launch-profile-browser"],
+      "port": 7221,
+      "url": "https://localhost:7221"
+    },
+    {
+      "name": "web-test",
+      "runtimeExecutable": "dotnet",
+      "runtimeArgs": ["run", "--project", "src/Accommodation.Web", "--launch-profile", "test-api", "--no-launch-profile-browser"],
+      "port": 7321,
+      "url": "https://localhost:7321"
     }
   ]
 }

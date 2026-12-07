@@ -406,4 +406,39 @@
   <data name="FileTooLarge" xml:space="preserve"><value>{0} is larger than {1} MB.</value></data>
   <data name="UnsupportedFile" xml:space="preserve"><value>{0} is not a supported image.</value></data>
   <data name="UploadFailed" xml:space="preserve"><value>Upload failed: {0}</value></data>
+  <data name="InventoryReport" xml:space="preserve"><value>Inventory count</value></data>
+  <data name="SnapshotAt" xml:space="preserve"><value>Snapshot taken</value></data>
+  <data name="CountedBeds" xml:space="preserve"><value>Counted beds</value></data>
+  <data name="Expected" xml:space="preserve"><value>Expected</value></data>
+  <data name="Observed" xml:space="preserve"><value>Observed</value></data>
+  <data name="Discrepancy" xml:space="preserve"><value>Discrepancy</value></data>
+  <data name="ObservedWorker" xml:space="preserve"><value>Worker found</value></data>
+  <data name="DiscrepanciesOnly" xml:space="preserve"><value>Discrepancies only</value></data>
+  <data name="UnresolvedOnly" xml:space="preserve"><value>Unresolved only</value></data>
+  <data name="NoUnresolvedReports" xml:space="preserve"><value>Every count has been resolved</value></data>
+  <data name="OpenDiscrepancies" xml:space="preserve"><value>{0} open</value></data>
+  <data name="NoDiscrepancies" xml:space="preserve"><value>No discrepancies: the count matched the system.</value></data>
+  <data name="Resolution" xml:space="preserve"><value>Resolution</value></data>
+  <data name="ResolutionNote" xml:space="preserve"><value>Resolution note</value></data>
+  <data name="ResolvedBy" xml:space="preserve"><value>Resolved by</value></data>
+  <data name="ResolvedAt" xml:space="preserve"><value>Resolved at</value></data>
+  <data name="Resolve" xml:space="preserve"><value>Resolve</value></data>
+  <data name="ResolveHint" xml:space="preserve"><value>Choose an action for each discrepancy you want to close. Lines left on "Leave open" stay open and can be resolved later.</value></data>
+  <data name="LeaveOpen" xml:space="preserve"><value>Leave open</value></data>
+  <data name="Action" xml:space="preserve"><value>Action</value></data>
+  <data name="RequestDescription" xml:space="preserve"><value>Request description</value></data>
+  <data name="NoActionsSelected" xml:space="preserve"><value>Choose an action for at least one line.</value></data>
+  <data name="CountResolved" xml:space="preserve"><value>Count resolved</value></data>
+  <data name="LinesResolved" xml:space="preserve"><value>{0} line(s) resolved</value></data>
+  <data name="LinkedRequests" xml:space="preserve"><value>Linked requests</value></data>
+  <data name="DiscrepancyKind.None" xml:space="preserve"><value>No discrepancy</value></data>
+  <data name="DiscrepancyKind.BedEmptyButExpectedOccupied" xml:space="preserve"><value>Bed empty, expected occupied</value></data>
+  <data name="DiscrepancyKind.BedOccupiedButExpectedEmpty" xml:space="preserve"><value>Bed occupied, expected empty</value></data>
+  <data name="DiscrepancyKind.WrongWorker" xml:space="preserve"><value>Different worker in bed</value></data>
+  <data name="DiscrepancyKind.BedDamaged" xml:space="preserve"><value>Bed damaged</value></data>
+  <data name="DiscrepancyKind.BedMissing" xml:space="preserve"><value>Bed missing</value></data>
+  <data name="DiscrepancyKind.Other" xml:space="preserve"><value>Other</value></data>
+  <data name="InventoryResolutionAction.Confirmed" xml:space="preserve"><value>Confirm count: update the bed</value></data>
+  <data name="InventoryResolutionAction.Dismissed" xml:space="preserve"><value>Dismiss: the system is right</value></data>
+  <data name="InventoryResolutionAction.RaiseMaintenance" xml:space="preserve"><value>Raise a maintenance request</value></data>
 </root>
