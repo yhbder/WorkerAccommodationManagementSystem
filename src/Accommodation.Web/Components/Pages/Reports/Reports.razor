@@ -1,0 +1,154 @@
+@page "/reports"
+@attribute [Authorize(Policy = "Reports.View")]
+@inject AccommodationApiClient Api
+@inject IJSRuntime JS
+@inject ToastService Toasts
+@inject IStringLocalizer<SharedResource> L
+
+@* The API renders every report (PDF / XLSX / CSV, no DevExpress); this page collects the parameters and saves the file. *@
+<PageHeader Title="@L["Reports"]" Subtitle="@L["ReportsHint"]" />
+
+@if (_definitions is null)
+{
+    <Loading />
+}
+else if (_definitions.Count == 0)
+{
+    <EmptyState Icon="bi-file-earmark-bar-graph" Title="@L["NoReports"]" Text="@L["NoReportsHint"]" />
+}
+else
+{
+    <div class="row g-3">
+        <div class="col-lg-4">
+            <div class="list-group">
+                @foreach (var d in _definitions)
+                {
+                    <button type="button" class="list-group-item list-group-item-action @(_selected?.Name == d.Name ? "active" : "")" @onclick="() => Select(d)">
+                        <div class="fw-semibold">@Title(d)</div>
+                        <div class="small @(_selected?.Name == d.Name ? "" : "text-body-secondary")">@Hint(d)</div>
+                    </button>
+                }
+            </div>
+        </div>
+        <div class="col-lg-8">
+            @if (_selected is null)
+            {
+                <EmptyState Icon="bi-arrow-left-circle" Title="@L["Report"]" Text="@L["ReportsHint"]" />
+            }
+            else
+            {
+                <div class="card">
+                    <div class="card-header fw-semibold">@Title(_selected)</div>
+                    <div class="card-body">
+                        <div class="row g-3">
+                            @foreach (var p in _selected.Parameters)
+                            {
+                                <div class="col-md-6">
+                                    <label class="form-label" for="p-@p.Name">@ParamLabel(p) @if (!p.Required) { <span class="text-body-secondary small">(@L["Optional"])</span> }</label>
+                                    @switch (p.Type)
+                                    {
+                                        case "bool":
+                                            <select id="p-@p.Name" class="form-select" @bind="_values[p.Name]">
+                                                <option value="">—</option>
+                                                <option value="true">@L["Yes"]</option>
+                                                <option value="false">@L["No"]</option>
+                                            </select>
+                                            break;
+                                        case "date":
+                                            <input id="p-@p.Name" type="date" class="form-control ltr" value="@_values[p.Name]" @onchange="e => _values[p.Name] = e.Value?.ToString() ?? string.Empty" />
+                                            break;
+                                        case "MaintenanceStatus":
+                                            <select id="p-@p.Name" class="form-select" @bind="_values[p.Name]">
+                                                <option value="">@L["All"]</option>
+                                                @foreach (var s in Enum.GetValues<MaintenanceStatus>()) { <option value="@s">@L[$"MaintenanceStatus.{s}"]</option> }
+                                            </select>
+                                            break;
+                                        default:
+                                            @if (p.Name == "buildingCode")
+                                            {
+                                                <select id="p-@p.Name" class="form-select" @bind="_values[p.Name]">
+                                                    <option value="">@L["AllBuildings"]</option>
+                                                    @foreach (var b in _buildings) { <option value="@b.Code">@b.Code · @b.Name</option> }
+                                                </select>
+                                            }
+                                            else
+                                            {
+                                                <input id="p-@p.Name" class="form-control" @bind="_values[p.Name]" placeholder="@p.Description" />
+                                            }
+                                            break;
+                                    }
+                                </div>
+                            }
+                            <div class="col-md-6">
+                                <label class="form-label" for="fmt">@L["Format"]</label>
+                                <select id="fmt" class="form-select" @bind="_format">
+                                    @foreach (var f in _selected.Formats) { <option value="@f">@f.ToUpperInvariant()</option> }
+                                </select>
+                            </div>
+                        </div>
+                        @if (_error is not null) { <div class="alert alert-danger py-2 mt-3">@_error</div> }
+                    </div>
+                    <div class="card-footer bg-transparent">
+                        <AuthorizeView Policy="Reports.Export">
+                            <Authorized>
+                                <button type="button" class="btn btn-primary" @onclick="DownloadAsync" disabled="@_busy">
+                                    @if (_busy) { <span class="spinner-border spinner-border-sm me-2"></span> } else { <i class="bi bi-download me-1" aria-hidden="true"></i> }
+                                    @L["Download"]
+                                </button>
+                            </Authorized>
+                            <NotAuthorized>
+                                <span class="text-body-secondary small"><i class="bi bi-shield-lock me-1" aria-hidden="true"></i>@L["AccessDeniedHint"]</span>
+                            </NotAuthorized>
+                        </AuthorizeView>
+                    </div>
+                </div>
+            }
+        </div>
+    </div>
+}
+
+@code {
+    private List<ReportDefinitionDto>? _definitions;
+    private List<BuildingDto> _buildings = [];
+    private ReportDefinitionDto? _selected;
+    private readonly Dictionary<string, string> _values = [];
+    private string _format = ReportFormats.Pdf;
+    private string? _error;
+    private bool _busy;
+
+    protected override async Task OnInitializedAsync()
+    {
+        _buildings = await Api.GetMyBuildingsAsync();
+        _definitions = await Api.GetReportDefinitionsAsync();
+        if (_definitions.Count > 0) Select(_definitions[0]);
+    }
+
+    private void Select(ReportDefinitionDto d)
+    {
+        _selected = d; _error = null;
+        _values.Clear();
+        foreach (var p in d.Parameters) _values[p.Name] = "";
+        _format = d.Formats.Contains(_format) ? _format : d.Formats.FirstOrDefault() ?? ReportFormats.Pdf;
+    }
+
+    private string Title(ReportDefinitionDto d) { var s = L[$"Report.{d.Name}"]; return s.ResourceNotFound ? d.Title : s.Value; }
+    private string Hint(ReportDefinitionDto d) { var s = L[$"Report.{d.Name}.Hint"]; return s.ResourceNotFound ? d.Description : s.Value; }
+    private string ParamLabel(ReportParameterDto p) { var s = L[$"Param.{p.Name}"]; return s.ResourceNotFound ? p.Name : s.Value; }
+
+    private async Task DownloadAsync()
+    {
+        if (_selected is null) return;
+        var missing = _selected.Parameters.Where(p => p.Required && string.IsNullOrWhiteSpace(_values.GetValueOrDefault(p.Name))).Select(ParamLabel).ToList();
+        if (missing.Count > 0) { _error = $"{L["Required"]}: {string.Join(", ", missing)}"; return; }
+
+        _busy = true; _error = null;
+        var r = await Api.DownloadReportAsync(_selected.Name, _format, _values);
+        _busy = false;
+        if (!r.Ok) { _error = r.Message ?? L["ReportFailed"]; return; }
+
+        using var stream = new MemoryStream(r.Value!.Bytes);
+        using var streamRef = new DotNetStreamReference(stream);
+        await JS.InvokeVoidAsync("app.downloadFromStream", r.Value.FileName, r.Value.ContentType, streamRef);
+        Toasts.Success(string.Format(L["ReportReady"], r.Value.FileName));
+    }
+}

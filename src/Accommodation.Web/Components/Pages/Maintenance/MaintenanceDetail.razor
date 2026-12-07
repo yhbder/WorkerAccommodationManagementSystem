@@ -1,0 +1,172 @@
+@page "/maintenance/{Id:guid}"
+@attribute [Authorize(Policy = "Maintenance.View")]
+@inject AccommodationApiClient Api
+@inject ToastService Toasts
+@inject IStringLocalizer<SharedResource> L
+
+<PageHeader Title="@(_r is null ? L["Request"] : _r.Number)" Subtitle="@(_r is null ? null : $"{_r.BuildingCode} · {_r.BuildingName}{(_r.RoomNumber is null ? "" : $" · {L["Room"]} {_r.RoomNumber}")}{(_r.BedCode is null ? "" : $" · {L["Bed"]} {_r.BedCode}")}")" BackHref="/maintenance">
+    <Actions>
+        @if (_r is not null)
+        {
+            <StatusBadge Maintenance="_r.Status" />
+            @if (_r.IsOverdue) { <span class="badge text-bg-danger align-self-center">@L["Overdue"]</span> }
+        }
+    </Actions>
+</PageHeader>
+
+@if (_result is null)
+{
+    <Loading />
+}
+else if (!_result.Ok)
+{
+    <ApiError Status="_result.Status" Message="@_result.Message" OnRetry="LoadAsync" />
+}
+else
+{
+    var r = _r!;
+    <div class="row g-3">
+        <div class="col-lg-7">
+            <div class="card mb-3">
+                <div class="card-body">
+                    <p class="fs-5 mb-3">@r.Description</p>
+                    <dl class="row mb-0 small">
+                        <dt class="col-sm-4">@L["Category"]</dt><dd class="col-sm-8"><i class="bi @StatusCss.Icon(r.Category) me-1" aria-hidden="true"></i>@L[$"MaintenanceCategory.{r.Category}"]</dd>
+                        <dt class="col-sm-4">@L["Priority"]</dt><dd class="col-sm-8 @StatusCss.For(r.Priority)">@L[$"MaintenancePriority.{r.Priority}"]</dd>
+                        <dt class="col-sm-4">@L["ReportedBy"]</dt><dd class="col-sm-8">@r.ReportedBy · <DateText Offset="r.ReportedAt" Format="g" /></dd>
+                        <dt class="col-sm-4">@L["Due"]</dt><dd class="col-sm-8"><DateText Offset="r.DueAt" Format="g" Empty="—" /></dd>
+                        <dt class="col-sm-4">@L["Technician"]</dt><dd class="col-sm-8">@(r.TechnicianName ?? L["Unassigned"])</dd>
+                        <dt class="col-sm-4">@L["Cost"]</dt><dd class="col-sm-8 ltr">@(r.Cost?.ToString("N2", CultureInfo.CurrentCulture) ?? "—")</dd>
+                        <dt class="col-sm-4">@L["AffectsBedAvailability"]</dt><dd class="col-sm-8">@(r.AffectsBedAvailability ? L["Yes"] : L["No"])</dd>
+                    </dl>
+                </div>
+            </div>
+
+            @if (r.Photos.Count > 0)
+            {
+                <div class="card mb-3">
+                    <div class="card-header fw-semibold">@L["Photos"]</div>
+                    <div class="card-body d-flex flex-wrap gap-2">
+                        @foreach (var p in r.Photos)
+                        {
+                            <a href="@Api.AbsoluteUrl(p.Url)" target="_blank" rel="noopener"><img src="@Api.AbsoluteUrl(p.Url)" alt="" class="rounded border" style="width: 140px; height: 140px; object-fit: cover;" /></a>
+                        }
+                    </div>
+                </div>
+            }
+
+            <div class="card">
+                <div class="card-header fw-semibold">@L["Timeline"]</div>
+                <div class="card-body">
+                    <ul class="timeline">
+                        @foreach (var e in r.Timeline.OrderByDescending(e => e.At))
+                        {
+                            <li>
+                                <div class="d-flex flex-wrap gap-2 align-items-center">
+                                    @if (e.Status is { } st) { <StatusBadge Maintenance="st" Small="true" /> }
+                                    <span>@e.Text</span>
+                                </div>
+                                <div class="small text-body-secondary">@e.By · <DateText Offset="e.At" Format="g" /></div>
+                            </li>
+                        }
+                    </ul>
+                </div>
+            </div>
+        </div>
+
+        <div class="col-lg-5">
+            <AuthorizeView Policy="Maintenance.Edit">
+                @if (r.Status is not (MaintenanceStatus.Completed or MaintenanceStatus.Cancelled))
+                {
+                    <div class="card">
+                        <div class="card-header fw-semibold"><i class="bi bi-arrow-repeat me-2" aria-hidden="true"></i>@L["ChangeStatus"]</div>
+                        <div class="card-body">
+                            <div class="mb-3">
+                                <label class="form-label" for="st">@L["Status"]</label>
+                                <select id="st" class="form-select" @bind="_newStatus">
+                                    @foreach (var s in NextStatuses(r.Status)) { <option value="@s">@L[$"MaintenanceStatus.{s}"]</option> }
+                                </select>
+                            </div>
+                            @if (_newStatus is MaintenanceStatus.Assigned or MaintenanceStatus.InProgress)
+                            {
+                                <div class="mb-3">
+                                    <label class="form-label" for="tech">@L["Technician"]</label>
+                                    <select id="tech" class="form-select" @bind="_technicianId">
+                                        <option value="">@L["Select"]…</option>
+                                        @foreach (var t in _technicians) { <option value="@t.Id">@t.Name (<span class="ltr">@t.Code</span>)</option> }
+                                    </select>
+                                </div>
+                            }
+                            @if (_newStatus == MaintenanceStatus.Completed)
+                            {
+                                <div class="mb-3">
+                                    <label class="form-label" for="cost">@L["Cost"] <span class="text-body-secondary small">(@L["Optional"])</span></label>
+                                    <input id="cost" type="number" step="0.01" min="0" class="form-control ltr" @bind="_cost" />
+                                </div>
+                            }
+                            <div class="mb-3">
+                                <label class="form-label" for="note">@L["Note"] <span class="text-body-secondary small">(@L["Optional"])</span></label>
+                                <textarea id="note" class="form-control" rows="3" @bind="_note"></textarea>
+                            </div>
+                            @if (_error is not null) { <div class="alert alert-danger py-2">@_error</div> }
+                            <button type="button" class="btn btn-primary w-100" @onclick="ChangeStatusAsync" disabled="@_busy">
+                                @if (_busy) { <span class="spinner-border spinner-border-sm me-2"></span> }
+                                @L["ChangeStatus"]
+                            </button>
+                        </div>
+                    </div>
+                }
+            </AuthorizeView>
+        </div>
+    </div>
+}
+
+@code {
+    [Parameter] public Guid Id { get; set; }
+
+    private ApiResult<MaintenanceRequestDto>? _result;
+    private MaintenanceRequestDto? _r => _result?.Value;
+    private List<LookupDto> _technicians = [];
+    private MaintenanceStatus _newStatus;
+    private string _technicianId = "";
+    private string? _note, _error;
+    private decimal? _cost;
+    private bool _busy;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        _technicians = await Api.GetTechniciansAsync();
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        _result = await Api.GetMaintenanceAsync(Id);
+        if (_r is { } r)
+        {
+            _newStatus = NextStatuses(r.Status).First();
+            _technicianId = r.TechnicianId?.ToString() ?? "";
+        }
+    }
+
+    private static IEnumerable<MaintenanceStatus> NextStatuses(MaintenanceStatus current) => current switch
+    {
+        MaintenanceStatus.New => [MaintenanceStatus.Assigned, MaintenanceStatus.Cancelled],
+        MaintenanceStatus.Assigned => [MaintenanceStatus.InProgress, MaintenanceStatus.OnHold, MaintenanceStatus.Cancelled],
+        MaintenanceStatus.InProgress => [MaintenanceStatus.Completed, MaintenanceStatus.OnHold, MaintenanceStatus.Cancelled],
+        MaintenanceStatus.OnHold => [MaintenanceStatus.InProgress, MaintenanceStatus.Cancelled],
+        _ => [current]
+    };
+
+    private async Task ChangeStatusAsync()
+    {
+        _busy = true; _error = null;
+        var tech = Guid.TryParse(_technicianId, out var t) ? t : (Guid?)null;
+        var r = await Api.ChangeMaintenanceStatusAsync(Id, new ChangeMaintenanceStatusRequest(_newStatus, tech, _note, _cost, null));
+        _busy = false;
+        if (!r.Ok) { _error = r.Message; return; }
+        _note = null; _cost = null;
+        Toasts.Success(L["StatusUpdated"]);
+        await LoadAsync();
+    }
+}

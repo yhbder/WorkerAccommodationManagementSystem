@@ -1,0 +1,22 @@
+@inject IStringLocalizer<SharedResource> L
+
+@* Colored chip for the five bed states and the maintenance workflow states. Colors come from app.css tokens. *@
+@if (Bed is not null)
+{
+    <span class="chip @(Small ? "chip-sm" : "") @StatusCss.For(Bed.Value)"><i class="bi @StatusCss.Icon(Bed.Value)" aria-hidden="true"></i> @L[$"BedStatus.{Bed.Value}"]</span>
+}
+else if (Maintenance is not null)
+{
+    <span class="chip @(Small ? "chip-sm" : "") @StatusCss.For(Maintenance.Value)">@L[$"MaintenanceStatus.{Maintenance.Value}"]</span>
+}
+else if (Active is not null)
+{
+    <span class="chip @(Small ? "chip-sm" : "") @(Active.Value ? "status-available" : "status-out-of-service")">@(Active.Value ? L["Active"] : L["Inactive"])</span>
+}
+
+@code {
+    [Parameter] public BedStatus? Bed { get; set; }
+    [Parameter] public MaintenanceStatus? Maintenance { get; set; }
+    [Parameter] public bool? Active { get; set; }
+    [Parameter] public bool Small { get; set; }
+}

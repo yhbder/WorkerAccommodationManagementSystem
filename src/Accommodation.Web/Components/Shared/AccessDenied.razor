@@ -1,0 +1,6 @@
+@inject IStringLocalizer<SharedResource> L
+
+<PageTitle>@L["AccessDenied"] · @L["AppName"]</PageTitle>
+<EmptyState Icon="bi-shield-lock" Title="@L["AccessDenied"]" Text="@L["AccessDeniedHint"]">
+    <a class="btn btn-primary" href="/">@L["Dashboard"]</a>
+</EmptyState>

@@ -31,3 +31,6 @@ appsettings.*.local.json
 
 ## API uploads (local attachment store)
 src/Accommodation.Api/App_Data/
+
+## Web app client-side assets restored by LibMan (src/Accommodation.Web/libman.json)
+src/Accommodation.Web/wwwroot/lib/

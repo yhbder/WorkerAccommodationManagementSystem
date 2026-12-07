@@ -1,0 +1,72 @@
+@page "/admin/roles"
+@attribute [Authorize(Policy = "Roles.View")]
+@inject AccommodationApiClient Api
+@inject ToastService Toasts
+@inject IStringLocalizer<SharedResource> L
+
+<PageHeader Title="@L["RolesAndPermissions"]">
+    <Actions>
+        <AuthorizeView Policy="Roles.Edit">
+            <a class="btn btn-primary" href="/admin/roles/new"><i class="bi bi-plus-lg me-1" aria-hidden="true"></i>@L["NewRole"]</a>
+        </AuthorizeView>
+    </Actions>
+</PageHeader>
+
+@if (_roles is null)
+{
+    <Loading />
+}
+else
+{
+    <div class="row g-3">
+        @foreach (var r in _roles)
+        {
+            <div class="col-md-6 col-xl-4">
+                <div class="card h-100">
+                    <div class="card-body">
+                        <div class="d-flex align-items-start gap-2">
+                            <span class="kpi-icon @(r.GrantsAllPermissions ? "bg-danger-subtle text-danger" : "bg-primary-subtle text-primary")"><i class="bi bi-shield-lock" aria-hidden="true"></i></span>
+                            <div class="min-w-0 flex-grow-1">
+                                <div class="fw-semibold">@r.Name</div>
+                                <div class="small text-body-secondary">@r.Description</div>
+                            </div>
+                        </div>
+                        <div class="d-flex flex-wrap gap-1 mt-3">
+                            @if (r.IsSystem) { <span class="badge text-bg-light border">@L["SystemRole"]</span> }
+                            @if (r.GrantsAllPermissions) { <span class="badge text-bg-danger">@L["AllPermissions"]</span> }
+                            else { <span class="badge text-bg-secondary">@r.Permissions.Count @L["Permissions"]</span> }
+                            <span class="badge text-bg-light border"><i class="bi bi-people me-1" aria-hidden="true"></i>@r.UserCount @L["UsersInRole"]</span>
+                        </div>
+                    </div>
+                    <div class="card-footer d-flex gap-2 bg-transparent">
+                        <a class="btn btn-sm btn-outline-primary" href="/admin/roles/@r.Id">@(r.GrantsAllPermissions ? L["Open"] : L["Edit"])</a>
+                        <AuthorizeView Policy="Roles.Delete">
+                            @if (!r.IsSystem && r.UserCount == 0)
+                            {
+                                <button type="button" class="btn btn-sm btn-outline-danger ms-auto" @onclick="() => DeleteAsync(r)">@L["Delete"]</button>
+                            }
+                        </AuthorizeView>
+                    </div>
+                </div>
+            </div>
+        }
+    </div>
+}
+
+<ConfirmDialog @ref="_confirm" />
+
+@code {
+    private List<RoleDto>? _roles;
+    private ConfirmDialog? _confirm;
+
+    protected override async Task OnInitializedAsync() => _roles = await Api.GetRolesAsync();
+
+    private async Task DeleteAsync(RoleDto role)
+    {
+        if (_confirm is null || !await _confirm.ShowAsync(L["DeleteRole"], L["DeleteRoleConfirm"], L["Delete"], danger: true)) return;
+        var r = await Api.DeleteRoleAsync(role.Id);
+        if (!r.Ok) { Toasts.Error(r.Message ?? L["Error.Generic"]); return; }
+        Toasts.Success(L["RoleDeleted"]);
+        _roles = await Api.GetRolesAsync();
+    }
+}

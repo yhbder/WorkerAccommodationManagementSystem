@@ -1,0 +1,333 @@
+@page "/admin/users/new"
+@page "/admin/users/{Id:guid}"
+@attribute [Authorize(Policy = "Users.View")]
+@inject AccommodationApiClient Api
+@inject NavigationManager Nav
+@inject ToastService Toasts
+@inject AuthenticationStateProvider AuthState
+@inject IStringLocalizer<SharedResource> L
+
+@* Create (one form) or edit a user: profile, roles, building access, activation and password live in their own cards
+   so each saves on its own, mirroring the API's endpoints. *@
+<PageHeader Title="@(IsNew ? L["NewUser"] : _user?.FullName ?? L["EditUser"])" Subtitle="@(_user is null ? null : $"{_user.EmployeeNumber} · {_user.Email}")" BackHref="/admin/users">
+    <Actions>
+        @if (_user is not null && _canEdit)
+        {
+            @if (_user.IsActive)
+            {
+                <button type="button" class="btn btn-outline-danger" @onclick="() => SetActiveAsync(false)" disabled="@_busy"><i class="bi bi-person-x me-1" aria-hidden="true"></i>@L["DeactivateUser"]</button>
+            }
+            else
+            {
+                <button type="button" class="btn btn-outline-success" @onclick="() => SetActiveAsync(true)" disabled="@_busy"><i class="bi bi-person-check me-1" aria-hidden="true"></i>@L["ActivateUser"]</button>
+            }
+        }
+    </Actions>
+</PageHeader>
+
+@if (!IsNew && _user is null && _loadError is null)
+{
+    <Loading />
+}
+else if (_loadError is not null)
+{
+    <ApiError Status="_loadError.Status" Message="@_loadError.Message" OnRetry="LoadAsync" />
+}
+else
+{
+    <div class="row g-3">
+        <div class="col-lg-6">
+            <div class="card h-100">
+                <div class="card-header fw-semibold"><i class="bi bi-person me-2" aria-hidden="true"></i>@L["Details"]</div>
+                <div class="card-body">
+                    <EditForm Model="Profile" OnValidSubmit="SaveProfileAsync" FormName="profile">
+                        <DataAnnotationsValidator />
+                        <div class="row g-3">
+                            <div class="col-md-6">
+                                <label class="form-label" for="emp">@L["EmployeeNumber"]</label>
+                                <InputText id="emp" class="form-control ltr" @bind-Value="Profile.EmployeeNumber" disabled="@(!IsNew)" />
+                                <ValidationMessage For="() => Profile.EmployeeNumber" />
+                            </div>
+                            <div class="col-md-6">
+                                <label class="form-label" for="email">@L["Email"]</label>
+                                <InputText id="email" type="email" class="form-control ltr" @bind-Value="Profile.Email" disabled="@(!_canEdit)" />
+                                <ValidationMessage For="() => Profile.Email" />
+                            </div>
+                            <div class="col-md-6">
+                                <label class="form-label" for="name">@L["FullName"]</label>
+                                <InputText id="name" class="form-control" @bind-Value="Profile.FullName" disabled="@(!_canEdit)" />
+                                <ValidationMessage For="() => Profile.FullName" />
+                            </div>
+                            <div class="col-md-6">
+                                <label class="form-label" for="phone">@L["Phone"] <span class="text-body-secondary small">(@L["Optional"])</span></label>
+                                <InputText id="phone" class="form-control ltr" @bind-Value="Profile.Phone" disabled="@(!_canEdit)" />
+                            </div>
+                            <div class="col-md-6">
+                                <label class="form-label" for="valid">@L["ValidUntil"] <span class="text-body-secondary small">(@L["Optional"])</span></label>
+                                <InputDate id="valid" class="form-control ltr" @bind-Value="Profile.ValidUntil" disabled="@(!_canEdit)" />
+                            </div>
+                            @if (IsNew)
+                            {
+                                <div class="col-md-6">
+                                    <label class="form-label" for="pwd">@L["Password"]</label>
+                                    <InputText id="pwd" type="password" class="form-control ltr" @bind-Value="Profile.Password" autocomplete="new-password" />
+                                    <div class="form-text">@L["PasswordHint"]</div>
+                                    <ValidationMessage For="() => Profile.Password" />
+                                </div>
+                            }
+                            <div class="col-12">
+                                <div class="form-check form-switch">
+                                    <InputCheckbox id="mfa" class="form-check-input" @bind-Value="Profile.MfaRequired" disabled="@(!_canEdit)" />
+                                    <label class="form-check-label" for="mfa">@L["MfaRequired"]</label>
+                                    <div class="form-text">@L["MfaRequiredHint"]</div>
+                                </div>
+                            </div>
+                        </div>
+                        @if (_profileError is not null) { <div class="alert alert-danger mt-3 py-2">@_profileError</div> }
+                        @if (_canEdit)
+                        {
+                            <div class="mt-3 d-flex gap-2">
+                                <button type="submit" class="btn btn-primary" disabled="@_busy">
+                                    @if (_busy) { <span class="spinner-border spinner-border-sm me-2"></span> }
+                                    @(IsNew ? L["Create"] : L["Save"])
+                                </button>
+                                @if (IsNew) { <a class="btn btn-outline-secondary" href="/admin/users">@L["Cancel"]</a> }
+                            </div>
+                        }
+                    </EditForm>
+                </div>
+            </div>
+        </div>
+
+        <div class="col-lg-6">
+            <div class="card mb-3">
+                <div class="card-header fw-semibold"><i class="bi bi-shield-lock me-2" aria-hidden="true"></i>@L["Roles"]</div>
+                <div class="card-body">
+                    @if (_roles.Count == 0)
+                    {
+                        <div class="text-body-secondary">@L["Loading"]</div>
+                    }
+                    else
+                    {
+                        @foreach (var r in _roles)
+                        {
+                            var id = $"role-{r.Id:N}";
+                            var disabled = !_canEdit || (r.GrantsAllPermissions && !_isAdmin);
+                            <div class="form-check mb-2">
+                                <input class="form-check-input" type="checkbox" id="@id" checked="@_selectedRoles.Contains(r.Name)" disabled="@disabled"
+                                       @onchange="e => ToggleRole(r.Name, e.Value is true)" />
+                                <label class="form-check-label" for="@id">
+                                    @r.Name
+                                    @if (r.GrantsAllPermissions) { <span class="badge text-bg-danger ms-1">@L["AllPermissions"]</span> }
+                                    @if (!string.IsNullOrWhiteSpace(r.Description)) { <div class="small text-body-secondary">@r.Description</div> }
+                                </label>
+                            </div>
+                        }
+                        @if (!IsNew && _canEdit)
+                        {
+                            <button type="button" class="btn btn-outline-primary mt-2" @onclick="SaveRolesAsync" disabled="@_busy">@L["Save"]</button>
+                        }
+                    }
+                </div>
+            </div>
+
+            <div class="card mb-3">
+                <div class="card-header fw-semibold"><i class="bi bi-buildings me-2" aria-hidden="true"></i>@L["BuildingAccess"]</div>
+                <div class="card-body">
+                    <p class="text-body-secondary small">@L["BuildingAccessHint"]</p>
+                    <div class="form-check form-switch mb-2">
+                        <input class="form-check-input" type="checkbox" id="allb" checked="@_allBuildings" disabled="@(!_canEdit || !_callerHasAllBuildings)"
+                               @onchange="e => _allBuildings = e.Value is true" />
+                        <label class="form-check-label" for="allb">@L["AllBuildingsAccess"]</label>
+                    </div>
+                    @if (!_allBuildings)
+                    {
+                        <div class="row g-2">
+                            @foreach (var b in _buildings)
+                            {
+                                var id = $"b-{b.Id:N}";
+                                <div class="col-sm-6">
+                                    <div class="form-check">
+                                        <input class="form-check-input" type="checkbox" id="@id" checked="@_selectedBuildings.Contains(b.Code)" disabled="@(!_canEdit)"
+                                               @onchange="e => ToggleBuilding(b.Code, e.Value is true)" />
+                                        <label class="form-check-label" for="@id"><span class="ltr fw-semibold">@b.Code</span> · @b.Name</label>
+                                    </div>
+                                </div>
+                            }
+                        </div>
+                    }
+                    @if (!IsNew && _canEdit)
+                    {
+                        <button type="button" class="btn btn-outline-primary mt-3" @onclick="SaveBuildingsAsync" disabled="@_busy">@L["Save"]</button>
+                    }
+                </div>
+            </div>
+
+            @if (!IsNew && _canEdit)
+            {
+                <div class="card">
+                    <div class="card-header fw-semibold"><i class="bi bi-key me-2" aria-hidden="true"></i>@L["ResetPassword"]</div>
+                    <div class="card-body">
+                        <div class="input-group">
+                            <input type="password" class="form-control ltr" @bind="_newPassword" autocomplete="new-password" placeholder="@L["NewPassword"]" />
+                            <button type="button" class="btn btn-outline-primary" @onclick="SetPasswordAsync" disabled="@(_busy || (_newPassword?.Length ?? 0) < 8)">@L["Save"]</button>
+                        </div>
+                        <div class="form-text">@L["PasswordHint"]</div>
+                    </div>
+                </div>
+            }
+
+            @if (_user is not null)
+            {
+                <div class="small text-body-secondary mt-3">
+                    @L["CreatedAt"]: <DateText Offset="_user.CreatedAt" Format="g" /> · @L["LastLogin"]: <DateText Offset="_user.LastLoginAt" Format="g" Empty="@L["Never"]" />
+                </div>
+            }
+        </div>
+    </div>
+}
+
+<ConfirmDialog @ref="_confirm" />
+
+@code {
+    [Parameter] public Guid? Id { get; set; }
+    private bool IsNew => Id is null;
+
+    private UserDto? _user;
+    private ApiResult<UserDto>? _loadError;
+    private ProfileModel Profile { get; set; } = new();
+    private List<RoleDto> _roles = [];
+    private List<BuildingDto> _buildings = [];
+    private readonly HashSet<string> _selectedRoles = [];
+    private readonly HashSet<string> _selectedBuildings = [];
+    private bool _allBuildings, _busy, _canEdit, _isAdmin, _callerHasAllBuildings;
+    private string? _profileError, _newPassword;
+    private ConfirmDialog? _confirm;
+
+    protected override async Task OnInitializedAsync()
+    {
+        var caller = (await AuthState.GetAuthenticationStateAsync()).User;
+        _canEdit = caller.Can(Features.Users, PermissionAction.Edit);
+        _isAdmin = caller.HasClaim(AppClaimTypes.Permission, AppClaimTypes.Wildcard);
+        _callerHasAllBuildings = caller.HasAllBuildings();
+        _roles = await Api.GetRolesAsync();
+        _buildings = await Api.GetMyBuildingsAsync();
+        await LoadAsync();
+    }
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (_user is not null && _user.Id != Id) await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        _loadError = null;
+        if (IsNew) { _user = null; Profile = new ProfileModel(); return; }
+        var r = await Api.GetUserAsync(Id!.Value);
+        if (!r.Ok) { _loadError = r; return; }
+        Apply(r.Value!);
+    }
+
+    private void Apply(UserDto u)
+    {
+        _user = u;
+        Profile = new ProfileModel
+        {
+            EmployeeNumber = u.EmployeeNumber, Email = u.Email, FullName = u.FullName, Phone = u.Phone,
+            MfaRequired = u.MfaRequired, ValidUntil = u.ValidUntil?.LocalDateTime.Date
+        };
+        _selectedRoles.Clear(); foreach (var r in u.Roles) _selectedRoles.Add(r);
+        _selectedBuildings.Clear(); foreach (var b in u.Buildings) _selectedBuildings.Add(b);
+        _allBuildings = u.AllBuildings;
+    }
+
+    private void ToggleRole(string name, bool on) { if (on) _selectedRoles.Add(name); else _selectedRoles.Remove(name); }
+    private void ToggleBuilding(string code, bool on) { if (on) _selectedBuildings.Add(code); else _selectedBuildings.Remove(code); }
+
+    private DateTimeOffset? ValidUntil => Profile.ValidUntil is { } d ? new DateTimeOffset(d.Date.AddDays(1).AddSeconds(-1), TimeZoneInfo.Local.GetUtcOffset(d)) : null;
+
+    private async Task SaveProfileAsync()
+    {
+        _busy = true; _profileError = null;
+        if (IsNew)
+        {
+            var r = await Api.CreateUserAsync(new CreateUserRequest(Profile.EmployeeNumber.Trim(), Profile.Email.Trim(), Profile.FullName.Trim(), Profile.Phone,
+                Profile.Password ?? "", Profile.MfaRequired, _allBuildings, _selectedRoles.ToList(), _selectedBuildings.ToList(), ValidUntil));
+            _busy = false;
+            if (!r.Ok) { _profileError = r.Message; return; }
+            Toasts.Success(L["UserCreated"]);
+            Nav.NavigateTo($"/admin/users/{r.Value!.Id}");
+            return;
+        }
+        var u = await Api.UpdateUserAsync(Id!.Value, new UpdateUserRequest(Profile.Email.Trim(), Profile.FullName.Trim(), Profile.Phone, Profile.MfaRequired, ValidUntil));
+        _busy = false;
+        if (!u.Ok) { _profileError = u.Message; return; }
+        Apply(u.Value!);
+        Toasts.Success(L["UserSaved"]);
+    }
+
+    private async Task SaveRolesAsync()
+    {
+        _busy = true;
+        var r = await Api.SetUserRolesAsync(Id!.Value, new SetUserRolesRequest(_selectedRoles.ToList()));
+        _busy = false;
+        if (!r.Ok) { Toasts.Error(r.Message ?? L["Error.Generic"]); return; }
+        Apply(r.Value!);
+        Toasts.Success(L["RolesSaved"]);
+    }
+
+    private async Task SaveBuildingsAsync()
+    {
+        _busy = true;
+        var r = await Api.SetUserBuildingsAsync(Id!.Value, new SetUserBuildingsRequest(_allBuildings, _selectedBuildings.ToList()));
+        _busy = false;
+        if (!r.Ok) { Toasts.Error(r.Message ?? L["Error.Generic"]); return; }
+        Apply(r.Value!);
+        Toasts.Success(L["BuildingsSaved"]);
+    }
+
+    private async Task SetActiveAsync(bool active)
+    {
+        if (!active && _confirm is not null && !await _confirm.ShowAsync(L["DeactivateUser"], L["DeactivateUserConfirm"], L["Deactivate"], danger: true)) return;
+        _busy = true;
+        var r = await Api.SetUserActiveAsync(Id!.Value, active);
+        _busy = false;
+        if (!r.Ok) { Toasts.Error(r.Message ?? L["Error.Generic"]); return; }
+        Apply(r.Value!);
+        Toasts.Success(active ? L["UserActivated"] : L["UserDeactivated"]);
+    }
+
+    private async Task SetPasswordAsync()
+    {
+        _busy = true;
+        var r = await Api.SetUserPasswordAsync(Id!.Value, _newPassword ?? "");
+        _busy = false;
+        if (!r.Ok) { Toasts.Error(r.Message ?? L["Error.Generic"]); return; }
+        _newPassword = null;
+        Toasts.Success(L["PasswordChanged"]);
+    }
+
+    public sealed class ProfileModel
+    {
+        [Required(ErrorMessageResourceType = typeof(ValidationText), ErrorMessageResourceName = nameof(ValidationText.Required))]
+        [MaxLength(30, ErrorMessageResourceType = typeof(ValidationText), ErrorMessageResourceName = nameof(ValidationText.MaxLength))]
+        public string EmployeeNumber { get; set; } = "";
+
+        [Required(ErrorMessageResourceType = typeof(ValidationText), ErrorMessageResourceName = nameof(ValidationText.Required))]
+        [EmailAddress(ErrorMessageResourceType = typeof(ValidationText), ErrorMessageResourceName = nameof(ValidationText.Email))]
+        public string Email { get; set; } = "";
+
+        [Required(ErrorMessageResourceType = typeof(ValidationText), ErrorMessageResourceName = nameof(ValidationText.Required))]
+        [MaxLength(200, ErrorMessageResourceType = typeof(ValidationText), ErrorMessageResourceName = nameof(ValidationText.MaxLength))]
+        public string FullName { get; set; } = "";
+
+        public string? Phone { get; set; }
+
+        [MinLength(8, ErrorMessageResourceType = typeof(ValidationText), ErrorMessageResourceName = nameof(ValidationText.PasswordLength))]
+        public string? Password { get; set; }
+
+        public bool MfaRequired { get; set; }
+        public DateTime? ValidUntil { get; set; }
+    }
+}

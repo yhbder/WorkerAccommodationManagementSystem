@@ -1,0 +1,32 @@
+@inject IStringLocalizer<SharedResource> L
+
+@* Renders a failed ApiResult as an alert: unreachable API, 403, 404, validation or business-rule text. *@
+@if (Status is > 0 and >= 300 || Status == 0)
+{
+    <div class="alert @(Status == 403 ? "alert-warning" : "alert-danger") d-flex align-items-start gap-2" role="alert">
+        <i class="bi @(Status == 0 ? "bi-wifi-off" : Status == 403 ? "bi-shield-lock" : "bi-exclamation-triangle") mt-1" aria-hidden="true"></i>
+        <div>
+            <div class="fw-semibold">@Headline</div>
+            @if (!string.IsNullOrWhiteSpace(Message) && Status != 0) { <div class="small">@Message</div> }
+        </div>
+        @if (OnRetry.HasDelegate)
+        {
+            <button type="button" class="btn btn-sm btn-outline-secondary ms-auto" @onclick="OnRetry">@L["Retry"]</button>
+        }
+    </div>
+}
+
+@code {
+    [Parameter] public int Status { get; set; }
+    [Parameter] public string? Message { get; set; }
+    [Parameter] public EventCallback OnRetry { get; set; }
+
+    private string Headline => Status switch
+    {
+        0 => L["Api.Unreachable"],
+        401 => L["Api.SessionExpired"],
+        403 => L["AccessDenied"],
+        404 => L["NotFound"],
+        _ => L["LoadFailed"]
+    };
+}

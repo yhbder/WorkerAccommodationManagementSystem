@@ -1,0 +1,34 @@
+@inject IStringLocalizer<SharedResource> L
+
+@* One list of destinations, permission-guarded through the "Feature.Action" policies. *@
+<nav class="nav flex-column gap-1">
+    <NavLink class="nav-link" href="/" Match="NavLinkMatch.All"><i class="bi bi-speedometer2"></i><span>@L["Dashboard"]</span></NavLink>
+    <AuthorizeView Policy="Inventory.View">
+        <NavLink class="nav-link" href="/inventory"><i class="bi bi-grid-3x3-gap"></i><span>@L["Inventory"]</span></NavLink>
+    </AuthorizeView>
+    <AuthorizeView Policy="Maintenance.View">
+        <NavLink class="nav-link" href="/maintenance"><i class="bi bi-tools"></i><span>@L["Maintenance"]</span></NavLink>
+    </AuthorizeView>
+    <AuthorizeView Policy="Workers.View">
+        <NavLink class="nav-link" href="/workers"><i class="bi bi-people"></i><span>@L["Workers"]</span></NavLink>
+    </AuthorizeView>
+    <AuthorizeView Policy="Reports.View">
+        <NavLink class="nav-link" href="/reports"><i class="bi bi-file-earmark-bar-graph"></i><span>@L["Reports"]</span></NavLink>
+    </AuthorizeView>
+</nav>
+
+<AuthorizeView Policy="Users.View">
+    <div class="nav-section">@L["Administration"]</div>
+</AuthorizeView>
+<nav class="nav flex-column gap-1">
+    <AuthorizeView Policy="Users.View">
+        <NavLink class="nav-link" href="/admin/users"><i class="bi bi-person-badge"></i><span>@L["Users"]</span></NavLink>
+    </AuthorizeView>
+    <AuthorizeView Policy="Roles.View">
+        <NavLink class="nav-link" href="/admin/roles"><i class="bi bi-shield-lock"></i><span>@L["RolesAndPermissions"]</span></NavLink>
+    </AuthorizeView>
+</nav>
+
+<div class="mt-auto small text-body-secondary px-3 py-2">
+    @L["AppName"] · <span class="ltr">v1.0</span>
+</div>

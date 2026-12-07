@@ -7,8 +7,8 @@ maintenance, access permissions and reporting from one platform.
 |---|---|---|
 | Shared contracts (DTOs, enums, feature/permission catalog) | `src/Accommodation.Contracts` | scaffolded |
 | Mobile field app (.NET MAUI Blazor Hybrid, Bootstrap 5, **no DevExpress**) | `src/Accommodation.Mobile` | scaffolded |
-| Web API (ASP.NET Core minimal API, EF Core, SQL Server LocalDB, JWT) | `src/Accommodation.Api` | auth, inventory, maintenance, attachments, dashboard, reports, seeder; integration tests in `tests/Accommodation.Api.Tests` |
-| Office web app (Blazor) | `src/Accommodation.Web` | not started |
+| Web API (ASP.NET Core minimal API, EF Core, SQL Server LocalDB, JWT) | `src/Accommodation.Api` | auth, inventory, maintenance, attachments, dashboard, reports, user/role/worker administration, seeder; integration tests in `tests/Accommodation.Api.Tests` |
+| Office web app (Blazor Web App, interactive Server, Bootstrap 5 + QuickGrid, **no DevExpress**) | `src/Accommodation.Web` | login + MFA, shell (EN/AR RTL, light/dark, Hijri), dashboard, inventory, maintenance, workers, reports, users, roles & permissions |
 
 Both clients call the API; authorization and business rules are enforced on the backend.
 DevExpress packages, components, controls and reporting are excluded by requirement.
@@ -173,3 +173,52 @@ implementing `IReportBuilder`; the three renderers pick it up automatically. PDF
 for now: MigraDoc does not shape Arabic, so an Arabic PDF needs a shaping layer later; XLSX and CSV
 carry Arabic unchanged. On Linux/macOS register an `IFontResolver` with shipped TTFs in
 `PdfRenderer` before deploying there.
+
+## Office web app (`Accommodation.Web`)
+
+Blazor Web App (net11.0, interactive Server render mode, prerendering off) for the office: plain
+Bootstrap 5.3 + Bootstrap Icons, Microsoft QuickGrid and EditForm. No DevExpress. It is a thin
+client over the API: every rule, permission and building scope is enforced server side.
+
+### Run
+
+Start the API first (above), then:
+
+```bash
+dotnet run --project src/Accommodation.Web --launch-profile https
+```
+
+The app listens on `https://localhost:7301` and calls the API at `Api:BaseUrl`
+(`appsettings.json`, default `https://localhost:7201/`). Bootstrap and Bootstrap Icons are declared in
+`src/Accommodation.Web/libman.json` and restored into `wwwroot/lib` by the
+`Microsoft.Web.LibraryManager.Build` package on build (not committed). Sign in with a seeded account;
+administrators get the MFA step (any 6-digit code in this phase).
+
+### How sign-in works
+
+The login page is interactive and posts to `api/auth/login` / `api/auth/mfa`. The returned access and
+refresh tokens never reach the browser: they are parked in a server-side `TokenSessionStore` under a
+one-time ticket, and `/auth/establish` turns that ticket into an HttpOnly cookie that carries the JWT
+claims (`sub`, `name`, `role`, `permission`, `building`) plus an opaque session id. Each circuit's
+`BearerTokenHandler` adds the session's bearer token to API calls and refreshes it once on 401.
+`[Authorize(Policy = "Users.Edit")]` resolves by name through the same `PermissionPolicyProvider`
+pattern as the API and the mobile app. `/auth/logout` revokes the refresh token and clears the cookie;
+a restart of the web app ends every session (the store is in memory).
+
+### Language, direction, theme, Hijri
+
+`/culture/set?culture=ar` writes the ASP.NET Core culture cookie and reloads; `App.razor` then
+renders `dir="rtl"` with `bootstrap.rtl.min.css` (exactly one Bootstrap build is loaded). Strings
+live in `Resources/SharedResource.resx` / `.ar.resx` (`IStringLocalizer<SharedResource>`). Light/dark
+is `data-bs-theme` kept in `localStorage`; the Hijri (Umm al-Qura) secondary date line is a cookie
+(`cpc.hijri`) read on the full page load.
+
+### Where things live
+
+- `Components/Layout` `MainLayout` (app bar + responsive sidebar), `LoginLayout`, `NavMenu`.
+- `Components/Pages` `Home` (dashboard), `Inventory/` (buildings, building detail with the five bed
+  states), `Maintenance/` (list, detail with status workflow, new request), `Workers/` (master data,
+  bed assignment), `Reports/` (download PDF/XLSX/CSV), `Admin/` (users, roles & permission matrix).
+- `Services/Auth` session store, ticket/cookie endpoints, bearer handler, revalidating auth state.
+- `Services/Authorization` permission policies and `ClaimsPrincipal` helpers.
+- `Services/Api/AccommodationApiClient` every API route the web app calls.

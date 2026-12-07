@@ -1,0 +1,182 @@
+@page "/admin/roles/new"
+@page "/admin/roles/{Id:guid}"
+@attribute [Authorize(Policy = "Roles.View")]
+@inject AccommodationApiClient Api
+@inject NavigationManager Nav
+@inject ToastService Toasts
+@inject AuthenticationStateProvider AuthState
+@inject IStringLocalizer<SharedResource> L
+
+@* Permission matrix: one row per feature (Features.All), one column per PermissionAction, plus the extra
+   Workers.ViewSensitive switch. The catalog itself comes from the API so the two never drift apart. *@
+<PageHeader Title="@(IsNew ? L["NewRole"] : _role?.Name ?? L["EditRole"])" Subtitle="@_role?.Description" BackHref="/admin/roles" />
+
+@if (!IsNew && _role is null && _error is null)
+{
+    <Loading />
+}
+else if (_error is not null && _role is null)
+{
+    <ApiError Status="_error.Status" Message="@_error.Message" />
+}
+else
+{
+    var readOnly = !_canEdit || (_role?.GrantsAllPermissions ?? false);
+    <EditForm Model="Model" OnValidSubmit="SaveAsync" FormName="role">
+        <DataAnnotationsValidator />
+        <div class="row g-3">
+            <div class="col-lg-4">
+                <div class="card">
+                    <div class="card-body">
+                        <div class="mb-3">
+                            <label class="form-label" for="name">@L["Name"]</label>
+                            <InputText id="name" class="form-control" @bind-Value="Model.Name" disabled="@(readOnly || (_role?.IsSystem ?? false))" />
+                            <ValidationMessage For="() => Model.Name" />
+                            @if (_role?.IsSystem == true) { <div class="form-text">@L["SystemRoleHint"]</div> }
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label" for="desc">@L["Description"] <span class="text-body-secondary small">(@L["Optional"])</span></label>
+                            <InputTextArea id="desc" class="form-control" rows="3" @bind-Value="Model.Description" disabled="@readOnly" />
+                        </div>
+                        @if (_role?.GrantsAllPermissions == true)
+                        {
+                            <div class="alert alert-warning py-2 mb-0"><i class="bi bi-info-circle me-1" aria-hidden="true"></i>@L["AllPermissionsHint"]</div>
+                        }
+                        else if (_role is not null)
+                        {
+                            <div class="small text-body-secondary"><i class="bi bi-people me-1" aria-hidden="true"></i>@_role.UserCount @L["UsersInRole"] · @_selected.Count @L["Permissions"]</div>
+                        }
+                        @if (_error is not null) { <div class="alert alert-danger py-2 mt-3 mb-0">@_error.Message</div> }
+                    </div>
+                    @if (!readOnly)
+                    {
+                        <div class="card-footer bg-transparent d-flex gap-2">
+                            <button type="submit" class="btn btn-primary" disabled="@_busy">
+                                @if (_busy) { <span class="spinner-border spinner-border-sm me-2"></span> }
+                                @(IsNew ? L["Create"] : L["Save"])
+                            </button>
+                            <a class="btn btn-outline-secondary" href="/admin/roles">@L["Cancel"]</a>
+                        </div>
+                    }
+                </div>
+            </div>
+
+            <div class="col-lg-8">
+                <div class="card table-card">
+                    <div class="table-responsive">
+                        <table class="table table-hover align-middle matrix mb-0">
+                            <thead>
+                                <tr>
+                                    <th>@L["Feature"]</th>
+                                    @foreach (var a in Enum.GetValues<PermissionAction>())
+                                    {
+                                        <th>
+                                            <div>@L[$"Action.{a}"]</div>
+                                            @if (!readOnly)
+                                            {
+                                                <button type="button" class="btn btn-link btn-sm p-0 small" @onclick="() => ToggleColumn(a)">@L["All"]</button>
+                                            }
+                                        </th>
+                                    }
+                                    <th>@L["All"]</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @foreach (var feature in Features.All)
+                                {
+                                    var f = feature;
+                                    <tr>
+                                        <td><i class="bi @StatusCss.Icon(f) me-2 text-body-secondary" aria-hidden="true"></i>@L[$"Feature.{f}"]</td>
+                                        @foreach (var a in Enum.GetValues<PermissionAction>())
+                                        {
+                                            var p = Features.Permission(f, a);
+                                            <td>
+                                                <input class="form-check-input" type="checkbox" aria-label="@p" checked="@Has(p)" disabled="@(readOnly || !_catalog.Contains(p))"
+                                                       @onchange="e => Set(p, e.Value is true)" />
+                                            </td>
+                                        }
+                                        <td>
+                                            @if (!readOnly)
+                                            {
+                                                <input class="form-check-input" type="checkbox" aria-label="@f" checked="@RowComplete(f)" @onchange="e => ToggleRow(f, e.Value is true)" />
+                                            }
+                                        </td>
+                                    </tr>
+                                }
+                                <tr class="table-light">
+                                    <td colspan="@(Enum.GetValues<PermissionAction>().Length + 2)">
+                                        <div class="form-check form-switch mb-0">
+                                            <input class="form-check-input" type="checkbox" id="sens" checked="@Has(Features.WorkersViewSensitive)" disabled="@readOnly"
+                                                   @onchange="e => Set(Features.WorkersViewSensitive, e.Value is true)" />
+                                            <label class="form-check-label" for="sens"><strong>@L["Action.ViewSensitive"]</strong> · <span class="ltr">@Features.WorkersViewSensitive</span></label>
+                                        </div>
+                                    </td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </EditForm>
+}
+
+@code {
+    [Parameter] public Guid? Id { get; set; }
+    private bool IsNew => Id is null;
+
+    private RoleDto? _role;
+    private ApiResult<RoleDto>? _error;
+    private RoleModel Model { get; set; } = new();
+    private readonly HashSet<string> _selected = [];
+    private HashSet<string> _catalog = [];
+    private bool _busy, _canEdit;
+
+    protected override async Task OnInitializedAsync()
+    {
+        _canEdit = (await AuthState.GetAuthenticationStateAsync()).User.Can(Features.Roles, PermissionAction.Edit);
+        _catalog = (await Api.GetPermissionsAsync()).Select(p => p.Name).ToHashSet();
+        if (IsNew) return;
+        var r = await Api.GetRoleAsync(Id!.Value);
+        if (!r.Ok) { _error = r; return; }
+        Apply(r.Value!);
+    }
+
+    private void Apply(RoleDto role)
+    {
+        _role = role;
+        Model = new RoleModel { Name = role.Name, Description = role.Description };
+        _selected.Clear();
+        foreach (var p in role.Permissions) _selected.Add(p);
+    }
+
+    private bool Has(string p) => _selected.Contains(p);
+    private void Set(string p, bool on) { if (on) _selected.Add(p); else _selected.Remove(p); }
+    private bool RowComplete(string f) => Enum.GetValues<PermissionAction>().All(a => Has(Features.Permission(f, a)));
+    private void ToggleRow(string f, bool on) { foreach (var a in Enum.GetValues<PermissionAction>()) Set(Features.Permission(f, a), on); }
+
+    private void ToggleColumn(PermissionAction a)
+    {
+        var all = Features.All.All(f => Has(Features.Permission(f, a)));
+        foreach (var f in Features.All) Set(Features.Permission(f, a), !all);
+    }
+
+    private async Task SaveAsync()
+    {
+        _busy = true; _error = null;
+        var request = new SaveRoleRequest(Model.Name.Trim(), Model.Description, _selected.OrderBy(p => p).ToList());
+        var r = IsNew ? await Api.CreateRoleAsync(request) : await Api.UpdateRoleAsync(Id!.Value, request);
+        _busy = false;
+        if (!r.Ok) { _error = r; return; }
+        Toasts.Success(L["RoleSaved"]);
+        if (IsNew) Nav.NavigateTo($"/admin/roles/{r.Value!.Id}"); else Apply(r.Value!);
+    }
+
+    public sealed class RoleModel
+    {
+        [Required(ErrorMessageResourceType = typeof(ValidationText), ErrorMessageResourceName = nameof(ValidationText.Required))]
+        [MaxLength(100, ErrorMessageResourceType = typeof(ValidationText), ErrorMessageResourceName = nameof(ValidationText.MaxLength))]
+        public string Name { get; set; } = "";
+        public string? Description { get; set; }
+    }
+}

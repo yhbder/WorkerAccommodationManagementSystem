@@ -1,0 +1,149 @@
+@page "/inventory/{Id:guid}"
+@attribute [Authorize(Policy = "Inventory.View")]
+@inject AccommodationApiClient Api
+@inject IStringLocalizer<SharedResource> L
+
+@* Building -> floors -> rooms -> beds, in the five bed states. Room state is derived from its beds by the API. *@
+<PageHeader Title="@(_snapshot is null ? L["Building"] : $"{_snapshot.Building.Code} · {_snapshot.Building.Name}")"
+            Subtitle="@(_snapshot is null ? null : $"{_snapshot.Building.SiteName} · {_snapshot.Building.TotalRooms} {L["Rooms"]} · {_snapshot.Building.TotalBeds} {L["Beds"]}")"
+            BackHref="/inventory">
+    <Actions>
+        <div class="btn-group" role="group">
+            <button type="button" class="btn @(_view == "rooms" ? "btn-primary" : "btn-outline-primary")" @onclick="@(() => _view = "rooms")"><i class="bi bi-grid-3x3-gap me-1" aria-hidden="true"></i>@L["Rooms"]</button>
+            <button type="button" class="btn @(_view == "beds" ? "btn-primary" : "btn-outline-primary")" @onclick="@(() => _view = "beds")"><i class="bi bi-table me-1" aria-hidden="true"></i>@L["Beds"]</button>
+        </div>
+        <button type="button" class="btn btn-outline-secondary" @onclick="LoadAsync" aria-label="@L["Refresh"]"><i class="bi bi-arrow-clockwise" aria-hidden="true"></i></button>
+    </Actions>
+</PageHeader>
+
+@if (_result is null)
+{
+    <Loading />
+}
+else if (!_result.Ok)
+{
+    <ApiError Status="_result.Status" Message="@_result.Message" OnRetry="LoadAsync" />
+}
+else
+{
+    var s = _snapshot!;
+    <div class="row g-3 mb-3">
+        @foreach (var status in Enum.GetValues<BedStatus>())
+        {
+            var count = s.Beds.Count(b => b.Status == status);
+            <div class="col-6 col-md-4 col-xl">
+                <button type="button" class="card w-100 text-start @(_status == status ? "border-primary border-2" : "")" @onclick="() => ToggleStatus(status)">
+                    <div class="card-body py-2 d-flex align-items-center gap-2">
+                        <span class="status-dot @StatusCss.For(status)"></span>
+                        <div><div class="kpi-value ltr fs-4">@count</div><div class="small text-body-secondary">@L[$"BedStatus.{status}"]</div></div>
+                    </div>
+                </button>
+            </div>
+        }
+    </div>
+
+    <div class="filter-bar mb-3">
+        <div>
+            <label class="form-label small" for="floor">@L["Floor"]</label>
+            <select id="floor" class="form-select" @bind="_floorId">
+                <option value="">@L["All"]</option>
+                @foreach (var f in s.Floors) { <option value="@f.Id">@f.Name · @f.TotalRooms @L["Rooms"] · @f.OccupiedBeds/@f.TotalBeds</option> }
+            </select>
+        </div>
+        <div>
+            <label class="form-label small" for="rsearch">@L["Room"]</label>
+            <input id="rsearch" class="form-control ltr" @bind="_roomSearch" @bind:event="oninput" />
+        </div>
+        @if (_status is not null || !string.IsNullOrEmpty(_floorId) || !string.IsNullOrEmpty(_roomSearch))
+        {
+            <button type="button" class="btn btn-outline-secondary" @onclick="() => { _status = null; _floorId = string.Empty; _roomSearch = string.Empty; }">@L["ClearFilters"]</button>
+        }
+    </div>
+
+    var rooms = FilteredRooms(s).ToList();
+    if (_view == "rooms")
+    {
+        <div class="row g-3">
+            @foreach (var room in rooms)
+            {
+                var beds = s.Beds.Where(b => b.RoomId == room.Id && (_status is null || b.Status == _status)).OrderBy(b => b.Code).ToList();
+                <div class="col-md-6 col-xl-4">
+                    <div class="card room-card h-100 @StatusCss.For(room.Status)">
+                        <div class="card-body">
+                            <div class="d-flex align-items-center gap-2 mb-2">
+                                <span class="fw-semibold fs-5 ltr">@room.Number</span>
+                                <span class="small text-body-secondary">@L[$"RoomType.{room.Type}"] · @s.Floors.FirstOrDefault(f => f.Id == room.FloorId)?.Name</span>
+                                <span class="ms-auto"><StatusBadge Bed="room.Status" Small="true" /></span>
+                            </div>
+                            <div class="small text-body-secondary mb-2">@string.Format(L["BedsOfCapacity"], room.OccupiedBeds, room.Capacity)</div>
+                            <div class="bed-grid">
+                                @foreach (var bed in beds)
+                                {
+                                    <div class="bed-tile @StatusCss.For(bed.Status)" title="@L[$"BedStatus.{bed.Status}"]">
+                                        <div class="bed-code ltr"><i class="bi @StatusCss.Icon(bed.Status) me-1" aria-hidden="true"></i>@bed.Code</div>
+                                        <div class="bed-worker">@(bed.WorkerName ?? L[$"BedStatus.{bed.Status}"])</div>
+                                        @if (bed.EmployerName is not null) { <div class="bed-worker">@bed.EmployerName</div> }
+                                    </div>
+                                }
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            }
+        </div>
+        if (rooms.Count == 0) { <EmptyState Icon="bi-door-closed" Title="@L["NoData"]" /> }
+    }
+    else
+    {
+        var roomIds = rooms.Select(r => r.Id).ToHashSet();
+        var bedRows = s.Beds.Where(b => roomIds.Contains(b.RoomId) && (_status is null || b.Status == _status))
+            .Select(b => new BedRow(b, s.Rooms.First(r => r.Id == b.RoomId), s.Floors.FirstOrDefault(f => f.Id == s.Rooms.First(r => r.Id == b.RoomId).FloorId)?.Name ?? ""))
+            .AsQueryable();
+        <div class="card table-card">
+            <div class="table-responsive">
+                <QuickGrid Items="bedRows" Pagination="_pager" Theme="bootstrap" Class="table table-hover align-middle mb-0">
+                    <PropertyColumn Property="@(r => r.Floor)" Title="@L["Floor"]" Sortable="true" />
+                    <PropertyColumn Property="@(r => r.Room.Number)" Title="@L["Room"]" Sortable="true" Class="ltr" />
+                    <TemplateColumn Title="@L["RoomType"]">@L[$"RoomType.{context.Room.Type}"]</TemplateColumn>
+                    <PropertyColumn Property="@(r => r.Bed.Code)" Title="@L["Bed"]" Sortable="true" Class="ltr" />
+                    <TemplateColumn Title="@L["Status"]" SortBy="GridSort<BedRow>.ByAscending(r => r.Bed.Status)"><StatusBadge Bed="context.Bed.Status" Small="true" /></TemplateColumn>
+                    <PropertyColumn Property="@(r => r.Bed.WorkerName)" Title="@L["Worker"]" Sortable="true" />
+                    <PropertyColumn Property="@(r => r.Bed.WorkerEmployeeNumber)" Title="@L["EmployeeNumber"]" Class="ltr" />
+                    <PropertyColumn Property="@(r => r.Bed.EmployerName)" Title="@L["Employer"]" Sortable="true" />
+                </QuickGrid>
+            </div>
+            <Paginator State="_pager" />
+        </div>
+    }
+}
+
+@code {
+    [Parameter] public Guid Id { get; set; }
+
+    private ApiResult<BuildingSnapshotDto>? _result;
+    private BuildingSnapshotDto? _snapshot => _result?.Value;
+    private BedStatus? _status;
+    private string _floorId = "", _roomSearch = "", _view = "rooms";
+    private readonly PaginationState _pager = new() { ItemsPerPage = 20 };
+
+    protected override Task OnParametersSetAsync() => LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        _result = null;
+        _result = await Api.GetBuildingSnapshotAsync(Id);
+    }
+
+    private void ToggleStatus(BedStatus status) => _status = _status == status ? null : status;
+
+    private IEnumerable<RoomDto> FilteredRooms(BuildingSnapshotDto s)
+    {
+        var rooms = s.Rooms.AsEnumerable();
+        if (Guid.TryParse(_floorId, out var floorId)) rooms = rooms.Where(r => r.FloorId == floorId);
+        if (!string.IsNullOrWhiteSpace(_roomSearch)) rooms = rooms.Where(r => r.Number.Contains(_roomSearch.Trim(), StringComparison.OrdinalIgnoreCase));
+        if (_status is { } st) rooms = rooms.Where(r => s.Beds.Any(b => b.RoomId == r.Id && b.Status == st));
+        return rooms;
+    }
+
+    private sealed record BedRow(BedDto Bed, RoomDto Room, string Floor);
+}

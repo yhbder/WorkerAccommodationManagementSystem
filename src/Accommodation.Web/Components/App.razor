@@ -1,0 +1,49 @@
+﻿@using Microsoft.AspNetCore.Localization
+@* Static host page (rendered once per full page load). It knows the request culture, so the right Bootstrap
+   build (LTR or RTL) and the html dir/lang are decided here, before Blazor starts. Exactly one Bootstrap
+   stylesheet is ever loaded. Theme (light/dark) is a browser preference applied inline before first paint. *@
+<!DOCTYPE html>
+<html lang="@Culture.TwoLetterISOLanguageName" dir="@(IsRtl ? "rtl" : "ltr")" data-bs-theme="light">
+
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>CPC Accommodation</title>
+    <BasePath />
+    <ResourcePreloader />
+    <link rel="stylesheet" href="@(IsRtl ? "lib/bootstrap/dist/css/bootstrap.rtl.min.css" : "lib/bootstrap/dist/css/bootstrap.min.css")" />
+    <link rel="stylesheet" href="lib/bootstrap-icons/font/bootstrap-icons.min.css" />
+    <link rel="stylesheet" href="@Assets["app.css"]" />
+    <link rel="stylesheet" href="@Assets["Accommodation.Web.styles.css"]" />
+    <link rel="icon" href="data:," />
+    <script>
+        (function () {
+            try {
+                var theme = localStorage.getItem('app_theme');
+                if (theme !== 'dark' && theme !== 'light')
+                    theme = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+                document.documentElement.setAttribute('data-bs-theme', theme);
+            } catch (e) { /* storage unavailable: light */ }
+        })();
+    </script>
+    <ImportMap />
+    <HeadOutlet @rendermode="new InteractiveServerRenderMode(prerender: false)" />
+</head>
+
+<body>
+    <Routes @rendermode="new InteractiveServerRenderMode(prerender: false)" ShowHijri="@ShowHijri" />
+    <ReconnectModal />
+    <script src="lib/bootstrap/dist/js/bootstrap.bundle.min.js"></script>
+    <script src="@Assets["js/app.js"]"></script>
+    <script src="@Assets["_framework/blazor.web.js"]"></script>
+</body>
+
+</html>
+
+@code {
+    [CascadingParameter] private HttpContext? HttpContext { get; set; }
+
+    private CultureInfo Culture => CultureInfo.CurrentUICulture;
+    private bool IsRtl => Culture.TextInfo.IsRightToLeft;
+    private bool ShowHijri => HttpContext?.Request.Cookies[Localization.HijriCookie] == "1";
+}

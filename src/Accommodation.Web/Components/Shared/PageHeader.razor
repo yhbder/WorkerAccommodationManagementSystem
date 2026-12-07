@@ -1,0 +1,25 @@
+@inject IStringLocalizer<SharedResource> L
+
+@* Page title row with optional subtitle, back link and action slot. Sets the browser title too. *@
+<PageTitle>@Title · @L["AppName"]</PageTitle>
+<div class="page-header d-flex flex-wrap align-items-center gap-2 mb-3">
+    @if (!string.IsNullOrEmpty(BackHref))
+    {
+        <a class="btn btn-icon btn-light" href="@BackHref" aria-label="@L["Back"]"><i class="bi bi-arrow-left flip-rtl" aria-hidden="true"></i></a>
+    }
+    <div class="me-auto">
+        <h1 class="h3 mb-0">@Title</h1>
+        @if (!string.IsNullOrWhiteSpace(Subtitle)) { <div class="text-body-secondary small">@Subtitle</div> }
+    </div>
+    @if (Actions is not null)
+    {
+        <div class="d-flex flex-wrap gap-2">@Actions</div>
+    }
+</div>
+
+@code {
+    [Parameter, EditorRequired] public string Title { get; set; } = "";
+    [Parameter] public string? Subtitle { get; set; }
+    [Parameter] public string? BackHref { get; set; }
+    [Parameter] public RenderFragment? Actions { get; set; }
+}

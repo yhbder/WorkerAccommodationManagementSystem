@@ -1,0 +1,165 @@
+@page "/workers"
+@attribute [Authorize(Policy = "Workers.View")]
+@inject AccommodationApiClient Api
+@inject ToastService Toasts
+@inject AuthenticationStateProvider AuthState
+@inject IStringLocalizer<SharedResource> L
+
+<PageHeader Title="@L["Workers"]">
+    <Actions>
+        <AuthorizeView Policy="Workers.Edit">
+            <button type="button" class="btn btn-primary" @onclick="() => OpenEditor(null)"><i class="bi bi-person-plus me-1" aria-hidden="true"></i>@L["NewWorker"]</button>
+        </AuthorizeView>
+    </Actions>
+</PageHeader>
+
+<div class="card mb-3">
+    <div class="card-body filter-bar">
+        <div>
+            <label class="form-label small" for="search">@L["Search"]</label>
+            <input id="search" class="form-control" placeholder="@L["SearchHint"]" @bind="_search" @bind:event="oninput" @bind:after="DebouncedLoadAsync" />
+        </div>
+        <div>
+            <label class="form-label small" for="building">@L["Building"]</label>
+            <select id="building" class="form-select" @bind="_buildingCode" @bind:after="LoadAsync">
+                <option value="">@L["AllBuildings"]</option>
+                @foreach (var b in _buildings) { <option value="@b.Code">@b.Code · @b.Name</option> }
+            </select>
+        </div>
+        <button type="button" class="btn btn-outline-secondary" @onclick="ClearAsync">@L["ClearFilters"]</button>
+        @if (!_canViewSensitive)
+        {
+            <span class="small text-body-secondary align-self-center"><i class="bi bi-eye-slash me-1" aria-hidden="true"></i>@L["NationalIdMasked"]</span>
+        }
+    </div>
+</div>
+
+@if (_result is null)
+{
+    <Loading />
+}
+else if (!_result.Ok)
+{
+    <ApiError Status="_result.Status" Message="@_result.Message" OnRetry="LoadAsync" />
+}
+else if (_result.Value!.TotalCount == 0)
+{
+    <EmptyState Icon="bi-people" Title="@L["NoWorkers"]" Text="@L["NoWorkersHint"]" />
+}
+else
+{
+    var page = _result.Value!;
+    <div class="card table-card">
+        <div class="table-responsive">
+            <QuickGrid Items="page.Items.AsQueryable()" Theme="bootstrap" Class="table table-hover align-middle mb-0">
+                <PropertyColumn Property="@(w => w.EmployeeNumber)" Title="@L["EmployeeNumber"]" Sortable="true" Class="ltr" />
+                <PropertyColumn Property="@(w => w.FullName)" Title="@L["FullName"]" Sortable="true" />
+                <PropertyColumn Property="@(w => w.Nationality)" Title="@L["Nationality"]" />
+                <PropertyColumn Property="@(w => w.NationalId)" Title="@L["NationalId"]" Class="ltr" />
+                <PropertyColumn Property="@(w => w.EmployerName)" Title="@L["Employer"]" Sortable="true" />
+                <TemplateColumn Title="@L["Bed"]">
+                    @if (context.BedId is null) { <span class="text-body-secondary">@L["NoBed"]</span> }
+                    else { <span class="ltr">@context.BuildingCode / @context.RoomNumber / @context.BedCode</span> }
+                </TemplateColumn>
+                <TemplateColumn Title="@L["ExpectedCheckOut"]"><DateText Date="context.ExpectedCheckOut" Empty="—" /></TemplateColumn>
+                <TemplateColumn Class="text-end">
+                    @if (_canEdit)
+                    {
+                        <div class="btn-group btn-group-sm">
+                            <button type="button" class="btn btn-outline-primary" @onclick="() => OpenEditor(context)" title="@L["Edit"]"><i class="bi bi-pencil" aria-hidden="true"></i></button>
+                            <button type="button" class="btn btn-outline-primary" @onclick="() => OpenBedPicker(context)" title="@L["AssignBed"]"><i class="bi bi-door-open" aria-hidden="true"></i></button>
+                            @if (context.BedId is not null)
+                            {
+                                <button type="button" class="btn btn-outline-secondary" @onclick="() => ReleaseAsync(context)" title="@L["ReleaseBed"]"><i class="bi bi-box-arrow-right" aria-hidden="true"></i></button>
+                            }
+                            @if (_canDelete)
+                            {
+                                <button type="button" class="btn btn-outline-danger" @onclick="() => DeactivateAsync(context)" title="@L["Deactivate"]"><i class="bi bi-person-x" aria-hidden="true"></i></button>
+                            }
+                        </div>
+                    }
+                </TemplateColumn>
+            </QuickGrid>
+        </div>
+        <div class="paginator">
+            <span>@string.Format(L["Showing"], page.Items.Count, page.TotalCount)</span>
+            <div class="d-flex gap-1">
+                <button type="button" @onclick="() => PageAsync(-1)" disabled="@(_skip == 0)" aria-label="@L["Back"]"><i class="bi bi-chevron-left flip-rtl"></i></button>
+                <button type="button" @onclick="() => PageAsync(1)" disabled="@(_skip + Take >= page.TotalCount)" aria-label="@L["Open"]"><i class="bi bi-chevron-right flip-rtl"></i></button>
+            </div>
+        </div>
+    </div>
+}
+
+<WorkerEditor @ref="_editor" Employers="_employers" OnSaved="LoadAsync" />
+<BedPicker @ref="_bedPicker" Buildings="_buildings" OnAssigned="LoadAsync" />
+<ConfirmDialog @ref="_confirm" />
+
+@code {
+    private const int Take = 25;
+    private ApiResult<PagedResult<WorkerDto>>? _result;
+    private List<BuildingDto> _buildings = [];
+    private List<EmployerDto> _employers = [];
+    private string? _search;
+    private string _buildingCode = "";
+    private int _skip;
+    private bool _canEdit, _canDelete, _canViewSensitive;
+    private CancellationTokenSource? _debounce;
+    private WorkerEditor? _editor;
+    private BedPicker? _bedPicker;
+    private ConfirmDialog? _confirm;
+
+    protected override async Task OnInitializedAsync()
+    {
+        var user = (await AuthState.GetAuthenticationStateAsync()).User;
+        _canEdit = user.Can(Features.Workers, PermissionAction.Edit);
+        _canDelete = user.Can(Features.Workers, PermissionAction.Delete);
+        _canViewSensitive = user.CanViewSensitive();
+        _buildings = await Api.GetMyBuildingsAsync();
+        _employers = await Api.GetEmployersAsync();
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        _skip = 0;
+        _result = await Api.GetWorkersAsync(_search, string.IsNullOrEmpty(_buildingCode) ? null : _buildingCode, _skip, Take);
+    }
+
+    private async Task PageAsync(int direction)
+    {
+        _skip = Math.Max(0, _skip + direction * Take);
+        _result = await Api.GetWorkersAsync(_search, string.IsNullOrEmpty(_buildingCode) ? null : _buildingCode, _skip, Take);
+    }
+
+    private async Task DebouncedLoadAsync()
+    {
+        _debounce?.Cancel();
+        var cts = _debounce = new CancellationTokenSource();
+        try { await Task.Delay(300, cts.Token); } catch (TaskCanceledException) { return; }
+        await LoadAsync();
+    }
+
+    private async Task ClearAsync() { _search = null; _buildingCode = ""; await LoadAsync(); }
+
+    private void OpenEditor(WorkerDto? worker) => _editor?.Open(worker);
+    private void OpenBedPicker(WorkerDto worker) => _bedPicker?.Open(worker);
+
+    private async Task ReleaseAsync(WorkerDto worker)
+    {
+        if (_confirm is null || !await _confirm.ShowAsync(L["ReleaseBed"], L["ReleaseBedConfirm"], L["ReleaseBed"])) return;
+        var r = await Api.AssignBedAsync(worker.Id, new AssignBedRequest(null));
+        if (!r.Ok) { Toasts.Error(r.Message ?? L["Error.Generic"]); return; }
+        Toasts.Success(L["BedReleased"]);
+        await LoadAsync();
+    }
+
+    private async Task DeactivateAsync(WorkerDto worker)
+    {
+        if (_confirm is null || !await _confirm.ShowAsync(L["Deactivate"], L["DeactivateWorkerConfirm"], L["Deactivate"], danger: true)) return;
+        var r = await Api.DeactivateWorkerAsync(worker.Id);
+        if (!r.Ok) { Toasts.Error(r.Message ?? L["Error.Generic"]); return; }
+        Toasts.Success(L["WorkerDeactivated"]);
+        await LoadAsync();
+    }
+}

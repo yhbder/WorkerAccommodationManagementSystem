@@ -1,0 +1,40 @@
+﻿@inject UserPreferences Prefs
+
+@* Interactive root. Authentication state is cascaded by AddCascadingAuthenticationState();
+   the circuit's principal comes from the cookie (JWT claims + session id). *@
+<Router AppAssembly="typeof(Program).Assembly">
+    <Found Context="routeData">
+        <AuthorizeRouteView RouteData="routeData" DefaultLayout="typeof(Layout.MainLayout)">
+            <NotAuthorized>
+                @if (context.User.Identity?.IsAuthenticated != true)
+                {
+                    <RedirectToLogin />
+                }
+                else
+                {
+                    <LayoutView Layout="typeof(Layout.MainLayout)">
+                        <AccessDenied />
+                    </LayoutView>
+                }
+            </NotAuthorized>
+            <Authorizing>
+                <div class="d-flex justify-content-center align-items-center" style="min-height: 60vh;">
+                    <div class="spinner-border text-primary" role="status"></div>
+                </div>
+            </Authorizing>
+        </AuthorizeRouteView>
+        <FocusOnNavigate RouteData="routeData" Selector="h1" />
+    </Found>
+    <NotFound>
+        <LayoutView Layout="typeof(Layout.MainLayout)">
+            <NotFound />
+        </LayoutView>
+    </NotFound>
+</Router>
+
+@code {
+    /// <summary>Read from the cpc.hijri cookie by App.razor on the full page load.</summary>
+    [Parameter] public bool ShowHijri { get; set; }
+
+    protected override void OnInitialized() => Prefs.Initialize(ShowHijri);
+}

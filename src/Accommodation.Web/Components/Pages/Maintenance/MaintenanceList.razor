@@ -1,0 +1,146 @@
+@page "/maintenance"
+@attribute [Authorize(Policy = "Maintenance.View")]
+@inject AccommodationApiClient Api
+@inject AuthenticationStateProvider AuthState
+@inject IStringLocalizer<SharedResource> L
+
+<PageHeader Title="@L["Maintenance"]">
+    <Actions>
+        <AuthorizeView Policy="Maintenance.Edit">
+            <a class="btn btn-primary" href="/maintenance/new"><i class="bi bi-plus-lg me-1" aria-hidden="true"></i>@L["NewMaintenanceRequest"]</a>
+        </AuthorizeView>
+    </Actions>
+</PageHeader>
+
+<div class="card mb-3">
+    <div class="card-body filter-bar">
+        <div>
+            <label class="form-label small" for="msearch">@L["Search"]</label>
+            <input id="msearch" class="form-control" placeholder="@L["SearchHint"]" @bind="_filter.Search" @bind:event="oninput" @bind:after="DebouncedLoadAsync" />
+        </div>
+        <div>
+            <label class="form-label small" for="mstatus">@L["Status"]</label>
+            <select id="mstatus" class="form-select" @bind="_status" @bind:after="LoadAsync">
+                <option value="">@L["All"]</option>
+                @foreach (var s in Enum.GetValues<MaintenanceStatus>()) { <option value="@s">@L[$"MaintenanceStatus.{s}"]</option> }
+            </select>
+        </div>
+        <div>
+            <label class="form-label small" for="mbuilding">@L["Building"]</label>
+            <select id="mbuilding" class="form-select" @bind="_filter.BuildingCode" @bind:after="LoadAsync">
+                <option value="">@L["AllBuildings"]</option>
+                @foreach (var b in _buildings) { <option value="@b.Code">@b.Code · @b.Name</option> }
+            </select>
+        </div>
+        <div class="form-check form-switch align-self-center pt-3">
+            <input class="form-check-input" type="checkbox" id="moverdue" @bind="_overdue" @bind:after="LoadAsync" />
+            <label class="form-check-label" for="moverdue">@L["OverdueOnly"]</label>
+        </div>
+        @if (_isTechnician)
+        {
+            <div class="form-check form-switch align-self-center pt-3">
+                <input class="form-check-input" type="checkbox" id="mmine" @bind="_filter.AssignedToMe" @bind:after="LoadAsync" />
+                <label class="form-check-label" for="mmine">@L["Mine"]</label>
+            </div>
+        }
+        <button type="button" class="btn btn-outline-secondary" @onclick="ClearAsync">@L["ClearFilters"]</button>
+    </div>
+</div>
+
+@if (_result is null)
+{
+    <Loading />
+}
+else if (!_result.Ok)
+{
+    <ApiError Status="_result.Status" Message="@_result.Message" OnRetry="LoadAsync" />
+}
+else if (_result.Value!.TotalCount == 0)
+{
+    <EmptyState Icon="bi-tools" Title="@L["NoRequests"]" Text="@L["NoRequestsHint"]" />
+}
+else
+{
+    var page = _result.Value!;
+    <div class="card table-card">
+        <div class="table-responsive">
+            <QuickGrid Items="page.Items.AsQueryable()" Theme="bootstrap" Class="table table-hover align-middle mb-0">
+                <TemplateColumn Title="@L["Request"]">
+                    <a class="fw-semibold ltr" href="/maintenance/@context.Id">@context.Number</a>
+                    @if (context.IsOverdue) { <span class="badge text-bg-danger ms-1">@L["Overdue"]</span> }
+                </TemplateColumn>
+                <TemplateColumn Title="@L["Building"]"><span class="ltr">@context.BuildingCode@(context.RoomNumber is null ? "" : $" / {context.RoomNumber}")</span></TemplateColumn>
+                <TemplateColumn Title="@L["Category"]"><i class="bi @StatusCss.Icon(context.Category) me-1 text-body-secondary" aria-hidden="true"></i>@L[$"MaintenanceCategory.{context.Category}"]</TemplateColumn>
+                <TemplateColumn Title="@L["Description"]"><span class="d-inline-block text-truncate" style="max-width: 320px;" title="@context.Description">@context.Description</span></TemplateColumn>
+                <TemplateColumn Title="@L["Priority"]"><span class="@StatusCss.For(context.Priority)">@L[$"MaintenancePriority.{context.Priority}"]</span></TemplateColumn>
+                <TemplateColumn Title="@L["Status"]"><StatusBadge Maintenance="context.Status" Small="true" /></TemplateColumn>
+                <TemplateColumn Title="@L["Reported"]"><DateText Offset="context.ReportedAt" Format="g" /></TemplateColumn>
+                <TemplateColumn Title="@L["Due"]"><DateText Offset="context.DueAt" Format="g" Empty="—" /></TemplateColumn>
+                <PropertyColumn Property="@(r => r.TechnicianName)" Title="@L["Technician"]" />
+                <TemplateColumn Class="text-end"><a class="btn btn-sm btn-outline-primary" href="/maintenance/@context.Id">@L["Open"]</a></TemplateColumn>
+            </QuickGrid>
+        </div>
+        <div class="paginator">
+            <span>@string.Format(L["Showing"], page.Items.Count, page.TotalCount)</span>
+            <div class="d-flex align-items-center gap-2">
+                <select class="form-select form-select-sm" style="width: auto;" @bind="_sort" @bind:after="LoadAsync" aria-label="Sort">
+                    <option value="reportedAt|true">@L["Reported"] ↓</option>
+                    <option value="dueAt|false">@L["Due"] ↑</option>
+                    <option value="priority|true">@L["Priority"] ↓</option>
+                    <option value="status|false">@L["Status"]</option>
+                </select>
+                <button type="button" @onclick="() => PageAsync(-1)" disabled="@(page.Skip == 0)" aria-label="@L["Back"]"><i class="bi bi-chevron-left flip-rtl"></i></button>
+                <button type="button" @onclick="() => PageAsync(1)" disabled="@(page.Skip + page.Take >= page.TotalCount)" aria-label="@L["Open"]"><i class="bi bi-chevron-right flip-rtl"></i></button>
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    private readonly MaintenanceFilter _filter = new() { Take = 25 };
+    private ApiResult<PagedResult<MaintenanceListItemDto>>? _result;
+    private List<BuildingDto> _buildings = [];
+    private string _status = "", _sort = "reportedAt|true";
+    private bool _overdue, _isTechnician;
+    private CancellationTokenSource? _debounce;
+
+    protected override async Task OnInitializedAsync()
+    {
+        var user = (await AuthState.GetAuthenticationStateAsync()).User;
+        _isTechnician = user.IsTechnician();
+        _filter.AssignedToMe = _isTechnician;
+        _buildings = await Api.GetMyBuildingsAsync();
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        _filter.Status = Enum.TryParse<MaintenanceStatus>(_status, out var s) ? s : null;
+        _filter.Overdue = _overdue ? true : null;
+        if (string.IsNullOrEmpty(_filter.BuildingCode)) _filter.BuildingCode = null;
+        var sort = _sort.Split('|');
+        _filter.SortBy = sort[0]; _filter.SortDesc = sort.Length > 1 && sort[1] == "true";
+        _filter.Skip = 0;
+        _result = await Api.GetMaintenanceAsync(_filter);
+    }
+
+    private async Task PageAsync(int direction)
+    {
+        _filter.Skip = Math.Max(0, _filter.Skip + direction * _filter.Take);
+        _result = await Api.GetMaintenanceAsync(_filter);
+    }
+
+    private async Task DebouncedLoadAsync()
+    {
+        _debounce?.Cancel();
+        var cts = _debounce = new CancellationTokenSource();
+        try { await Task.Delay(300, cts.Token); } catch (TaskCanceledException) { return; }
+        await LoadAsync();
+    }
+
+    private async Task ClearAsync()
+    {
+        _filter.Search = null; _filter.BuildingCode = null; _status = ""; _overdue = false; _filter.AssignedToMe = false;
+        await LoadAsync();
+    }
+}

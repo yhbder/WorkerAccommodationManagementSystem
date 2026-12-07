@@ -1,0 +1,121 @@
+@page "/"
+@attribute [Authorize]
+@inject AccommodationApiClient Api
+@inject IStringLocalizer<SharedResource> L
+
+<PageHeader Title="@L["Dashboard"]" Subtitle="@L["Dashboard.Hint"]">
+    <Actions>
+        <select class="form-select" style="min-width: 220px;" value="@_buildingCode" @onchange="OnBuildingChanged" aria-label="@L["Building"]">
+            <option value="">@L["AllBuildings"]</option>
+            @foreach (var b in _buildings) { <option value="@b.Code">@b.Code · @b.Name</option> }
+        </select>
+        <button type="button" class="btn btn-outline-secondary" @onclick="LoadAsync" disabled="@_loading" aria-label="@L["Refresh"]">
+            <i class="bi bi-arrow-clockwise" aria-hidden="true"></i>
+        </button>
+    </Actions>
+</PageHeader>
+
+<AuthorizeView Policy="Dashboard.View">
+    <Authorized>
+        @if (_result is null)
+        {
+            <Loading />
+        }
+        else if (!_result.Ok)
+        {
+            <ApiError Status="_result.Status" Message="@_result.Message" OnRetry="LoadAsync" />
+        }
+        else
+        {
+            var d = _result.Value!;
+            <div class="row g-3 mb-4">
+                <div class="col-sm-6 col-xl-3"><Kpi Icon="bi-buildings" Value="@N(d.TotalBuildings)" Label="@L["Dashboard.TotalBuildings"]" Hint="@($"{N(d.TotalRooms)} {L["Rooms"]}")" /></div>
+                <div class="col-sm-6 col-xl-3"><Kpi Icon="bi-door-open" Value="@N(d.TotalBeds)" Label="@L["Dashboard.TotalBeds"]" Hint="@($"{L["Dashboard.OperationalCapacity"]}: {N(d.OperationalCapacity)}")" /></div>
+                <div class="col-sm-6 col-xl-3"><Kpi Icon="bi-person-fill" IconClass="bg-success-subtle text-success" Value="@N(d.OccupiedBeds)" Label="@L["Dashboard.OccupiedBeds"]" Hint="@($"{d.OccupancyRate.ToString("0.#", CultureInfo.CurrentCulture)} %")" /></div>
+                <div class="col-sm-6 col-xl-3"><Kpi Icon="bi-check-circle" IconClass="bg-info-subtle text-info-emphasis" Value="@N(d.AvailableBeds)" Label="@L["Dashboard.AvailableBeds"]" /></div>
+                <div class="col-sm-6 col-xl-3"><Kpi Icon="bi-tools" IconClass="bg-warning-subtle text-warning-emphasis" Value="@N(d.BedsUnderMaintenance)" Label="@L["Dashboard.BedsUnderMaintenance"]" /></div>
+                <div class="col-sm-6 col-xl-3"><Kpi Icon="bi-wrench-adjustable" IconClass="bg-warning-subtle text-warning-emphasis" Value="@N(d.OpenMaintenanceRequests)" Label="@L["Dashboard.OpenMaintenanceRequests"]" Hint="@($"{L["Dashboard.OverdueMaintenanceRequests"]}: {N(d.OverdueMaintenanceRequests)}")" /></div>
+                <div class="col-sm-6 col-xl-3"><Kpi Icon="bi-box-arrow-right" IconClass="bg-secondary-subtle text-secondary-emphasis" Value="@N(d.WorkersExpectedToCheckOut)" Label="@L["Dashboard.WorkersExpectedToCheckOut"]" /></div>
+                <div class="col-sm-6 col-xl-3"><Kpi Icon="bi-file-earmark-text" IconClass="bg-danger-subtle text-danger-emphasis" Value="@N(d.ContractsNearingExpiry)" Label="@L["Dashboard.ContractsNearingExpiry"]" /></div>
+                @if (string.IsNullOrEmpty(_buildingCode))
+                {
+                    <div class="col-sm-6 col-xl-3"><Kpi Icon="bi-clipboard-check" Value="@N(d.ContractedBeds)" Label="@L["Dashboard.ContractedBeds"]" /></div>
+                    <div class="col-sm-6 col-xl-3"><Kpi Icon="bi-arrows-collapse" IconClass="@(d.ContractualGap < 0 ? "bg-danger-subtle text-danger-emphasis" : "bg-primary-subtle text-primary")" Value="@N(d.ContractualGap)" Label="@L["Dashboard.ContractualGap"]" /></div>
+                }
+            </div>
+
+            <div class="card table-card">
+                <div class="card-header fw-semibold">@L["Dashboard.PerBuilding"]</div>
+                <div class="table-responsive">
+                    <table class="table table-hover align-middle mb-0">
+                        <thead>
+                            <tr>
+                                <th>@L["Building"]</th>
+                                <th class="text-end">@L["Beds"]</th>
+                                <th class="text-end">@L["Occupied"]</th>
+                                <th style="min-width: 220px;">@L["OccupancyRate"]</th>
+                                <th></th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var b in d.Buildings)
+                            {
+                                var building = _buildings.FirstOrDefault(x => x.Code == b.Code);
+                                <tr>
+                                    <td><span class="ltr fw-semibold">@b.Code</span> · @b.Name</td>
+                                    <td class="text-end ltr">@N(b.TotalBeds)</td>
+                                    <td class="text-end ltr">@N(b.OccupiedBeds)</td>
+                                    <td>
+                                        <div class="d-flex align-items-center gap-2">
+                                            <div class="progress flex-grow-1" role="progressbar" aria-valuenow="@b.OccupancyRate" aria-valuemin="0" aria-valuemax="100" style="height: 10px;">
+                                                <div class="progress-bar @(b.OccupancyRate >= 95 ? "bg-danger" : b.OccupancyRate >= 80 ? "bg-warning" : "bg-success")" style="width: @(b.OccupancyRate.ToString("0", CultureInfo.InvariantCulture))%"></div>
+                                            </div>
+                                            <span class="ltr small" style="min-width: 3.5rem;">@b.OccupancyRate.ToString("0.#", CultureInfo.CurrentCulture) %</span>
+                                        </div>
+                                    </td>
+                                    <td class="text-end">
+                                        @if (building is not null)
+                                        {
+                                            <a class="btn btn-sm btn-outline-primary" href="/inventory/@building.Id">@L["Open"]</a>
+                                        }
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        }
+    </Authorized>
+    <NotAuthorized>
+        <EmptyState Icon="bi-speedometer2" Title="@L["AccessDenied"]" Text="@L["AccessDeniedHint"]" />
+    </NotAuthorized>
+</AuthorizeView>
+
+@code {
+    private ApiResult<DashboardSummaryDto>? _result;
+    private List<BuildingDto> _buildings = [];
+    private string _buildingCode = "";
+    private bool _loading;
+
+    protected override async Task OnInitializedAsync()
+    {
+        _buildings = await Api.GetMyBuildingsAsync();
+        await LoadAsync();
+    }
+
+    private async Task OnBuildingChanged(ChangeEventArgs e)
+    {
+        _buildingCode = e.Value?.ToString() ?? "";
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        _loading = true;
+        _result = await Api.GetDashboardAsync(string.IsNullOrEmpty(_buildingCode) ? null : _buildingCode);
+        _loading = false;
+    }
+
+    private static string N(int value) => value.ToString("N0", CultureInfo.CurrentCulture);
+}

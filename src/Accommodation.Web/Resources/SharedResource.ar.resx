@@ -1,0 +1,300 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype"><value>text/microsoft-resx</value></resheader>
+  <resheader name="version"><value>2.0</value></resheader>
+  <resheader name="reader"><value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+  <resheader name="writer"><value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+  <data name="AppName" xml:space="preserve"><value>إسكان CPC</value></data>
+  <data name="OfficeConsole" xml:space="preserve"><value>إدارة إسكان العمال</value></data>
+  <data name="Dashboard" xml:space="preserve"><value>لوحة المؤشرات</value></data>
+  <data name="Inventory" xml:space="preserve"><value>الجرد</value></data>
+  <data name="Maintenance" xml:space="preserve"><value>الصيانة</value></data>
+  <data name="Workers" xml:space="preserve"><value>العمال</value></data>
+  <data name="Reports" xml:space="preserve"><value>التقارير</value></data>
+  <data name="Administration" xml:space="preserve"><value>الإدارة</value></data>
+  <data name="Users" xml:space="preserve"><value>المستخدمون</value></data>
+  <data name="RolesAndPermissions" xml:space="preserve"><value>الأدوار والصلاحيات</value></data>
+  <data name="MainNavigation" xml:space="preserve"><value>التنقل الرئيسي</value></data>
+  <data name="Back" xml:space="preserve"><value>رجوع</value></data>
+  <data name="Close" xml:space="preserve"><value>إغلاق</value></data>
+  <data name="Cancel" xml:space="preserve"><value>إلغاء</value></data>
+  <data name="Save" xml:space="preserve"><value>حفظ</value></data>
+  <data name="Confirm" xml:space="preserve"><value>تأكيد</value></data>
+  <data name="Delete" xml:space="preserve"><value>حذف</value></data>
+  <data name="Edit" xml:space="preserve"><value>تعديل</value></data>
+  <data name="Create" xml:space="preserve"><value>إنشاء</value></data>
+  <data name="Search" xml:space="preserve"><value>بحث</value></data>
+  <data name="SearchHint" xml:space="preserve"><value>الاسم أو الرقم…</value></data>
+  <data name="Filters" xml:space="preserve"><value>عوامل التصفية</value></data>
+  <data name="Apply" xml:space="preserve"><value>تطبيق</value></data>
+  <data name="ClearFilters" xml:space="preserve"><value>مسح</value></data>
+  <data name="Refresh" xml:space="preserve"><value>تحديث</value></data>
+  <data name="Open" xml:space="preserve"><value>فتح</value></data>
+  <data name="Actions" xml:space="preserve"><value>إجراءات</value></data>
+  <data name="Language" xml:space="preserve"><value>اللغة</value></data>
+  <data name="Theme" xml:space="preserve"><value>فاتح / داكن</value></data>
+  <data name="ShowHijri" xml:space="preserve"><value>عرض التواريخ الهجرية</value></data>
+  <data name="Loading" xml:space="preserve"><value>جارٍ التحميل…</value></data>
+  <data name="Yes" xml:space="preserve"><value>نعم</value></data>
+  <data name="No" xml:space="preserve"><value>لا</value></data>
+  <data name="Optional" xml:space="preserve"><value>اختياري</value></data>
+  <data name="Name" xml:space="preserve"><value>الاسم</value></data>
+  <data name="Code" xml:space="preserve"><value>الرمز</value></data>
+  <data name="Details" xml:space="preserve"><value>التفاصيل</value></data>
+  <data name="Saved" xml:space="preserve"><value>تم الحفظ</value></data>
+  <data name="ChangesSaved" xml:space="preserve"><value>تم حفظ التغييرات</value></data>
+  <data name="NoData" xml:space="preserve"><value>لا توجد بيانات</value></data>
+  <data name="Total" xml:space="preserve"><value>الإجمالي</value></data>
+  <data name="Summary" xml:space="preserve"><value>ملخص</value></data>
+  <data name="From" xml:space="preserve"><value>من</value></data>
+  <data name="To" xml:space="preserve"><value>إلى</value></data>
+  <data name="Date" xml:space="preserve"><value>التاريخ</value></data>
+  <data name="Legend" xml:space="preserve"><value>مفتاح الألوان</value></data>
+  <data name="ItemsPerPage" xml:space="preserve"><value>صفوف لكل صفحة</value></data>
+  <data name="Showing" xml:space="preserve"><value>عرض {0} من {1}</value></data>
+  <data name="SignIn" xml:space="preserve"><value>تسجيل الدخول</value></data>
+  <data name="SignOut" xml:space="preserve"><value>تسجيل الخروج</value></data>
+  <data name="EmailOrEmployeeNumber" xml:space="preserve"><value>البريد الإلكتروني أو الرقم الوظيفي</value></data>
+  <data name="Email" xml:space="preserve"><value>البريد الإلكتروني</value></data>
+  <data name="Password" xml:space="preserve"><value>كلمة المرور</value></data>
+  <data name="ShowPassword" xml:space="preserve"><value>إظهار كلمة المرور</value></data>
+  <data name="ForgotPassword" xml:space="preserve"><value>هل نسيت كلمة المرور؟</value></data>
+  <data name="ForgotPasswordHint" xml:space="preserve"><value>أدخل بريدك الإلكتروني وسنرسل لك تعليمات إعادة تعيين كلمة المرور.</value></data>
+  <data name="SendResetLink" xml:space="preserve"><value>إرسال التعليمات</value></data>
+  <data name="ResetSent" xml:space="preserve"><value>إذا كان الحساب موجودًا فقد أرسلنا التعليمات إلى بريده الإلكتروني.</value></data>
+  <data name="BackToSignIn" xml:space="preserve"><value>العودة إلى تسجيل الدخول</value></data>
+  <data name="EnterMfaCode" xml:space="preserve"><value>أدخل الرمز المكوّن من 6 أرقام من تطبيق المصادقة</value></data>
+  <data name="Verify" xml:space="preserve"><value>تحقق</value></data>
+  <data name="Login.InvalidCredentials" xml:space="preserve"><value>اسم المستخدم أو كلمة المرور غير صحيحة.</value></data>
+  <data name="Login.AccountSuspended" xml:space="preserve"><value>هذا الحساب موقوف. تواصل مع مسؤول النظام.</value></data>
+  <data name="Login.AccountExpired" xml:space="preserve"><value>انتهت صلاحية هذا الحساب. تواصل مع مسؤول النظام.</value></data>
+  <data name="Login.ServerError" xml:space="preserve"><value>لم يتمكن الخادم من إتمام تسجيل الدخول. حاول مرة أخرى.</value></data>
+  <data name="Login.NoConnection" xml:space="preserve"><value>لا يوجد اتصال بالخادم. تحقق من الشبكة.</value></data>
+  <data name="Login.InvalidCode" xml:space="preserve"><value>الرمز غير صحيح أو منتهي الصلاحية.</value></data>
+  <data name="Login.SessionExpired" xml:space="preserve"><value>انتهت جلستك. يرجى تسجيل الدخول مرة أخرى.</value></data>
+  <data name="AccessDenied" xml:space="preserve"><value>غير مصرح</value></data>
+  <data name="AccessDeniedHint" xml:space="preserve"><value>ليس لديك صلاحية لفتح هذه الشاشة.</value></data>
+  <data name="NotFound" xml:space="preserve"><value>الصفحة غير موجودة</value></data>
+  <data name="NotFoundHint" xml:space="preserve"><value>الصفحة التي تبحث عنها غير موجودة.</value></data>
+  <data name="LoadFailed" xml:space="preserve"><value>تعذّر تحميل البيانات</value></data>
+  <data name="Retry" xml:space="preserve"><value>إعادة المحاولة</value></data>
+  <data name="Api.Unreachable" xml:space="preserve"><value>تعذّر الوصول إلى الخادم. تأكد من أن الواجهة البرمجية تعمل.</value></data>
+  <data name="Api.SessionExpired" xml:space="preserve"><value>انتهت صلاحية جلستك</value></data>
+  <data name="Error.Generic" xml:space="preserve"><value>حدث خطأ ما</value></data>
+  <data name="Active" xml:space="preserve"><value>نشط</value></data>
+  <data name="Inactive" xml:space="preserve"><value>غير نشط</value></data>
+  <data name="Dashboard.TotalBuildings" xml:space="preserve"><value>إجمالي المباني</value></data>
+  <data name="Dashboard.TotalRooms" xml:space="preserve"><value>إجمالي الغرف</value></data>
+  <data name="Dashboard.TotalBeds" xml:space="preserve"><value>إجمالي الأسرّة</value></data>
+  <data name="Dashboard.OccupiedBeds" xml:space="preserve"><value>الأسرّة المشغولة</value></data>
+  <data name="Dashboard.AvailableBeds" xml:space="preserve"><value>الأسرّة المتاحة</value></data>
+  <data name="Dashboard.ContractedBeds" xml:space="preserve"><value>الأسرّة المتعاقد عليها</value></data>
+  <data name="Dashboard.BedsUnderMaintenance" xml:space="preserve"><value>أسرّة تحت الصيانة</value></data>
+  <data name="Dashboard.OccupancyRate" xml:space="preserve"><value>نسبة الإشغال</value></data>
+  <data name="Dashboard.ContractsNearingExpiry" xml:space="preserve"><value>عقود تقارب الانتهاء</value></data>
+  <data name="Dashboard.WorkersExpectedToCheckOut" xml:space="preserve"><value>مغادرات متوقعة (30 يومًا)</value></data>
+  <data name="Dashboard.OpenMaintenanceRequests" xml:space="preserve"><value>طلبات صيانة مفتوحة</value></data>
+  <data name="Dashboard.OverdueMaintenanceRequests" xml:space="preserve"><value>طلبات متأخرة</value></data>
+  <data name="Dashboard.OperationalCapacity" xml:space="preserve"><value>السعة التشغيلية</value></data>
+  <data name="Dashboard.ContractualGap" xml:space="preserve"><value>الفجوة التعاقدية</value></data>
+  <data name="Dashboard.PerBuilding" xml:space="preserve"><value>الإشغال حسب المبنى</value></data>
+  <data name="Dashboard.Hint" xml:space="preserve"><value>أرقام مباشرة من الواجهة البرمجية للمباني ضمن نطاقك.</value></data>
+  <data name="Buildings" xml:space="preserve"><value>المباني</value></data>
+  <data name="Building" xml:space="preserve"><value>المبنى</value></data>
+  <data name="AllBuildings" xml:space="preserve"><value>كل المباني</value></data>
+  <data name="Site" xml:space="preserve"><value>الموقع</value></data>
+  <data name="Floor" xml:space="preserve"><value>الطابق</value></data>
+  <data name="Floors" xml:space="preserve"><value>الطوابق</value></data>
+  <data name="Room" xml:space="preserve"><value>الغرفة</value></data>
+  <data name="Rooms" xml:space="preserve"><value>الغرف</value></data>
+  <data name="RoomType" xml:space="preserve"><value>نوع الغرفة</value></data>
+  <data name="Bed" xml:space="preserve"><value>السرير</value></data>
+  <data name="Beds" xml:space="preserve"><value>الأسرّة</value></data>
+  <data name="Capacity" xml:space="preserve"><value>السعة</value></data>
+  <data name="Occupied" xml:space="preserve"><value>مشغول</value></data>
+  <data name="Available" xml:space="preserve"><value>متاح</value></data>
+  <data name="Reserved" xml:space="preserve"><value>محجوز</value></data>
+  <data name="UnderMaintenance" xml:space="preserve"><value>تحت الصيانة</value></data>
+  <data name="OutOfService" xml:space="preserve"><value>خارج الخدمة</value></data>
+  <data name="OccupancyRate" xml:space="preserve"><value>الإشغال</value></data>
+  <data name="BedsOfCapacity" xml:space="preserve"><value>{0} / {1} أسرّة</value></data>
+  <data name="NoBuildings" xml:space="preserve"><value>لا توجد مبانٍ</value></data>
+  <data name="NoBuildingsHint" xml:space="preserve"><value>لا توجد مبانٍ مرتبطة بحسابك.</value></data>
+  <data name="BedStatus.Available" xml:space="preserve"><value>متاح</value></data>
+  <data name="BedStatus.Occupied" xml:space="preserve"><value>مشغول</value></data>
+  <data name="BedStatus.Reserved" xml:space="preserve"><value>محجوز</value></data>
+  <data name="BedStatus.UnderMaintenance" xml:space="preserve"><value>تحت الصيانة</value></data>
+  <data name="BedStatus.OutOfService" xml:space="preserve"><value>خارج الخدمة</value></data>
+  <data name="RoomType.Standard" xml:space="preserve"><value>عادية</value></data>
+  <data name="RoomType.Supervisor" xml:space="preserve"><value>مشرف</value></data>
+  <data name="RoomType.Family" xml:space="preserve"><value>عائلية</value></data>
+  <data name="RoomType.Isolation" xml:space="preserve"><value>عزل</value></data>
+  <data name="InventoryReports" xml:space="preserve"><value>عمليات الجرد</value></data>
+  <data name="CountedAt" xml:space="preserve"><value>وقت الجرد</value></data>
+  <data name="CountedBy" xml:space="preserve"><value>قام بالجرد</value></data>
+  <data name="BedsCounted" xml:space="preserve"><value>أسرّة تم جردها</value></data>
+  <data name="Discrepancies" xml:space="preserve"><value>الفروقات</value></data>
+  <data name="Resolved" xml:space="preserve"><value>تمت المعالجة</value></data>
+  <data name="Unresolved" xml:space="preserve"><value>لم تُعالج</value></data>
+  <data name="NoInventoryReports" xml:space="preserve"><value>لا توجد عمليات جرد بعد</value></data>
+  <data name="Status" xml:space="preserve"><value>الحالة</value></data>
+  <data name="Priority" xml:space="preserve"><value>الأولوية</value></data>
+  <data name="Category" xml:space="preserve"><value>الفئة</value></data>
+  <data name="Description" xml:space="preserve"><value>الوصف</value></data>
+  <data name="Technician" xml:space="preserve"><value>الفني</value></data>
+  <data name="Unassigned" xml:space="preserve"><value>غير معيّن</value></data>
+  <data name="Cost" xml:space="preserve"><value>تكلفة الإصلاح</value></data>
+  <data name="Reported" xml:space="preserve"><value>تاريخ الإبلاغ</value></data>
+  <data name="ReportedBy" xml:space="preserve"><value>أبلغ عنه</value></data>
+  <data name="Due" xml:space="preserve"><value>الاستحقاق</value></data>
+  <data name="Overdue" xml:space="preserve"><value>متأخر</value></data>
+  <data name="OverdueOnly" xml:space="preserve"><value>المتأخرة فقط</value></data>
+  <data name="Timeline" xml:space="preserve"><value>السجل</value></data>
+  <data name="Photos" xml:space="preserve"><value>الصور</value></data>
+  <data name="Request" xml:space="preserve"><value>الطلب</value></data>
+  <data name="NewMaintenanceRequest" xml:space="preserve"><value>طلب صيانة جديد</value></data>
+  <data name="NoRequests" xml:space="preserve"><value>لا توجد طلبات صيانة</value></data>
+  <data name="NoRequestsHint" xml:space="preserve"><value>لا توجد نتائج مطابقة لعوامل التصفية الحالية.</value></data>
+  <data name="RequestCreated" xml:space="preserve"><value>تم إنشاء الطلب</value></data>
+  <data name="ChangeStatus" xml:space="preserve"><value>تحديث الحالة</value></data>
+  <data name="StatusUpdated" xml:space="preserve"><value>تم تحديث الحالة</value></data>
+  <data name="AffectsBedAvailability" xml:space="preserve"><value>يؤثر على توفر السرير</value></data>
+  <data name="AffectsBedAvailabilityHint" xml:space="preserve"><value>يُنقل السرير إلى حالة تحت الصيانة وتُحدَّث السعة التشغيلية.</value></data>
+  <data name="SelectBuilding" xml:space="preserve"><value>اختر مبنى</value></data>
+  <data name="SelectRoom" xml:space="preserve"><value>اختر غرفة</value></data>
+  <data name="SelectBed" xml:space="preserve"><value>اختر سريرًا</value></data>
+  <data name="Mine" xml:space="preserve"><value>المعيّنة لي</value></data>
+  <data name="All" xml:space="preserve"><value>الكل</value></data>
+  <data name="Note" xml:space="preserve"><value>ملاحظة</value></data>
+  <data name="MaintenanceStatus.New" xml:space="preserve"><value>جديد</value></data>
+  <data name="MaintenanceStatus.Assigned" xml:space="preserve"><value>معيّن</value></data>
+  <data name="MaintenanceStatus.InProgress" xml:space="preserve"><value>قيد التنفيذ</value></data>
+  <data name="MaintenanceStatus.OnHold" xml:space="preserve"><value>معلّق</value></data>
+  <data name="MaintenanceStatus.Completed" xml:space="preserve"><value>مكتمل</value></data>
+  <data name="MaintenanceStatus.Cancelled" xml:space="preserve"><value>ملغي</value></data>
+  <data name="MaintenancePriority.Low" xml:space="preserve"><value>منخفضة</value></data>
+  <data name="MaintenancePriority.Normal" xml:space="preserve"><value>عادية</value></data>
+  <data name="MaintenancePriority.High" xml:space="preserve"><value>عالية</value></data>
+  <data name="MaintenancePriority.Urgent" xml:space="preserve"><value>عاجلة</value></data>
+  <data name="MaintenanceCategory.Electrical" xml:space="preserve"><value>كهرباء</value></data>
+  <data name="MaintenanceCategory.Plumbing" xml:space="preserve"><value>سباكة</value></data>
+  <data name="MaintenanceCategory.HVAC" xml:space="preserve"><value>تكييف</value></data>
+  <data name="MaintenanceCategory.Furniture" xml:space="preserve"><value>أثاث</value></data>
+  <data name="MaintenanceCategory.Civil" xml:space="preserve"><value>أعمال مدنية</value></data>
+  <data name="MaintenanceCategory.Cleaning" xml:space="preserve"><value>نظافة</value></data>
+  <data name="MaintenanceCategory.Other" xml:space="preserve"><value>أخرى</value></data>
+  <data name="Worker" xml:space="preserve"><value>العامل</value></data>
+  <data name="EmployeeNumber" xml:space="preserve"><value>الرقم الوظيفي</value></data>
+  <data name="FullName" xml:space="preserve"><value>الاسم الكامل</value></data>
+  <data name="Nationality" xml:space="preserve"><value>الجنسية</value></data>
+  <data name="NationalId" xml:space="preserve"><value>الهوية / الإقامة</value></data>
+  <data name="NationalIdMasked" xml:space="preserve"><value>مُخفى: لا تملك صلاحية عرض البيانات الحساسة</value></data>
+  <data name="Phone" xml:space="preserve"><value>الهاتف</value></data>
+  <data name="Employer" xml:space="preserve"><value>جهة العمل</value></data>
+  <data name="Employers" xml:space="preserve"><value>جهات العمل</value></data>
+  <data name="ExpectedCheckOut" xml:space="preserve"><value>المغادرة المتوقعة</value></data>
+  <data name="CheckedIn" xml:space="preserve"><value>تاريخ الدخول</value></data>
+  <data name="NoBed" xml:space="preserve"><value>بدون سرير</value></data>
+  <data name="NewWorker" xml:space="preserve"><value>عامل جديد</value></data>
+  <data name="EditWorker" xml:space="preserve"><value>تعديل العامل</value></data>
+  <data name="WorkerSaved" xml:space="preserve"><value>تم حفظ العامل</value></data>
+  <data name="WorkerDeactivated" xml:space="preserve"><value>تم إلغاء تنشيط العامل</value></data>
+  <data name="DeactivateWorkerConfirm" xml:space="preserve"><value>إلغاء تنشيط هذا العامل؟ سيتم تحرير سريره.</value></data>
+  <data name="NoWorkers" xml:space="preserve"><value>لا يوجد عمال</value></data>
+  <data name="NoWorkersHint" xml:space="preserve"><value>لا يوجد عامل مطابق لعوامل التصفية.</value></data>
+  <data name="AssignBed" xml:space="preserve"><value>تعيين سرير</value></data>
+  <data name="ReleaseBed" xml:space="preserve"><value>تحرير السرير</value></data>
+  <data name="BedAssigned" xml:space="preserve"><value>تم تعيين السرير</value></data>
+  <data name="BedReleased" xml:space="preserve"><value>تم تحرير السرير</value></data>
+  <data name="ReleaseBedConfirm" xml:space="preserve"><value>تحرير سرير العامل (تسجيل مغادرة)؟</value></data>
+  <data name="Deactivate" xml:space="preserve"><value>إلغاء التنشيط</value></data>
+  <data name="Activate" xml:space="preserve"><value>تنشيط</value></data>
+  <data name="Report" xml:space="preserve"><value>التقرير</value></data>
+  <data name="DownloadReport" xml:space="preserve"><value>تنزيل التقرير</value></data>
+  <data name="Download" xml:space="preserve"><value>تنزيل</value></data>
+  <data name="Format" xml:space="preserve"><value>الصيغة</value></data>
+  <data name="Parameters" xml:space="preserve"><value>المعاملات</value></data>
+  <data name="NoReports" xml:space="preserve"><value>لا توجد تقارير متاحة</value></data>
+  <data name="NoReportsHint" xml:space="preserve"><value>لا يملك دورك صلاحيات التقارير، أو لم يستجب الخادم.</value></data>
+  <data name="ReportReady" xml:space="preserve"><value>التقرير جاهز: {0}</value></data>
+  <data name="ReportFailed" xml:space="preserve"><value>تعذّر إنتاج التقرير</value></data>
+  <data name="ReportsHint" xml:space="preserve"><value>تُنتج الواجهة البرمجية التقارير بصيغة PDF أو Excel أو CSV.</value></data>
+  <data name="Report.occupancy" xml:space="preserve"><value>إشغال الأسرّة</value></data>
+  <data name="Report.occupancy.Hint" xml:space="preserve"><value>الأسرّة حسب الحالة لكل مبنى وطابق مع السعة التشغيلية ونسبة الإشغال</value></data>
+  <data name="Report.maintenance" xml:space="preserve"><value>طلبات الصيانة</value></data>
+  <data name="Report.maintenance.Hint" xml:space="preserve"><value>الطلبات مع المبنى والغرفة والفئة والأولوية والحالة ومستوى الخدمة والفني</value></data>
+  <data name="Report.inventory-discrepancies" xml:space="preserve"><value>فروقات الجرد</value></data>
+  <data name="Report.inventory-discrepancies.Hint" xml:space="preserve"><value>تقارير الجرد خلال فترة مع بنود الفروقات</value></data>
+  <data name="Report.workers" xml:space="preserve"><value>سجل العمال</value></data>
+  <data name="Report.workers.Hint" xml:space="preserve"><value>العمال النشطون مع جهة العمل والمبنى والغرفة والسرير</value></data>
+  <data name="Param.buildingCode" xml:space="preserve"><value>المبنى</value></data>
+  <data name="Param.status" xml:space="preserve"><value>الحالة</value></data>
+  <data name="Param.overdue" xml:space="preserve"><value>المتأخرة فقط</value></data>
+  <data name="Param.from" xml:space="preserve"><value>من تاريخ</value></data>
+  <data name="Param.to" xml:space="preserve"><value>إلى تاريخ</value></data>
+  <data name="Param.unresolvedOnly" xml:space="preserve"><value>الفروقات غير المعالجة فقط</value></data>
+  <data name="Param.employerCode" xml:space="preserve"><value>رمز جهة العمل</value></data>
+  <data name="Param.unassignedOnly" xml:space="preserve"><value>العمال بدون سرير فقط</value></data>
+  <data name="User" xml:space="preserve"><value>المستخدم</value></data>
+  <data name="NewUser" xml:space="preserve"><value>مستخدم جديد</value></data>
+  <data name="EditUser" xml:space="preserve"><value>تعديل المستخدم</value></data>
+  <data name="UserCreated" xml:space="preserve"><value>تم إنشاء المستخدم</value></data>
+  <data name="UserSaved" xml:space="preserve"><value>تم حفظ المستخدم</value></data>
+  <data name="NoUsers" xml:space="preserve"><value>لا يوجد مستخدمون</value></data>
+  <data name="NoUsersHint" xml:space="preserve"><value>لا يوجد مستخدم مطابق لعوامل التصفية.</value></data>
+  <data name="Roles" xml:space="preserve"><value>الأدوار</value></data>
+  <data name="Role" xml:space="preserve"><value>الدور</value></data>
+  <data name="AnyRole" xml:space="preserve"><value>أي دور</value></data>
+  <data name="NewRole" xml:space="preserve"><value>دور جديد</value></data>
+  <data name="EditRole" xml:space="preserve"><value>تعديل الدور</value></data>
+  <data name="RoleSaved" xml:space="preserve"><value>تم حفظ الدور</value></data>
+  <data name="RoleDeleted" xml:space="preserve"><value>تم حذف الدور</value></data>
+  <data name="DeleteRole" xml:space="preserve"><value>حذف الدور</value></data>
+  <data name="DeleteRoleConfirm" xml:space="preserve"><value>حذف هذا الدور؟ سيفقد المستخدمون الذين يحملونه صلاحياته.</value></data>
+  <data name="Permissions" xml:space="preserve"><value>الصلاحيات</value></data>
+  <data name="Permission" xml:space="preserve"><value>الصلاحية</value></data>
+  <data name="Feature" xml:space="preserve"><value>الوظيفة</value></data>
+  <data name="SystemRole" xml:space="preserve"><value>دور نظامي</value></data>
+  <data name="SystemRoleHint" xml:space="preserve"><value>تحتفظ الأدوار النظامية باسمها ويمكن تعديل صلاحياتها.</value></data>
+  <data name="AllPermissions" xml:space="preserve"><value>كل الصلاحيات</value></data>
+  <data name="AllPermissionsHint" xml:space="preserve"><value>يمنح هذا الدور كل الصلاحيات ولا يمكن تعديله.</value></data>
+  <data name="UsersInRole" xml:space="preserve"><value>المستخدمون</value></data>
+  <data name="RolesSaved" xml:space="preserve"><value>تم تحديث الأدوار</value></data>
+  <data name="BuildingAccess" xml:space="preserve"><value>الوصول إلى المباني</value></data>
+  <data name="BuildingAccessHint" xml:space="preserve"><value>المباني التي يمكن لهذا المستخدم رؤيتها والعمل فيها.</value></data>
+  <data name="AllBuildingsAccess" xml:space="preserve"><value>الوصول إلى كل المباني</value></data>
+  <data name="SelectedBuildings" xml:space="preserve"><value>المباني المحددة</value></data>
+  <data name="BuildingsSaved" xml:space="preserve"><value>تم تحديث الوصول إلى المباني</value></data>
+  <data name="MfaRequired" xml:space="preserve"><value>يتطلب المصادقة الثنائية عند الدخول</value></data>
+  <data name="MfaRequiredHint" xml:space="preserve"><value>يُنصح بتفعيله لمسؤولي النظام.</value></data>
+  <data name="ValidUntil" xml:space="preserve"><value>صالح حتى</value></data>
+  <data name="LastLogin" xml:space="preserve"><value>آخر دخول</value></data>
+  <data name="CreatedAt" xml:space="preserve"><value>تاريخ الإنشاء</value></data>
+  <data name="Never" xml:space="preserve"><value>أبدًا</value></data>
+  <data name="ResetPassword" xml:space="preserve"><value>تعيين كلمة مرور جديدة</value></data>
+  <data name="NewPassword" xml:space="preserve"><value>كلمة المرور الجديدة</value></data>
+  <data name="PasswordHint" xml:space="preserve"><value>8 أحرف على الأقل. ينبغي للمستخدم تغييرها بعد الدخول.</value></data>
+  <data name="PasswordChanged" xml:space="preserve"><value>تم تغيير كلمة المرور</value></data>
+  <data name="ActivateUser" xml:space="preserve"><value>تنشيط المستخدم</value></data>
+  <data name="DeactivateUser" xml:space="preserve"><value>إلغاء تنشيط المستخدم</value></data>
+  <data name="DeactivateUserConfirm" xml:space="preserve"><value>إلغاء تنشيط هذا المستخدم؟ لن يتمكن من الدخول وستنتهي جلساته.</value></data>
+  <data name="UserActivated" xml:space="preserve"><value>تم تنشيط المستخدم</value></data>
+  <data name="UserDeactivated" xml:space="preserve"><value>تم إلغاء تنشيط المستخدم</value></data>
+  <data name="Action.View" xml:space="preserve"><value>عرض</value></data>
+  <data name="Action.Edit" xml:space="preserve"><value>تعديل</value></data>
+  <data name="Action.Delete" xml:space="preserve"><value>حذف</value></data>
+  <data name="Action.Export" xml:space="preserve"><value>طباعة / تصدير</value></data>
+  <data name="Action.ViewSensitive" xml:space="preserve"><value>عرض البيانات الحساسة</value></data>
+  <data name="Feature.Dashboard" xml:space="preserve"><value>لوحة المؤشرات</value></data>
+  <data name="Feature.Inventory" xml:space="preserve"><value>الجرد</value></data>
+  <data name="Feature.Beds" xml:space="preserve"><value>الأسرّة</value></data>
+  <data name="Feature.Workers" xml:space="preserve"><value>العمال</value></data>
+  <data name="Feature.Maintenance" xml:space="preserve"><value>الصيانة</value></data>
+  <data name="Feature.Assets" xml:space="preserve"><value>الأصول</value></data>
+  <data name="Feature.Movements" xml:space="preserve"><value>الحركات</value></data>
+  <data name="Feature.Contracts" xml:space="preserve"><value>العقود</value></data>
+  <data name="Feature.Reports" xml:space="preserve"><value>التقارير</value></data>
+  <data name="Feature.Users" xml:space="preserve"><value>المستخدمون</value></data>
+  <data name="Feature.Roles" xml:space="preserve"><value>الأدوار</value></data>
+  <data name="Feature.Settings" xml:space="preserve"><value>الإعدادات</value></data>
+</root>

@@ -1,0 +1,22 @@
+﻿@page "/Error"
+@using System.Diagnostics
+@layout LoginLayout
+
+<PageTitle>Error</PageTitle>
+
+<h1 class="h4 text-danger">An error occurred while processing your request.</h1>
+@if (ShowRequestId)
+{
+    <p class="small text-body-secondary">Request ID: <code>@RequestId</code></p>
+}
+<a class="btn btn-primary" href="/">Home</a>
+
+@code {
+    [CascadingParameter] private HttpContext? HttpContext { get; set; }
+
+    [PersistentState] public string? RequestId { get; set; }
+
+    private bool ShowRequestId => !string.IsNullOrEmpty(RequestId);
+
+    protected override void OnInitialized() => RequestId ??= Activity.Current?.Id ?? HttpContext?.TraceIdentifier;
+}

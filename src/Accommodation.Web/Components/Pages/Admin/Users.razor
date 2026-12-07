@@ -1,0 +1,123 @@
+@page "/admin/users"
+@attribute [Authorize(Policy = "Users.View")]
+@inject AccommodationApiClient Api
+@inject IStringLocalizer<SharedResource> L
+
+<PageHeader Title="@L["Users"]">
+    <Actions>
+        <AuthorizeView Policy="Users.Edit">
+            <a class="btn btn-primary" href="/admin/users/new"><i class="bi bi-plus-lg me-1" aria-hidden="true"></i>@L["NewUser"]</a>
+        </AuthorizeView>
+    </Actions>
+</PageHeader>
+
+<div class="card mb-3">
+    <div class="card-body filter-bar">
+        <div>
+            <label class="form-label small" for="search">@L["Search"]</label>
+            <input id="search" class="form-control" placeholder="@L["SearchHint"]" @bind="_filter.Search" @bind:event="oninput" @bind:after="DebouncedLoadAsync" />
+        </div>
+        <div>
+            <label class="form-label small" for="role">@L["Role"]</label>
+            <select id="role" class="form-select" @bind="_filter.Role" @bind:after="LoadAsync">
+                <option value="">@L["AnyRole"]</option>
+                @foreach (var r in _roles) { <option value="@r.Name">@r.Name</option> }
+            </select>
+        </div>
+        <div>
+            <label class="form-label small" for="active">@L["Status"]</label>
+            <select id="active" class="form-select" @bind="_active" @bind:after="LoadAsync">
+                <option value="">@L["All"]</option>
+                <option value="true">@L["Active"]</option>
+                <option value="false">@L["Inactive"]</option>
+            </select>
+        </div>
+        <button type="button" class="btn btn-outline-secondary" @onclick="ClearAsync">@L["ClearFilters"]</button>
+    </div>
+</div>
+
+@if (_result is null)
+{
+    <Loading />
+}
+else if (!_result.Ok)
+{
+    <ApiError Status="_result.Status" Message="@_result.Message" OnRetry="LoadAsync" />
+}
+else if (_result.Value!.TotalCount == 0)
+{
+    <EmptyState Icon="bi-person-badge" Title="@L["NoUsers"]" Text="@L["NoUsersHint"]" />
+}
+else
+{
+    var page = _result.Value!;
+    <div class="card table-card">
+        <div class="table-responsive">
+            <QuickGrid Items="page.Items.AsQueryable()" Theme="bootstrap" Class="table table-hover align-middle mb-0">
+                <PropertyColumn Property="@(u => u.EmployeeNumber)" Title="@L["EmployeeNumber"]" Sortable="true" Class="ltr" />
+                <PropertyColumn Property="@(u => u.FullName)" Title="@L["FullName"]" Sortable="true" />
+                <PropertyColumn Property="@(u => u.Email)" Title="@L["Email"]" Class="ltr" />
+                <TemplateColumn Title="@L["Roles"]">
+                    @foreach (var r in context.Roles) { <span class="badge text-bg-light border me-1">@r</span> }
+                </TemplateColumn>
+                <TemplateColumn Title="@L["BuildingAccess"]">
+                    @if (context.AllBuildings) { <span class="badge text-bg-primary">@L["AllBuildings"]</span> }
+                    else { foreach (var b in context.Buildings) { <span class="badge text-bg-secondary me-1 ltr">@b</span> } }
+                </TemplateColumn>
+                <TemplateColumn Title="@L["Status"]"><StatusBadge Active="context.IsActive" Small="true" /></TemplateColumn>
+                <TemplateColumn Title="@L["LastLogin"]"><DateText Offset="context.LastLoginAt" Format="g" Empty="@L["Never"]" /></TemplateColumn>
+                <TemplateColumn Class="text-end">
+                    <a class="btn btn-sm btn-outline-primary" href="/admin/users/@context.Id">@L["Open"]</a>
+                </TemplateColumn>
+            </QuickGrid>
+        </div>
+        <div class="paginator">
+            <span>@string.Format(L["Showing"], page.Items.Count, page.TotalCount)</span>
+            <div class="d-flex gap-1">
+                <button type="button" @onclick="() => PageAsync(-1)" disabled="@(page.Skip == 0)" aria-label="@L["Back"]"><i class="bi bi-chevron-left flip-rtl"></i></button>
+                <button type="button" @onclick="() => PageAsync(1)" disabled="@(page.Skip + page.Take >= page.TotalCount)" aria-label="@L["Open"]"><i class="bi bi-chevron-right flip-rtl"></i></button>
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    private readonly UserFilter _filter = new() { Take = 25 };
+    private ApiResult<PagedResult<UserDto>>? _result;
+    private List<RoleDto> _roles = [];
+    private string _active = "";
+    private CancellationTokenSource? _debounce;
+
+    protected override async Task OnInitializedAsync()
+    {
+        _roles = await Api.GetRolesAsync();
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        _filter.IsActive = bool.TryParse(_active, out var a) ? a : null;
+        _filter.Skip = 0;
+        _result = await Api.GetUsersAsync(_filter);
+    }
+
+    private async Task PageAsync(int direction)
+    {
+        _filter.Skip = Math.Max(0, _filter.Skip + direction * _filter.Take);
+        _result = await Api.GetUsersAsync(_filter);
+    }
+
+    private async Task DebouncedLoadAsync()
+    {
+        _debounce?.Cancel();
+        var cts = _debounce = new CancellationTokenSource();
+        try { await Task.Delay(300, cts.Token); } catch (TaskCanceledException) { return; }
+        await LoadAsync();
+    }
+
+    private async Task ClearAsync()
+    {
+        _filter.Search = null; _filter.Role = null; _active = "";
+        await LoadAsync();
+    }
+}

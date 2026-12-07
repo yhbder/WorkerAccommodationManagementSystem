@@ -1,0 +1,100 @@
+@page "/inventory"
+@attribute [Authorize(Policy = "Inventory.View")]
+@inject AccommodationApiClient Api
+@inject IStringLocalizer<SharedResource> L
+
+<PageHeader Title="@L["Inventory"]" Subtitle="@L["Buildings"]">
+    <Actions>
+        <button type="button" class="btn btn-outline-secondary" @onclick="LoadAsync" aria-label="@L["Refresh"]"><i class="bi bi-arrow-clockwise" aria-hidden="true"></i></button>
+    </Actions>
+</PageHeader>
+
+@if (_buildings is null)
+{
+    <Loading />
+}
+else if (_buildings.Count == 0)
+{
+    <EmptyState Icon="bi-buildings" Title="@L["NoBuildings"]" Text="@L["NoBuildingsHint"]" />
+}
+else
+{
+    <div class="row g-3 mb-4">
+        @foreach (var b in _buildings)
+        {
+            var reserved = Math.Max(0, b.TotalBeds - b.OccupiedBeds - b.AvailableBeds - b.BedsUnderMaintenance - b.OutOfServiceBeds);
+            <div class="col-md-6 col-xl-4">
+                <a class="card h-100 text-decoration-none text-body" href="/inventory/@b.Id">
+                    <div class="card-body">
+                        <div class="d-flex align-items-start gap-3">
+                            <span class="kpi-icon bg-primary-subtle text-primary"><i class="bi bi-building" aria-hidden="true"></i></span>
+                            <div class="min-w-0 flex-grow-1">
+                                <div class="fw-semibold"><span class="ltr">@b.Code</span> · @b.Name</div>
+                                <div class="small text-body-secondary">@b.SiteName · @b.TotalRooms @L["Rooms"] · @b.TotalBeds @L["Beds"]</div>
+                            </div>
+                            <i class="bi bi-chevron-right flip-rtl text-body-secondary" aria-hidden="true"></i>
+                        </div>
+                        <div class="progress-stacked mt-3" style="height: 10px;">
+                            <Segment Count="b.OccupiedBeds" Total="b.TotalBeds" Css="status-occupied" />
+                            <Segment Count="reserved" Total="b.TotalBeds" Css="status-reserved" />
+                            <Segment Count="b.AvailableBeds" Total="b.TotalBeds" Css="status-available" />
+                            <Segment Count="b.BedsUnderMaintenance" Total="b.TotalBeds" Css="status-maintenance" />
+                            <Segment Count="b.OutOfServiceBeds" Total="b.TotalBeds" Css="status-out-of-service" />
+                        </div>
+                        <div class="d-flex flex-wrap gap-3 mt-2 small">
+                            <span><span class="status-dot status-occupied"></span> @L["Occupied"] <span class="ltr fw-semibold">@b.OccupiedBeds</span></span>
+                            <span><span class="status-dot status-available"></span> @L["Available"] <span class="ltr fw-semibold">@b.AvailableBeds</span></span>
+                            <span><span class="status-dot status-maintenance"></span> @L["UnderMaintenance"] <span class="ltr fw-semibold">@b.BedsUnderMaintenance</span></span>
+                            <span><span class="status-dot status-out-of-service"></span> @L["OutOfService"] <span class="ltr fw-semibold">@b.OutOfServiceBeds</span></span>
+                        </div>
+                    </div>
+                </a>
+            </div>
+        }
+    </div>
+
+    <div class="card table-card">
+        <div class="card-header fw-semibold">@L["InventoryReports"]</div>
+        @if (_reports is null)
+        {
+            <Loading />
+        }
+        else if (_reports.Count == 0)
+        {
+            <div class="card-body text-body-secondary">@L["NoInventoryReports"]</div>
+        }
+        else
+        {
+            <div class="table-responsive">
+                <QuickGrid Items="_reports.AsQueryable()" Pagination="_pager" Theme="bootstrap" Class="table table-hover align-middle mb-0">
+                    <TemplateColumn Title="@L["CountedAt"]" SortBy="GridSort<InventoryReportDto>.ByDescending(r => r.CountedAt)"><DateText Offset="context.CountedAt" Format="g" /></TemplateColumn>
+                    <PropertyColumn Property="@(r => r.BuildingCode)" Title="@L["Building"]" Sortable="true" Class="ltr" />
+                    <PropertyColumn Property="@(r => r.RoomNumber)" Title="@L["Room"]" Class="ltr" />
+                    <PropertyColumn Property="@(r => r.CountedBy)" Title="@L["CountedBy"]" />
+                    <PropertyColumn Property="@(r => r.BedsCounted)" Title="@L["BedsCounted"]" Align="Align.End" />
+                    <TemplateColumn Title="@L["Discrepancies"]" Align="Align.End">
+                        <span class="@(context.Discrepancies > 0 ? "text-danger fw-semibold" : "")">@context.Discrepancies</span>
+                    </TemplateColumn>
+                    <TemplateColumn Title="@L["Status"]">
+                        <span class="chip chip-sm @(context.Resolved ? "status-available" : "status-reserved")">@(context.Resolved ? L["Resolved"] : L["Unresolved"])</span>
+                    </TemplateColumn>
+                </QuickGrid>
+            </div>
+            <Paginator State="_pager" />
+        }
+    </div>
+}
+
+@code {
+    private List<BuildingDto>? _buildings;
+    private List<InventoryReportDto>? _reports;
+    private readonly PaginationState _pager = new() { ItemsPerPage = 10 };
+
+    protected override Task OnInitializedAsync() => LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        _buildings = await Api.GetMyBuildingsAsync();
+        _reports = await Api.GetInventoryReportsAsync();
+    }
+}

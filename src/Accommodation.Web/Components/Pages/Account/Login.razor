@@ -1,0 +1,103 @@
+@page "/login"
+@layout LoginLayout
+@attribute [AllowAnonymous]
+@inject AccountService Account
+@inject NavigationManager Nav
+@inject IStringLocalizer<SharedResource> L
+
+@* Interactive sign-in. The API returns tokens (or an MFA challenge for administrators); the tokens are parked
+   server side under a one-time ticket and /auth/establish turns that ticket into the session cookie. *@
+<PageTitle>@L["SignIn"] · @L["AppName"]</PageTitle>
+<h1 class="h4 mb-4 text-center">@L["SignIn"]</h1>
+
+@if (Expired is not null && _errorKey is null && _mfaToken is null)
+{
+    <div class="alert alert-warning py-2">@L["Login.SessionExpired"]</div>
+}
+
+@if (_mfaToken is null)
+{
+    <EditForm Model="Input" OnValidSubmit="SignInAsync" FormName="login">
+        <DataAnnotationsValidator />
+        <div class="mb-3">
+            <label class="form-label" for="user">@L["EmailOrEmployeeNumber"]</label>
+            <InputText id="user" class="form-control form-control-lg ltr" @bind-Value="Input.User" autocomplete="username" autofocus />
+            <ValidationMessage For="() => Input.User" />
+        </div>
+        <div class="mb-3">
+            <label class="form-label" for="pwd">@L["Password"]</label>
+            <div class="input-group input-group-lg">
+                <InputText id="pwd" type="@(_showPassword ? "text" : "password")" class="form-control ltr" @bind-Value="Input.Password" autocomplete="current-password" />
+                <button type="button" class="btn btn-outline-secondary" @onclick="() => _showPassword = !_showPassword" aria-label="@L["ShowPassword"]">
+                    <i class="bi @(_showPassword ? "bi-eye-slash" : "bi-eye")" aria-hidden="true"></i>
+                </button>
+            </div>
+            <ValidationMessage For="() => Input.Password" />
+        </div>
+        @if (_errorKey is not null) { <div class="alert alert-danger py-2">@L[_errorKey]</div> }
+        <button type="submit" class="btn btn-primary btn-lg w-100" disabled="@_busy">
+            @if (_busy) { <span class="spinner-border spinner-border-sm me-2"></span> }
+            @L["SignIn"]
+        </button>
+        <div class="text-center mt-3"><a href="/forgot-password">@L["ForgotPassword"]</a></div>
+    </EditForm>
+}
+else
+{
+    <p class="text-center text-body-secondary">@L["EnterMfaCode"]</p>
+    <input class="form-control form-control-lg text-center fs-2 mb-3 ltr" inputmode="numeric" autocomplete="one-time-code" maxlength="6"
+           @bind="_code" @bind:event="oninput" @onkeydown="OnCodeKey" autofocus />
+    @if (_errorKey is not null) { <div class="alert alert-danger py-2">@L[_errorKey]</div> }
+    <button type="button" class="btn btn-primary btn-lg w-100" @onclick="MfaAsync" disabled="@(_busy || (_code?.Length ?? 0) < 6)">
+        @if (_busy) { <span class="spinner-border spinner-border-sm me-2"></span> }
+        @L["Verify"]
+    </button>
+    <button type="button" class="btn btn-link w-100 mt-2" @onclick="() => { _mfaToken = null; _errorKey = null; }">@L["BackToSignIn"]</button>
+}
+
+@code {
+    [SupplyParameterFromQuery] public string? ReturnUrl { get; set; }
+    [SupplyParameterFromQuery] public string? Expired { get; set; }
+
+    private LoginModel Input { get; } = new();
+    private string? _errorKey, _mfaToken, _code;
+    private bool _busy, _showPassword;
+
+    private async Task SignInAsync()
+    {
+        _busy = true; _errorKey = null;
+        var r = await Account.LoginAsync(Input.User.Trim(), Input.Password);
+        _busy = false;
+        if (r.MfaRequired) { _mfaToken = r.MfaToken; return; }
+        if (!r.Succeeded) { _errorKey = r.ErrorKey ?? "Login.InvalidCredentials"; return; }
+        Establish(r.Ticket!);
+    }
+
+    private async Task MfaAsync()
+    {
+        if (_busy || (_code?.Length ?? 0) < 6) return;
+        _busy = true; _errorKey = null;
+        var r = await Account.CompleteMfaAsync(_mfaToken!, _code ?? "");
+        _busy = false;
+        if (!r.Succeeded) { _errorKey = r.ErrorKey ?? "Login.InvalidCode"; return; }
+        Establish(r.Ticket!);
+    }
+
+    private Task OnCodeKey(KeyboardEventArgs e) => e.Key == "Enter" ? MfaAsync() : Task.CompletedTask;
+
+    private void Establish(string ticket)
+    {
+        var target = AuthEndpoints.SafeLocal(ReturnUrl);
+        if (target.StartsWith("/login")) target = "/";
+        Nav.NavigateTo($"/auth/establish?ticket={Uri.EscapeDataString(ticket)}&returnUrl={Uri.EscapeDataString(target)}", forceLoad: true);
+    }
+
+    public sealed class LoginModel
+    {
+        [Required(ErrorMessageResourceType = typeof(ValidationText), ErrorMessageResourceName = nameof(ValidationText.Required))]
+        public string User { get; set; } = "";
+
+        [Required(ErrorMessageResourceType = typeof(ValidationText), ErrorMessageResourceName = nameof(ValidationText.Required))]
+        public string Password { get; set; } = "";
+    }
+}

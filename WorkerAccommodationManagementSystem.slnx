@@ -3,6 +3,7 @@
     <Project Path="src/Accommodation.Api/Accommodation.Api.csproj" />
     <Project Path="src/Accommodation.Contracts/Accommodation.Contracts.csproj" />
     <Project Path="src/Accommodation.Mobile/Accommodation.Mobile.csproj" />
+    <Project Path="src/Accommodation.Web/Accommodation.Web.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/Accommodation.Api.Tests/Accommodation.Api.Tests.csproj" />

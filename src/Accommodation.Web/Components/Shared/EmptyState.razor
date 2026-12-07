@@ -1,0 +1,14 @@
+@* Centered icon + title + text, with optional actions. Used for empty lists, access denied, not found. *@
+<div class="empty-state text-center py-5">
+    <div class="empty-state-icon"><i class="bi @Icon" aria-hidden="true"></i></div>
+    <h2 class="h5 mt-3 mb-1">@Title</h2>
+    @if (!string.IsNullOrWhiteSpace(Text)) { <p class="text-body-secondary mb-3">@Text</p> }
+    @ChildContent
+</div>
+
+@code {
+    [Parameter] public string Icon { get; set; } = "bi-inbox";
+    [Parameter] public string? Title { get; set; }
+    [Parameter] public string? Text { get; set; }
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+}

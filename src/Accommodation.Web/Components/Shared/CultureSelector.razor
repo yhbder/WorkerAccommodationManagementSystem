@@ -1,0 +1,25 @@
+@inject NavigationManager Nav
+@inject IStringLocalizer<SharedResource> L
+
+@* "English | العربية" segmented control. Switching sets the culture cookie at /culture/set and reloads the
+   document, so App.razor picks the matching Bootstrap build and the circuit restarts under the new culture. *@
+<div class="btn-group" role="group" aria-label="@L["Language"]">
+    @foreach (var c in Localization.Supported)
+    {
+        var active = c.Name == CultureInfo.CurrentUICulture.Name;
+        <button type="button" class="btn @(active ? "btn-primary" : "btn-outline-primary") @(Compact ? "btn-sm" : "")"
+                disabled="@active" @onclick="() => Switch(c.Name)">
+            @c.NativeName
+        </button>
+    }
+</div>
+
+@code {
+    [Parameter] public bool Compact { get; set; }
+
+    private void Switch(string culture)
+    {
+        var returnUrl = "/" + Nav.ToBaseRelativePath(Nav.Uri);
+        Nav.NavigateTo($"/culture/set?culture={Uri.EscapeDataString(culture)}&returnUrl={Uri.EscapeDataString(returnUrl)}", forceLoad: true);
+    }
+}

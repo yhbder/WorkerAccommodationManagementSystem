@@ -1,0 +1,207 @@
+using System.Net.Http.Json;
+using Accommodation.Contracts.Admin;
+using Accommodation.Contracts.Auth;
+using Accommodation.Contracts.Common;
+using Accommodation.Contracts.Dashboard;
+using Accommodation.Contracts.Inventory;
+using Accommodation.Contracts.Maintenance;
+using Accommodation.Contracts.Reports;
+using Accommodation.Contracts.Workers;
+
+namespace Accommodation.Web.Services.Api;
+
+/// <summary>
+/// Typed client over the shared Web API, scoped per circuit. The BearerTokenHandler adds the session's
+/// token and refreshes it; this class only knows routes and DTOs (shared through Accommodation.Contracts).
+/// Reads return the value (or null on failure); writes return an ApiResult the form can show.
+/// </summary>
+public sealed class AccommodationApiClient(HttpClient http)
+{
+    public Uri BaseAddress => http.BaseAddress!;
+
+    // ---- Me / dashboard ---------------------------------------------------------------------------
+    public Task<UserProfileDto?> GetMeAsync(CancellationToken ct = default) => GetAsync<UserProfileDto>("api/me", ct);
+
+    public Task<ApiResult<DashboardSummaryDto>> GetDashboardAsync(string? buildingCode = null, CancellationToken ct = default) =>
+        GetResultAsync<DashboardSummaryDto>($"api/dashboard/summary{Query(("buildingCode", buildingCode))}", ct);
+
+    // ---- Inventory ----------------------------------------------------------------------------------
+    public async Task<List<BuildingDto>> GetMyBuildingsAsync(CancellationToken ct = default) =>
+        await GetAsync<List<BuildingDto>>("api/buildings/mine", ct) ?? [];
+
+    public Task<ApiResult<BuildingSnapshotDto>> GetBuildingSnapshotAsync(Guid buildingId, CancellationToken ct = default) =>
+        GetResultAsync<BuildingSnapshotDto>($"api/inventory/buildings/{buildingId}/snapshot", ct);
+
+    public async Task<List<InventoryReportDto>> GetInventoryReportsAsync(string? buildingCode = null, CancellationToken ct = default) =>
+        await GetAsync<List<InventoryReportDto>>($"api/inventory/reports{Query(("buildingCode", buildingCode))}", ct) ?? [];
+
+    // ---- Maintenance --------------------------------------------------------------------------------
+    public Task<ApiResult<PagedResult<MaintenanceListItemDto>>> GetMaintenanceAsync(MaintenanceFilter filter, CancellationToken ct = default) =>
+        GetResultAsync<PagedResult<MaintenanceListItemDto>>($"api/maintenance?{filter.ToQuery()}", ct);
+
+    public Task<ApiResult<MaintenanceRequestDto>> GetMaintenanceAsync(Guid id, CancellationToken ct = default) =>
+        GetResultAsync<MaintenanceRequestDto>($"api/maintenance/{id}", ct);
+
+    public Task<ApiResult<MaintenanceRequestDto>> CreateMaintenanceAsync(CreateMaintenanceRequest request, CancellationToken ct = default) =>
+        SendAsync<CreateMaintenanceRequest, MaintenanceRequestDto>(HttpMethod.Post, "api/maintenance", request, Guid.NewGuid(), ct);
+
+    public Task<ApiResult<MaintenanceRequestDto>> ChangeMaintenanceStatusAsync(Guid id, ChangeMaintenanceStatusRequest request, CancellationToken ct = default) =>
+        SendAsync<ChangeMaintenanceStatusRequest, MaintenanceRequestDto>(HttpMethod.Post, $"api/maintenance/{id}/status", request, Guid.NewGuid(), ct);
+
+    public async Task<List<LookupDto>> GetTechniciansAsync(CancellationToken ct = default) =>
+        await GetAsync<List<LookupDto>>("api/maintenance/technicians", ct) ?? [];
+
+    // ---- Workers ------------------------------------------------------------------------------------
+    public Task<ApiResult<PagedResult<WorkerDto>>> GetWorkersAsync(string? search, string? buildingCode, int skip, int take, CancellationToken ct = default) =>
+        GetResultAsync<PagedResult<WorkerDto>>($"api/workers{Query(("search", search), ("buildingCode", buildingCode), ("skip", skip.ToString()), ("take", take.ToString()))}", ct);
+
+    public Task<ApiResult<WorkerDto>> GetWorkerAsync(Guid id, CancellationToken ct = default) =>
+        GetResultAsync<WorkerDto>($"api/workers/{id}", ct);
+
+    public Task<ApiResult<WorkerDto>> CreateWorkerAsync(SaveWorkerRequest request, CancellationToken ct = default) =>
+        SendAsync<SaveWorkerRequest, WorkerDto>(HttpMethod.Post, "api/workers", request, Guid.NewGuid(), ct);
+
+    public Task<ApiResult<WorkerDto>> UpdateWorkerAsync(Guid id, SaveWorkerRequest request, CancellationToken ct = default) =>
+        SendAsync<SaveWorkerRequest, WorkerDto>(HttpMethod.Put, $"api/workers/{id}", request, null, ct);
+
+    public Task<ApiResult<WorkerDto>> AssignBedAsync(Guid workerId, AssignBedRequest request, CancellationToken ct = default) =>
+        SendAsync<AssignBedRequest, WorkerDto>(HttpMethod.Post, $"api/workers/{workerId}/bed", request, Guid.NewGuid(), ct);
+
+    public Task<ApiResult<Unit>> DeactivateWorkerAsync(Guid workerId, CancellationToken ct = default) =>
+        SendAsync<Unit>(HttpMethod.Delete, $"api/workers/{workerId}", ct);
+
+    public async Task<List<EmployerDto>> GetEmployersAsync(CancellationToken ct = default) =>
+        await GetAsync<List<EmployerDto>>("api/employers", ct) ?? [];
+
+    // ---- Reports (produced by the API; the browser only downloads) ----------------------------------
+    public async Task<List<ReportDefinitionDto>> GetReportDefinitionsAsync(CancellationToken ct = default) =>
+        await GetAsync<List<ReportDefinitionDto>>("api/reports", ct) ?? [];
+
+    public sealed record ReportFile(byte[] Bytes, string FileName, string ContentType);
+
+    public async Task<ApiResult<ReportFile>> DownloadReportAsync(string name, string format, IDictionary<string, string> parameters, CancellationToken ct = default)
+    {
+        var query = string.Join('&', parameters
+            .Where(p => !string.IsNullOrWhiteSpace(p.Value))
+            .Select(p => $"{Uri.EscapeDataString(p.Key)}={Uri.EscapeDataString(p.Value)}")
+            .Append($"format={Uri.EscapeDataString(format)}"));
+        try
+        {
+            using var resp = await http.GetAsync($"api/reports/{Uri.EscapeDataString(name)}?{query}", HttpCompletionOption.ResponseHeadersRead, ct);
+            if (!resp.IsSuccessStatusCode) return await ApiResult<ReportFile>.FromAsync(resp, ct);
+
+            var bytes = await resp.Content.ReadAsByteArrayAsync(ct);
+            var fileName = resp.Content.Headers.ContentDisposition?.FileNameStar
+                           ?? resp.Content.Headers.ContentDisposition?.FileName?.Trim('"')
+                           ?? $"{name}-{DateTime.Now:yyyyMMdd-HHmm}.{format}";
+            var contentType = resp.Content.Headers.ContentType?.MediaType ?? "application/octet-stream";
+            return new ApiResult<ReportFile>(new ReportFile(bytes, fileName, contentType), (int)resp.StatusCode, null, null, null);
+        }
+        catch (HttpRequestException) { return ApiResult<ReportFile>.Unreachable(); }
+        catch (TaskCanceledException) when (!ct.IsCancellationRequested) { return ApiResult<ReportFile>.Unreachable(); }
+    }
+
+    // ---- Administration: users ----------------------------------------------------------------------
+    public Task<ApiResult<PagedResult<UserDto>>> GetUsersAsync(UserFilter filter, CancellationToken ct = default) =>
+        GetResultAsync<PagedResult<UserDto>>($"api/admin/users?{filter.ToQuery()}", ct);
+
+    public Task<ApiResult<UserDto>> GetUserAsync(Guid id, CancellationToken ct = default) =>
+        GetResultAsync<UserDto>($"api/admin/users/{id}", ct);
+
+    public Task<ApiResult<UserDto>> CreateUserAsync(CreateUserRequest request, CancellationToken ct = default) =>
+        SendAsync<CreateUserRequest, UserDto>(HttpMethod.Post, "api/admin/users", request, Guid.NewGuid(), ct);
+
+    public Task<ApiResult<UserDto>> UpdateUserAsync(Guid id, UpdateUserRequest request, CancellationToken ct = default) =>
+        SendAsync<UpdateUserRequest, UserDto>(HttpMethod.Put, $"api/admin/users/{id}", request, null, ct);
+
+    public Task<ApiResult<UserDto>> SetUserRolesAsync(Guid id, SetUserRolesRequest request, CancellationToken ct = default) =>
+        SendAsync<SetUserRolesRequest, UserDto>(HttpMethod.Put, $"api/admin/users/{id}/roles", request, null, ct);
+
+    public Task<ApiResult<UserDto>> SetUserBuildingsAsync(Guid id, SetUserBuildingsRequest request, CancellationToken ct = default) =>
+        SendAsync<SetUserBuildingsRequest, UserDto>(HttpMethod.Put, $"api/admin/users/{id}/buildings", request, null, ct);
+
+    public Task<ApiResult<UserDto>> SetUserActiveAsync(Guid id, bool isActive, CancellationToken ct = default) =>
+        SendAsync<SetUserActiveRequest, UserDto>(HttpMethod.Put, $"api/admin/users/{id}/active", new SetUserActiveRequest(isActive), null, ct);
+
+    public Task<ApiResult<Unit>> SetUserPasswordAsync(Guid id, string newPassword, CancellationToken ct = default) =>
+        SendAsync<SetPasswordRequest, Unit>(HttpMethod.Put, $"api/admin/users/{id}/password", new SetPasswordRequest(newPassword), null, ct);
+
+    // ---- Administration: roles & permissions ---------------------------------------------------------
+    public async Task<List<RoleDto>> GetRolesAsync(CancellationToken ct = default) =>
+        await GetAsync<List<RoleDto>>("api/admin/roles", ct) ?? [];
+
+    public Task<ApiResult<RoleDto>> GetRoleAsync(Guid id, CancellationToken ct = default) =>
+        GetResultAsync<RoleDto>($"api/admin/roles/{id}", ct);
+
+    public async Task<List<PermissionDto>> GetPermissionsAsync(CancellationToken ct = default) =>
+        await GetAsync<List<PermissionDto>>("api/admin/permissions", ct) ?? [];
+
+    public Task<ApiResult<RoleDto>> CreateRoleAsync(SaveRoleRequest request, CancellationToken ct = default) =>
+        SendAsync<SaveRoleRequest, RoleDto>(HttpMethod.Post, "api/admin/roles", request, Guid.NewGuid(), ct);
+
+    public Task<ApiResult<RoleDto>> UpdateRoleAsync(Guid id, SaveRoleRequest request, CancellationToken ct = default) =>
+        SendAsync<SaveRoleRequest, RoleDto>(HttpMethod.Put, $"api/admin/roles/{id}", request, null, ct);
+
+    public Task<ApiResult<Unit>> DeleteRoleAsync(Guid id, CancellationToken ct = default) =>
+        SendAsync<Unit>(HttpMethod.Delete, $"api/admin/roles/{id}", ct);
+
+    // ---- Helpers --------------------------------------------------------------------------------------
+    /// <summary>Attachment URLs come back relative to the API host; resolve them before binding an img src.</summary>
+    public string? AbsoluteUrl(string? relativeOrAbsolute)
+    {
+        if (string.IsNullOrWhiteSpace(relativeOrAbsolute)) return null;
+        return Uri.TryCreate(relativeOrAbsolute, UriKind.Absolute, out var abs)
+            ? abs.ToString()
+            : new Uri(BaseAddress, relativeOrAbsolute).ToString();
+    }
+
+    private static string Query(params (string Key, string? Value)[] parts)
+    {
+        var q = string.Join('&', parts.Where(p => !string.IsNullOrWhiteSpace(p.Value))
+            .Select(p => $"{p.Key}={Uri.EscapeDataString(p.Value!)}"));
+        return q.Length == 0 ? "" : "?" + q;
+    }
+
+    private async Task<T?> GetAsync<T>(string url, CancellationToken ct)
+    {
+        try { return await http.GetFromJsonAsync<T>(url, ApiJson.Options, ct); }
+        catch (HttpRequestException) { return default; }
+        catch (TaskCanceledException) when (!ct.IsCancellationRequested) { return default; }
+    }
+
+    private async Task<ApiResult<T>> GetResultAsync<T>(string url, CancellationToken ct)
+    {
+        try
+        {
+            using var resp = await http.GetAsync(url, ct);
+            return await ApiResult<T>.FromAsync(resp, ct);
+        }
+        catch (HttpRequestException) { return ApiResult<T>.Unreachable(); }
+        catch (TaskCanceledException) when (!ct.IsCancellationRequested) { return ApiResult<T>.Unreachable(); }
+    }
+
+    private async Task<ApiResult<TResponse>> SendAsync<TRequest, TResponse>(HttpMethod method, string url, TRequest body, Guid? idempotencyKey, CancellationToken ct)
+    {
+        try
+        {
+            using var msg = new HttpRequestMessage(method, url) { Content = JsonContent.Create(body, options: ApiJson.Options) };
+            if (idempotencyKey is { } key) msg.Headers.Add("Idempotency-Key", key.ToString());
+            using var resp = await http.SendAsync(msg, ct);
+            return await ApiResult<TResponse>.FromAsync(resp, ct);
+        }
+        catch (HttpRequestException) { return ApiResult<TResponse>.Unreachable(); }
+        catch (TaskCanceledException) when (!ct.IsCancellationRequested) { return ApiResult<TResponse>.Unreachable(); }
+    }
+
+    private async Task<ApiResult<TResponse>> SendAsync<TResponse>(HttpMethod method, string url, CancellationToken ct)
+    {
+        try
+        {
+            using var msg = new HttpRequestMessage(method, url);
+            using var resp = await http.SendAsync(msg, ct);
+            return await ApiResult<TResponse>.FromAsync(resp, ct);
+        }
+        catch (HttpRequestException) { return ApiResult<TResponse>.Unreachable(); }
+        catch (TaskCanceledException) when (!ct.IsCancellationRequested) { return ApiResult<TResponse>.Unreachable(); }
+    }
+}

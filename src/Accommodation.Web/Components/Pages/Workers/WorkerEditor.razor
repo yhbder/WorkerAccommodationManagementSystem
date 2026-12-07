@@ -1,0 +1,123 @@
+@inject AccommodationApiClient Api
+@inject ToastService Toasts
+@inject IStringLocalizer<SharedResource> L
+
+@* Create / edit a worker's master data in a modal. *@
+<Modal Open="_open" OpenChanged="v => _open = v" Title="@(_id is null ? L["NewWorker"] : L["EditWorker"])" Size="modal-lg">
+    <ChildContent>
+        <EditForm EditContext="_ctx" OnValidSubmit="SaveAsync" FormName="worker" id="worker-form">
+            <DataAnnotationsValidator />
+            <div class="row g-3">
+                <div class="col-md-6">
+                    <label class="form-label" for="w-emp">@L["EmployeeNumber"]</label>
+                    <InputText id="w-emp" class="form-control ltr" @bind-Value="Model.EmployeeNumber" />
+                    <ValidationMessage For="() => Model.EmployeeNumber" />
+                </div>
+                <div class="col-md-6">
+                    <label class="form-label" for="w-name">@L["FullName"]</label>
+                    <InputText id="w-name" class="form-control" @bind-Value="Model.FullName" />
+                    <ValidationMessage For="() => Model.FullName" />
+                </div>
+                <div class="col-md-6">
+                    <label class="form-label" for="w-emp2">@L["Employer"]</label>
+                    <InputSelect id="w-emp2" class="form-select" @bind-Value="Model.EmployerId">
+                        <option value="">@L["Select"]…</option>
+                        @foreach (var e in Employers) { <option value="@e.Id">@e.Code · @e.Name</option> }
+                    </InputSelect>
+                    <ValidationMessage For="() => Model.EmployerId" />
+                </div>
+                <div class="col-md-6">
+                    <label class="form-label" for="w-nat">@L["Nationality"] <span class="text-body-secondary small">(@L["Optional"])</span></label>
+                    <InputText id="w-nat" class="form-control" @bind-Value="Model.Nationality" />
+                </div>
+                <div class="col-md-6">
+                    <label class="form-label" for="w-id">@L["NationalId"]</label>
+                    <InputText id="w-id" class="form-control ltr" @bind-Value="Model.NationalId" />
+                    <ValidationMessage For="() => Model.NationalId" />
+                    @if (_masked) { <div class="form-text">@L["NationalIdMasked"]</div> }
+                </div>
+                <div class="col-md-6">
+                    <label class="form-label" for="w-phone">@L["Phone"] <span class="text-body-secondary small">(@L["Optional"])</span></label>
+                    <InputText id="w-phone" class="form-control ltr" @bind-Value="Model.Phone" />
+                </div>
+                <div class="col-md-6">
+                    <label class="form-label" for="w-out">@L["ExpectedCheckOut"] <span class="text-body-secondary small">(@L["Optional"])</span></label>
+                    <InputDate id="w-out" class="form-control ltr" @bind-Value="Model.ExpectedCheckOut" />
+                </div>
+            </div>
+            @if (_error is not null) { <div class="alert alert-danger py-2 mt-3 mb-0">@_error</div> }
+        </EditForm>
+    </ChildContent>
+    <Footer>
+        <button type="button" class="btn btn-outline-secondary" @onclick="() => _open = false">@L["Cancel"]</button>
+        <button type="submit" form="worker-form" class="btn btn-primary" disabled="@_busy">
+            @if (_busy) { <span class="spinner-border spinner-border-sm me-2"></span> }
+            @L["Save"]
+        </button>
+    </Footer>
+</Modal>
+
+@code {
+    [Parameter] public List<EmployerDto> Employers { get; set; } = [];
+    [Parameter] public EventCallback OnSaved { get; set; }
+
+    private bool _open, _busy, _masked;
+    private Guid? _id;
+    private string? _error;
+    private WorkerModel Model { get; set; } = new();
+    private EditContext _ctx = new(new WorkerModel());
+
+    public void Open(WorkerDto? worker)
+    {
+        _id = worker?.Id;
+        _error = null;
+        _masked = worker?.NationalIdMasked ?? false;
+        Model = worker is null
+            ? new WorkerModel()
+            : new WorkerModel
+            {
+                EmployeeNumber = worker.EmployeeNumber, FullName = worker.FullName, EmployerId = worker.EmployerId,
+                Nationality = worker.Nationality, NationalId = worker.NationalIdMasked ? "" : worker.NationalId, Phone = worker.Phone,
+                ExpectedCheckOut = worker.ExpectedCheckOut
+            };
+        _ctx = new EditContext(Model);
+        _open = true;
+        StateHasChanged();
+    }
+
+    private async Task SaveAsync()
+    {
+        _busy = true; _error = null;
+        var request = new SaveWorkerRequest(Model.EmployerId!.Value, Model.EmployeeNumber.Trim(), Model.FullName.Trim(), Model.Nationality,
+            Model.NationalId.Trim(), Model.Phone, Model.ExpectedCheckOut);
+        var r = _id is null ? await Api.CreateWorkerAsync(request) : await Api.UpdateWorkerAsync(_id.Value, request);
+        _busy = false;
+        if (!r.Ok) { _error = r.Message; return; }
+        _open = false;
+        Toasts.Success(L["WorkerSaved"]);
+        await OnSaved.InvokeAsync();
+    }
+
+    public sealed class WorkerModel
+    {
+        [Required(ErrorMessageResourceType = typeof(ValidationText), ErrorMessageResourceName = nameof(ValidationText.Required))]
+        [MaxLength(30, ErrorMessageResourceType = typeof(ValidationText), ErrorMessageResourceName = nameof(ValidationText.MaxLength))]
+        public string EmployeeNumber { get; set; } = "";
+
+        [Required(ErrorMessageResourceType = typeof(ValidationText), ErrorMessageResourceName = nameof(ValidationText.Required))]
+        [MaxLength(200, ErrorMessageResourceType = typeof(ValidationText), ErrorMessageResourceName = nameof(ValidationText.MaxLength))]
+        public string FullName { get; set; } = "";
+
+        [Required(ErrorMessageResourceType = typeof(ValidationText), ErrorMessageResourceName = nameof(ValidationText.Required))]
+        public Guid? EmployerId { get; set; }
+
+        public string? Nationality { get; set; }
+
+        [Required(ErrorMessageResourceType = typeof(ValidationText), ErrorMessageResourceName = nameof(ValidationText.Required))]
+        [MaxLength(30, ErrorMessageResourceType = typeof(ValidationText), ErrorMessageResourceName = nameof(ValidationText.MaxLength))]
+        public string NationalId { get; set; } = "";
+
+        public string? Phone { get; set; }
+        public DateOnly? ExpectedCheckOut { get; set; }
+    }
+}

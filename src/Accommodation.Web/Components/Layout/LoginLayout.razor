@@ -1,0 +1,22 @@
+@inherits LayoutComponentBase
+@inject IStringLocalizer<SharedResource> L
+
+@* Standalone surface outside the app shell: no sidebar, no app bar. Language can be changed before signing in. *@
+<div class="login-shell">
+    <header class="d-flex justify-content-end p-3">
+        <CultureSelector Compact="true" />
+    </header>
+    <main class="login-card-wrap">
+        <div class="card login-card shadow-sm">
+            <div class="card-body p-4 p-md-5">
+                <div class="text-center mb-4">
+                    <span class="brand-mark brand-mark-lg"><i class="bi bi-buildings" aria-hidden="true"></i></span>
+                    <div class="h5 mt-3 mb-0">@L["AppName"]</div>
+                    <div class="text-body-secondary small">@L["OfficeConsole"]</div>
+                </div>
+                @Body
+            </div>
+        </div>
+    </main>
+    <ToastHost />
+</div>

@@ -1,0 +1,13 @@
+@* One slice of a Bootstrap stacked progress bar, colored by a status token. *@
+@if (Count > 0 && Total > 0)
+{
+    <div class="progress @Css" role="progressbar" style="width: @((Count * 100.0 / Total).ToString("0.##", CultureInfo.InvariantCulture))%" aria-valuenow="@Count" aria-valuemin="0" aria-valuemax="@Total">
+        <div class="progress-bar" style="background: var(--status-color);"></div>
+    </div>
+}
+
+@code {
+    [Parameter] public int Count { get; set; }
+    [Parameter] public int Total { get; set; }
+    [Parameter] public string Css { get; set; } = "";
+}
