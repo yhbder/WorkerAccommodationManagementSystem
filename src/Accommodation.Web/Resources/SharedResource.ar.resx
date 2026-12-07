@@ -588,4 +588,26 @@
   <data name="Param.includeInactive" xml:space="preserve"><value>تضمين العقود غير السارية</value></data>
   <data name="Param.expiringWithinDays" xml:space="preserve"><value>تنتهي خلال (أيام)</value></data>
   <data name="Param.days" xml:space="preserve"><value>الفترة (أيام)</value></data>
+  <data name="PublicFormTagline" xml:space="preserve"><value>الإبلاغ عن مشكلة في غرفتك</value></data>
+  <data name="ReportIssue" xml:space="preserve"><value>الإبلاغ عن مشكلة</value></data>
+  <data name="UnknownRoomCode" xml:space="preserve"><value>هذا الرمز غير معروف</value></data>
+  <data name="UnknownRoomCodeHint" xml:space="preserve"><value>امسح رمز QR الموجود على باب الغرفة مرة أخرى، أو راجع مكتب السكن.</value></data>
+  <data name="ReportReceived" xml:space="preserve"><value>شكراً، تم استلام بلاغك</value></data>
+  <data name="ReportReceivedHint" xml:space="preserve"><value>سيتولى فريق الصيانة معالجته. احتفظ بهذا الرقم المرجعي.</value></data>
+  <data name="ReportAnother" xml:space="preserve"><value>الإبلاغ عن مشكلة أخرى</value></data>
+  <data name="WhatIsWrong" xml:space="preserve"><value>ما المشكلة؟</value></data>
+  <data name="WhatIsWrongHint" xml:space="preserve"><value>صف المشكلة: ما هي، وأين، ومنذ متى.</value></data>
+  <data name="WholeRoom" xml:space="preserve"><value>الغرفة كلها</value></data>
+  <data name="BedUnusable" xml:space="preserve"><value>لا يمكن استخدام السرير</value></data>
+  <data name="YourName" xml:space="preserve"><value>اسمك</value></data>
+  <data name="YourPhone" xml:space="preserve"><value>هاتفك</value></data>
+  <data name="PublicPhotoHint" xml:space="preserve"><value>حتى {0} صور، بحد أقصى 10 م.ب. لكل صورة.</value></data>
+  <data name="SendReport" xml:space="preserve"><value>إرسال البلاغ</value></data>
+  <data name="PublicFormPrivacy" xml:space="preserve"><value>اسمك وهاتفك اختياريان ويُستخدمان فقط لمتابعة هذا البلاغ.</value></data>
+  <data name="TooManyReports" xml:space="preserve"><value>بلاغات كثيرة من هذا الجهاز؛ يرجى الانتظار دقيقة والمحاولة مجدداً.</value></data>
+  <data name="QrLabels" xml:space="preserve"><value>ملصقات QR</value></data>
+  <data name="QrLabelsHint" xml:space="preserve"><value>اطبع ملصقاً لكل باب غرفة. مسحه يفتح نموذج الإبلاغ العام عن الأعطال لتلك الغرفة.</value></data>
+  <data name="Print" xml:space="preserve"><value>طباعة</value></data>
+  <data name="ScanToReport" xml:space="preserve"><value>امسح للإبلاغ عن مشكلة في هذه الغرفة</value></data>
+  <data name="OpenPublicForm" xml:space="preserve"><value>فتح نموذج الإبلاغ العام</value></data>
 </root>

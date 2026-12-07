@@ -1,0 +1,188 @@
+@page "/report/{Token}"
+@layout PublicLayout
+@attribute [AllowAnonymous]
+@inject AccommodationApiClient Api
+@inject IStringLocalizer<SharedResource> L
+
+@* Opened from the QR code on a room door: anyone can report a fault in that room without an account. *@
+<PageTitle>@L["ReportIssue"] · @L["AppName"]</PageTitle>
+
+@if (_room is null)
+{
+    @if (_notFound)
+    {
+        <EmptyState Icon="bi-qr-code" Title="@L["UnknownRoomCode"]" Text="@L["UnknownRoomCodeHint"]" />
+    }
+    else if (_loadError is { } err)
+    {
+        <ApiError Status="err.Status" Message="@err.Message" OnRetry="LoadAsync" />
+    }
+    else { <Loading /> }
+}
+else if (_receipt is { } receipt)
+{
+    <div class="text-center">
+        <span class="kpi-icon bg-success-subtle text-success mb-3" style="width: 4rem; height: 4rem; font-size: 2rem;"><i class="bi bi-check-lg" aria-hidden="true"></i></span>
+        <h1 class="h4">@L["ReportReceived"]</h1>
+        <p class="text-body-secondary">@L["ReportReceivedHint"]</p>
+        <div class="display-6 ltr my-3">@receipt.Number</div>
+        <p class="small text-body-secondary">
+            <span class="ltr">@receipt.BuildingCode / @receipt.RoomNumber</span> · <DateText Offset="receipt.ReportedAt" Format="g" />
+            @if (receipt.Photos > 0) { <text> · @receipt.Photos @L["Photos"]</text> }
+        </p>
+        <button type="button" class="btn btn-outline-primary" @onclick="Reset">@L["ReportAnother"]</button>
+    </div>
+}
+else
+{
+    <h1 class="h4 mb-1">@L["ReportIssue"]</h1>
+    <p class="text-body-secondary mb-4">
+        <i class="bi bi-geo-alt me-1" aria-hidden="true"></i>@_room.BuildingName (<span class="ltr">@_room.BuildingCode</span>) · @L["Room"] <span class="ltr fw-semibold">@_room.RoomNumber</span> · @_room.FloorName
+    </p>
+    <EditForm Model="Model" OnValidSubmit="SubmitAsync" FormName="report-issue">
+        <DataAnnotationsValidator />
+        <div class="mb-3">
+            <label class="form-label" for="r-cat">@L["Category"]</label>
+            <InputSelect id="r-cat" class="form-select form-select-lg" @bind-Value="Model.Category">
+                @foreach (var c in Enum.GetValues<MaintenanceCategory>()) { <option value="@c">@L[$"MaintenanceCategory.{c}"]</option> }
+            </InputSelect>
+        </div>
+        <div class="mb-3">
+            <label class="form-label" for="r-desc">@L["WhatIsWrong"]</label>
+            <InputTextArea id="r-desc" class="form-control form-control-lg" rows="4" @bind-Value="Model.Description" placeholder="@L["WhatIsWrongHint"]" />
+            <ValidationMessage For="() => Model.Description" />
+        </div>
+        <div class="row g-3">
+            <div class="col-sm-6">
+                <label class="form-label" for="r-bed">@L["Bed"] <span class="text-body-secondary small">(@L["Optional"])</span></label>
+                <InputSelect id="r-bed" class="form-select form-select-lg" @bind-Value="Model.BedCode">
+                    <option value="">@L["WholeRoom"]</option>
+                    @foreach (var b in _room.BedCodes) { <option value="@b">@L["Bed"] @b</option> }
+                </InputSelect>
+            </div>
+            <div class="col-sm-6 d-flex align-items-end">
+                <div class="form-check form-switch mb-2">
+                    <InputCheckbox id="r-affects" class="form-check-input" @bind-Value="Model.AffectsBed" disabled="@string.IsNullOrEmpty(Model.BedCode)" />
+                    <label class="form-check-label" for="r-affects">@L["BedUnusable"]</label>
+                </div>
+            </div>
+            <div class="col-sm-6">
+                <label class="form-label" for="r-name">@L["YourName"] <span class="text-body-secondary small">(@L["Optional"])</span></label>
+                <InputText id="r-name" class="form-control form-control-lg" @bind-Value="Model.ReporterName" autocomplete="name" />
+                <ValidationMessage For="() => Model.ReporterName" />
+            </div>
+            <div class="col-sm-6">
+                <label class="form-label" for="r-phone">@L["YourPhone"] <span class="text-body-secondary small">(@L["Optional"])</span></label>
+                <InputText id="r-phone" class="form-control form-control-lg ltr" @bind-Value="Model.ReporterPhone" autocomplete="tel" inputmode="tel" />
+                <ValidationMessage For="() => Model.ReporterPhone" />
+            </div>
+            <div class="col-12">
+                <label class="form-label" for="r-photos">@L["Photos"] <span class="text-body-secondary small">(@L["Optional"])</span></label>
+                <InputFile id="r-photos" class="form-control form-control-lg" OnChange="OnPhotosAsync" multiple accept="image/*" />
+                <div class="form-text">@string.Format(L["PublicPhotoHint"], MaxPhotos)</div>
+                @if (_photos.Count > 0)
+                {
+                    <ul class="list-unstyled d-flex flex-wrap gap-2 mt-2 mb-0">
+                        @foreach (var p in _photos)
+                        {
+                            <li class="badge text-bg-light border d-flex align-items-center gap-1">
+                                <i class="bi bi-image" aria-hidden="true"></i><span class="ltr">@p.Name</span>
+                                <button type="button" class="btn-close btn-close-sm ms-1" aria-label="@L["RemovePhoto"]" @onclick="() => _photos.Remove(p)"></button>
+                            </li>
+                        }
+                    </ul>
+                }
+                @if (_photoError is not null) { <div class="text-danger small mt-1">@_photoError</div> }
+            </div>
+        </div>
+        @if (_error is not null) { <div class="alert alert-danger py-2 mt-3 mb-0">@_error</div> }
+        <button type="submit" class="btn btn-primary btn-lg w-100 mt-4" disabled="@_busy">
+            @if (_busy) { <span class="spinner-border spinner-border-sm me-2"></span> } else { <i class="bi bi-send me-2" aria-hidden="true"></i> }
+            @L["SendReport"]
+        </button>
+        <p class="small text-body-secondary text-center mt-3 mb-0">@L["PublicFormPrivacy"]</p>
+    </EditForm>
+}
+
+@code {
+    [Parameter] public string Token { get; set; } = "";
+
+    private const int MaxPhotos = 3;
+    private const long MaxPhotoBytes = 10 * 1024 * 1024;
+
+    private PublicRoomDto? _room;
+    private PublicIssueReceiptDto? _receipt;
+    private ApiResult<PublicRoomDto>? _loadError;
+    private bool _notFound, _busy;
+    private string? _error, _photoError;
+    private readonly List<PublicPhotoModel> _photos = [];
+    private IssueModel Model { get; set; } = new();
+
+    protected override Task OnParametersSetAsync() => LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        _room = null; _notFound = false; _loadError = null;
+        var r = await Api.GetPublicRoomAsync(Token);
+        if (r.Ok) _room = r.Value;
+        else if (r.IsNotFound) _notFound = true;
+        else _loadError = r;
+    }
+
+    private async Task OnPhotosAsync(InputFileChangeEventArgs e)
+    {
+        _photoError = null;
+        foreach (var file in e.GetMultipleFiles(MaxPhotos))
+        {
+            if (_photos.Count >= MaxPhotos) { _photoError = string.Format(L["PublicPhotoHint"], MaxPhotos); break; }
+            if (!file.ContentType.StartsWith("image/", StringComparison.OrdinalIgnoreCase)) { _photoError = string.Format(L["UnsupportedFile"], file.Name); continue; }
+            if (file.Size > MaxPhotoBytes) { _photoError = string.Format(L["FileTooLarge"], file.Name, MaxPhotoBytes / 1024 / 1024); continue; }
+            await using var stream = file.OpenReadStream(MaxPhotoBytes);
+            using var ms = new MemoryStream();
+            await stream.CopyToAsync(ms);
+            _photos.Add(new PublicPhotoModel(file.Name, file.ContentType, Convert.ToBase64String(ms.ToArray())));
+        }
+    }
+
+    private async Task SubmitAsync()
+    {
+        _busy = true; _error = null;
+        var request = new PublicIssueRequest(Model.Category, Model.Description.Trim(),
+            string.IsNullOrWhiteSpace(Model.ReporterName) ? null : Model.ReporterName.Trim(),
+            string.IsNullOrWhiteSpace(Model.ReporterPhone) ? null : Model.ReporterPhone.Trim(),
+            string.IsNullOrEmpty(Model.BedCode) ? null : Model.BedCode,
+            Model.AffectsBed && !string.IsNullOrEmpty(Model.BedCode),
+            _photos.Select(p => new PublicPhoto(p.Base64, p.ContentType, p.Name)).ToList());
+        var r = await Api.ReportPublicIssueAsync(Token, request);
+        _busy = false;
+        if (!r.Ok) { _error = r.Status == 429 ? L["TooManyReports"] : r.Message; return; }
+        _receipt = r.Value;
+    }
+
+    private void Reset()
+    {
+        _receipt = null; _error = null; _photoError = null; _photos.Clear();
+        Model = new IssueModel();
+    }
+
+    private sealed record PublicPhotoModel(string Name, string ContentType, string Base64);
+
+    public sealed class IssueModel
+    {
+        public MaintenanceCategory Category { get; set; } = MaintenanceCategory.Other;
+
+        [Required(ErrorMessageResourceType = typeof(ValidationText), ErrorMessageResourceName = nameof(ValidationText.Required))]
+        [MinLength(5, ErrorMessageResourceType = typeof(ValidationText), ErrorMessageResourceName = nameof(ValidationText.Required))]
+        [MaxLength(2000, ErrorMessageResourceType = typeof(ValidationText), ErrorMessageResourceName = nameof(ValidationText.MaxLength))]
+        public string Description { get; set; } = "";
+
+        public string BedCode { get; set; } = "";
+        public bool AffectsBed { get; set; }
+
+        [MaxLength(120, ErrorMessageResourceType = typeof(ValidationText), ErrorMessageResourceName = nameof(ValidationText.MaxLength))]
+        public string? ReporterName { get; set; }
+
+        [MaxLength(30, ErrorMessageResourceType = typeof(ValidationText), ErrorMessageResourceName = nameof(ValidationText.MaxLength))]
+        public string? ReporterPhone { get; set; }
+    }
+}

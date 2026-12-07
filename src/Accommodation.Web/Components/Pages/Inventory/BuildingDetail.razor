@@ -12,6 +12,7 @@
             <button type="button" class="btn @(_view == "rooms" ? "btn-primary" : "btn-outline-primary")" @onclick="@(() => _view = "rooms")"><i class="bi bi-grid-3x3-gap me-1" aria-hidden="true"></i>@L["Rooms"]</button>
             <button type="button" class="btn @(_view == "beds" ? "btn-primary" : "btn-outline-primary")" @onclick="@(() => _view = "beds")"><i class="bi bi-table me-1" aria-hidden="true"></i>@L["Beds"]</button>
         </div>
+        <a class="btn btn-outline-secondary" href="/inventory/@Id/qr-labels"><i class="bi bi-qr-code me-1" aria-hidden="true"></i>@L["QrLabels"]</a>
         <button type="button" class="btn btn-outline-secondary" @onclick="LoadAsync" aria-label="@L["Refresh"]"><i class="bi bi-arrow-clockwise" aria-hidden="true"></i></button>
     </Actions>
 </PageHeader>
@@ -73,7 +74,10 @@ else
                             <div class="d-flex align-items-center gap-2 mb-2">
                                 <span class="fw-semibold fs-5 ltr">@room.Number</span>
                                 <span class="small text-body-secondary">@L[$"RoomType.{room.Type}"] · @s.Floors.FirstOrDefault(f => f.Id == room.FloorId)?.Name</span>
-                                <span class="ms-auto"><StatusBadge Bed="room.Status" Small="true" /></span>
+                                <span class="ms-auto d-flex align-items-center gap-1">
+                                    @if (!string.IsNullOrEmpty(room.QrToken)) { <a class="btn btn-sm btn-link p-0 text-body-secondary" href="/report/@room.QrToken" target="_blank" rel="noopener" title="@L["OpenPublicForm"]"><i class="bi bi-qr-code" aria-hidden="true"></i></a> }
+                                    <StatusBadge Bed="room.Status" Small="true" />
+                                </span>
                             </div>
                             <div class="small text-body-secondary mb-2">@string.Format(L["BedsOfCapacity"], room.OccupiedBeds, room.Capacity)</div>
                             <div class="bed-grid">

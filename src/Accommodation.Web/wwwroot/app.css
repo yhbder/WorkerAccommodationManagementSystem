@@ -145,3 +145,11 @@ td.ltr, th.ltr { display: table-cell; }
 .timeline li::before { content: ""; position: absolute; inset-inline-start: -7px; top: .35rem; width: 12px; height: 12px; border-radius: 50%; background: var(--bs-primary); }
 
 #blazor-error-ui { display: none; }
+
+/* Printable QR door labels (/inventory/{id}/qr-labels): only the labels reach the printer. */
+@media print {
+    .app-sidebar, .app-bar, .d-print-none { display: none !important; }
+    .app-body, .app-main { padding: 0 !important; margin: 0 !important; }
+    .qr-label { break-inside: avoid; }
+    .qr-label .card { border: 1px dashed #999; }
+}

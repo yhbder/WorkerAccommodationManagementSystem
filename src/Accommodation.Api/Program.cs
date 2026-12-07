@@ -5,6 +5,8 @@ using Accommodation.Api.Data.Entities;
 using Accommodation.Api.Data.Seeding;
 using Accommodation.Api.Endpoints;
 using Accommodation.Api.Infrastructure;
+using System.Threading.RateLimiting;
+using Microsoft.AspNetCore.RateLimiting;
 using Accommodation.Api.Reports;
 using Accommodation.Api.Reports.Builders;
 using Accommodation.Api.Reports.Renderers;
@@ -75,6 +77,21 @@ builder.Services.AddSingleton<IAuthorizationHandler, PermissionHandler>();
 
 // --- Attachments --------------------------------------------------------------------------------
 builder.Services.AddOptions<AttachmentOptions>().BindConfiguration(AttachmentOptions.Section);
+
+// --- Public QR form: anonymous, rate limited per client address ------------------------------
+builder.Services.AddOptions<PublicFormOptions>().BindConfiguration(PublicFormOptions.Section);
+builder.Services.AddRateLimiter(o =>
+{
+    o.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+    o.AddPolicy(PublicEndpoints.RateLimitPolicy, ctx => RateLimitPartition.GetFixedWindowLimiter(
+        ctx.Connection.RemoteIpAddress?.ToString() ?? "anonymous",
+        _ => new FixedWindowRateLimiterOptions
+        {
+            PermitLimit = Math.Max(1, ctx.RequestServices.GetRequiredService<Microsoft.Extensions.Options.IOptions<PublicFormOptions>>().Value.RequestsPerMinute),
+            Window = TimeSpan.FromMinutes(1),
+            QueueLimit = 0
+        }));
+});
 builder.Services.AddSingleton<AttachmentStorage>();
 
 // --- Reports (PDFsharp/MigraDoc + ClosedXML, both MIT; no DevExpress) --------------------------
@@ -155,6 +172,7 @@ if (app.Environment.IsDevelopment())
 }
 
 app.UseHttpsRedirection();
+app.UseRateLimiter();
 
 // Public attachment folder (photos). Directory is created on first start.
 var storage = app.Services.GetRequiredService<AttachmentStorage>();
@@ -188,6 +206,7 @@ app.MapAudit();
 app.MapMovements();
 app.MapContracts();
 app.MapSettings();
+app.MapPublic();
 
 app.Run();
 

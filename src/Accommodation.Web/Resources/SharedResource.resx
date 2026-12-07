@@ -588,4 +588,26 @@
   <data name="Param.includeInactive" xml:space="preserve"><value>Include inactive contracts</value></data>
   <data name="Param.expiringWithinDays" xml:space="preserve"><value>Expiring within (days)</value></data>
   <data name="Param.days" xml:space="preserve"><value>Window (days)</value></data>
+  <data name="PublicFormTagline" xml:space="preserve"><value>Report a problem in your room</value></data>
+  <data name="ReportIssue" xml:space="preserve"><value>Report a problem</value></data>
+  <data name="UnknownRoomCode" xml:space="preserve"><value>This code is not recognised</value></data>
+  <data name="UnknownRoomCodeHint" xml:space="preserve"><value>Scan the QR code on the room door again, or ask the camp office.</value></data>
+  <data name="ReportReceived" xml:space="preserve"><value>Thank you, your report was received</value></data>
+  <data name="ReportReceivedHint" xml:space="preserve"><value>The maintenance team will handle it. Keep this reference number.</value></data>
+  <data name="ReportAnother" xml:space="preserve"><value>Report another problem</value></data>
+  <data name="WhatIsWrong" xml:space="preserve"><value>What is wrong?</value></data>
+  <data name="WhatIsWrongHint" xml:space="preserve"><value>Describe the problem: what, where and since when.</value></data>
+  <data name="WholeRoom" xml:space="preserve"><value>Whole room</value></data>
+  <data name="BedUnusable" xml:space="preserve"><value>The bed cannot be used</value></data>
+  <data name="YourName" xml:space="preserve"><value>Your name</value></data>
+  <data name="YourPhone" xml:space="preserve"><value>Your phone</value></data>
+  <data name="PublicPhotoHint" xml:space="preserve"><value>Up to {0} photos, 10 MB each.</value></data>
+  <data name="SendReport" xml:space="preserve"><value>Send report</value></data>
+  <data name="PublicFormPrivacy" xml:space="preserve"><value>Your name and phone are optional and are only used to follow up on this report.</value></data>
+  <data name="TooManyReports" xml:space="preserve"><value>Too many reports from this device; please wait a minute and try again.</value></data>
+  <data name="QrLabels" xml:space="preserve"><value>QR labels</value></data>
+  <data name="QrLabelsHint" xml:space="preserve"><value>Print one label per room door. Scanning it opens the public fault-report form for that room.</value></data>
+  <data name="Print" xml:space="preserve"><value>Print</value></data>
+  <data name="ScanToReport" xml:space="preserve"><value>Scan to report a problem in this room</value></data>
+  <data name="OpenPublicForm" xml:space="preserve"><value>Open the public report form</value></data>
 </root>

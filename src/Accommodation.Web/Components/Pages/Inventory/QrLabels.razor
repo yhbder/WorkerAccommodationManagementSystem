@@ -1,0 +1,61 @@
+@page "/inventory/{Id:guid}/qr-labels"
+@attribute [Authorize(Policy = "Inventory.View")]
+@inject AccommodationApiClient Api
+@inject NavigationManager Nav
+@inject IStringLocalizer<SharedResource> L
+
+@* Printable door labels: one QR code per room that opens the public fault-report form for that room. *@
+<PageTitle>@L["QrLabels"] · @L["AppName"]</PageTitle>
+<div class="d-print-none">
+    <PageHeader Title="@(_snapshot is null ? L["QrLabels"] : $"{L["QrLabels"]} · {_snapshot.Building.Code} · {_snapshot.Building.Name}")"
+                Subtitle="@L["QrLabelsHint"]" BackHref="@($"/inventory/{Id}")">
+        <Actions>
+            <button type="button" class="btn btn-primary" onclick="window.print()"><i class="bi bi-printer me-1" aria-hidden="true"></i>@L["Print"]</button>
+        </Actions>
+    </PageHeader>
+</div>
+
+@if (_snapshot is null)
+{
+    @if (_error is { } err) { <ApiError Status="err.Status" Message="@err.Message" OnRetry="LoadAsync" /> } else { <Loading /> }
+}
+else
+{
+    <div class="row g-3 qr-labels">
+        @foreach (var room in _snapshot.Rooms.OrderBy(r => _snapshot.Floors.FirstOrDefault(f => f.Id == r.FloorId)?.Number).ThenBy(r => r.Number))
+        {
+            if (string.IsNullOrEmpty(room.QrToken)) continue;
+            var url = PublicUrl(room.QrToken);
+            <div class="col-6 col-md-4 col-xl-3 qr-label">
+                <div class="card h-100">
+                    <div class="card-body text-center">
+                        <div class="qr-svg mx-auto" style="max-width: 11rem;">@((MarkupString)QrCode.ToSvg(url))</div>
+                        <div class="fw-semibold fs-4 ltr mt-2">@_snapshot.Building.Code · @room.Number</div>
+                        <div class="small text-body-secondary">@_snapshot.Building.Name · @_snapshot.Floors.FirstOrDefault(f => f.Id == room.FloorId)?.Name</div>
+                        <div class="small mt-1">@L["ScanToReport"]</div>
+                        <div class="small text-body-secondary ltr text-break d-print-none mt-1"><a href="@url" target="_blank" rel="noopener">@L["OpenPublicForm"]</a></div>
+                    </div>
+                </div>
+            </div>
+        }
+    </div>
+}
+
+@code {
+    [Parameter] public Guid Id { get; set; }
+
+    private BuildingSnapshotDto? _snapshot;
+    private ApiResult<BuildingSnapshotDto>? _error;
+
+    protected override Task OnParametersSetAsync() => LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        _snapshot = null; _error = null;
+        var r = await Api.GetBuildingSnapshotAsync(Id);
+        if (r.Ok) _snapshot = r.Value; else _error = r;
+    }
+
+    /// <summary>The QR encodes this web app's own public form URL, so the label works from any phone camera.</summary>
+    private string PublicUrl(string token) => $"{Nav.BaseUri.TrimEnd('/')}/report/{Uri.EscapeDataString(token)}";
+}

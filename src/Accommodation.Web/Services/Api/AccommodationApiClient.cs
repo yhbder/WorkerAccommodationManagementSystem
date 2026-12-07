@@ -7,6 +7,7 @@ using Accommodation.Contracts.Employers;
 using Accommodation.Contracts.Inventory;
 using Accommodation.Contracts.Maintenance;
 using Accommodation.Contracts.Movements;
+using Accommodation.Contracts.Public;
 using Accommodation.Contracts.Reports;
 using Accommodation.Contracts.Settings;
 using Accommodation.Contracts.Workers;
@@ -182,6 +183,13 @@ public sealed class AccommodationApiClient(HttpClient http)
 
     public Task<ApiResult<SystemSettingsDto>> SaveSettingsAsync(SaveSystemSettingsRequest request, CancellationToken ct = default) =>
         SendAsync<SaveSystemSettingsRequest, SystemSettingsDto>(HttpMethod.Put, "api/settings", request, null, ct);
+
+    // ---- Public QR form (anonymous; the circuit has no session, so no bearer token is sent) ----------
+    public Task<ApiResult<PublicRoomDto>> GetPublicRoomAsync(string token, CancellationToken ct = default) =>
+        GetResultAsync<PublicRoomDto>($"api/public/rooms/{Uri.EscapeDataString(token)}", ct);
+
+    public Task<ApiResult<PublicIssueReceiptDto>> ReportPublicIssueAsync(string token, PublicIssueRequest request, CancellationToken ct = default) =>
+        SendAsync<PublicIssueRequest, PublicIssueReceiptDto>(HttpMethod.Post, $"api/public/rooms/{Uri.EscapeDataString(token)}/issues", request, null, ct);
 
     // ---- Reports (produced by the API; the browser only downloads) ----------------------------------
     public async Task<List<ReportDefinitionDto>> GetReportDefinitionsAsync(CancellationToken ct = default) =>

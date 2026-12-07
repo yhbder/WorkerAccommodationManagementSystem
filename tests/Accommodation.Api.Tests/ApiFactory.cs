@@ -33,6 +33,7 @@ public sealed class ApiFactory : WebApplicationFactory<Program>
                 ["Attachments:RootPath"] = AttachmentsRoot,
                 ["Seed:Enabled"] = "true",
                 ["Seed:DemoData"] = "true",
+                ["PublicForm:RequestsPerMinute"] = "1000",
                 ["Logging:LogLevel:Default"] = "Warning"
             };
             for (var i = 0; i < TestUsers.All.Length; i++)
