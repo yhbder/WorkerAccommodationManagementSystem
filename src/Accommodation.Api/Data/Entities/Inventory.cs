@@ -2,7 +2,7 @@ using Accommodation.Contracts;
 
 namespace Accommodation.Api.Data.Entities;
 
-public sealed class InventoryReport
+public sealed class InventoryReport : AuditableEntity
 {
     public Guid Id { get; set; }
     public Guid BuildingId { get; set; }
@@ -22,7 +22,7 @@ public sealed class InventoryReport
     public List<InventoryReportLine> Lines { get; set; } = [];
 }
 
-public sealed class InventoryReportLine
+public sealed class InventoryReportLine : AuditableEntity
 {
     public Guid Id { get; set; }
     public Guid ReportId { get; set; }

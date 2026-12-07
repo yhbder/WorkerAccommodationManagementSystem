@@ -16,7 +16,7 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261207061807_AddPreventiveMaintenance";
+    public override string LastMigrationId => "20261207073659_AddAuditTrail";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -38,6 +38,14 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
 
                 b.Property<DateTimeOffset>("CreatedAt")
                     .HasColumnType("datetimeoffset");
+
+                b.Property<Guid?>("CreatedByUserId")
+                    .HasColumnType("uniqueidentifier");
+
+                b.Property<DateTime>("CreatedOnUtc")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("datetime2")
+                    .HasDefaultValueSql("SYSUTCDATETIME()");
 
                 b.Property<string>("Email")
                     .IsRequired()
@@ -62,6 +70,12 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
 
                 b.Property<bool>("MfaRequired")
                     .HasColumnType("bit");
+
+                b.Property<Guid?>("ModifiedByUserId")
+                    .HasColumnType("uniqueidentifier");
+
+                b.Property<DateTime?>("ModifiedOnUtc")
+                    .HasColumnType("datetime2");
 
                 b.Property<string>("PasswordHash")
                     .IsRequired()
@@ -97,6 +111,14 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                     .HasMaxLength(100)
                     .HasColumnType("nvarchar(100)");
 
+                b.Property<Guid?>("CreatedByUserId")
+                    .HasColumnType("uniqueidentifier");
+
+                b.Property<DateTime>("CreatedOnUtc")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("datetime2")
+                    .HasDefaultValueSql("SYSUTCDATETIME()");
+
                 b.Property<Guid?>("EntityId")
                     .HasColumnType("uniqueidentifier");
 
@@ -109,6 +131,12 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                     .IsRequired()
                     .HasMaxLength(260)
                     .HasColumnType("nvarchar(260)");
+
+                b.Property<Guid?>("ModifiedByUserId")
+                    .HasColumnType("uniqueidentifier");
+
+                b.Property<DateTime?>("ModifiedOnUtc")
+                    .HasColumnType("datetime2");
 
                 b.Property<string>("RelativePath")
                     .IsRequired()
@@ -131,6 +159,63 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                 b.ToTable("Attachments");
             });
 
+        modelBuilder.Entity("Accommodation.Api.Data.Entities.AuditEntry", b =>
+            {
+                var id = b.Property<long>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("bigint");
+
+                SqlServerPropertyBuilderExtensions.UseIdentityColumn(id);
+
+                b.Property<string>("Action")
+                    .IsRequired()
+                    .HasMaxLength(40)
+                    .HasColumnType("nvarchar(40)");
+
+                b.Property<string>("ActorName")
+                    .HasMaxLength(200)
+                    .HasColumnType("nvarchar(200)");
+
+                b.Property<Guid?>("ActorUserId")
+                    .HasColumnType("uniqueidentifier");
+
+                b.Property<string>("Changes")
+                    .HasColumnType("nvarchar(max)");
+
+                b.Property<string>("EntityId")
+                    .HasMaxLength(64)
+                    .HasColumnType("nvarchar(64)");
+
+                b.Property<string>("EntityType")
+                    .IsRequired()
+                    .HasMaxLength(60)
+                    .HasColumnType("nvarchar(60)");
+
+                b.Property<string>("IpAddress")
+                    .HasMaxLength(64)
+                    .HasColumnType("nvarchar(64)");
+
+                b.Property<DateTime>("OccurredOnUtc")
+                    .HasColumnType("datetime2");
+
+                b.Property<string>("RequestPath")
+                    .HasMaxLength(200)
+                    .HasColumnType("nvarchar(200)");
+
+                b.Property<Guid?>("TargetUserId")
+                    .HasColumnType("uniqueidentifier");
+
+                b.HasKey("Id");
+
+                b.HasIndex("ActorUserId", "OccurredOnUtc");
+
+                b.HasIndex("EntityType", "EntityId");
+
+                b.HasIndex("TargetUserId", "OccurredOnUtc");
+
+                b.ToTable("AuditEntries");
+            });
+
         modelBuilder.Entity("Accommodation.Api.Data.Entities.Bed", b =>
             {
                 b.Property<Guid>("Id")
@@ -141,6 +226,20 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                     .IsRequired()
                     .HasMaxLength(20)
                     .HasColumnType("nvarchar(20)");
+
+                b.Property<Guid?>("CreatedByUserId")
+                    .HasColumnType("uniqueidentifier");
+
+                b.Property<DateTime>("CreatedOnUtc")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("datetime2")
+                    .HasDefaultValueSql("SYSUTCDATETIME()");
+
+                b.Property<Guid?>("ModifiedByUserId")
+                    .HasColumnType("uniqueidentifier");
+
+                b.Property<DateTime?>("ModifiedOnUtc")
+                    .HasColumnType("datetime2");
 
                 b.Property<Guid>("RoomId")
                     .HasColumnType("uniqueidentifier");
@@ -179,8 +278,22 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                     .HasMaxLength(20)
                     .HasColumnType("nvarchar(20)");
 
+                b.Property<Guid?>("CreatedByUserId")
+                    .HasColumnType("uniqueidentifier");
+
+                b.Property<DateTime>("CreatedOnUtc")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("datetime2")
+                    .HasDefaultValueSql("SYSUTCDATETIME()");
+
                 b.Property<bool>("IsActive")
                     .HasColumnType("bit");
+
+                b.Property<Guid?>("ModifiedByUserId")
+                    .HasColumnType("uniqueidentifier");
+
+                b.Property<DateTime?>("ModifiedOnUtc")
+                    .HasColumnType("datetime2");
 
                 b.Property<string>("Name")
                     .IsRequired()
@@ -220,6 +333,20 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                 b.Property<int>("ContractedBeds")
                     .HasColumnType("int");
 
+                b.Property<Guid?>("CreatedByUserId")
+                    .HasColumnType("uniqueidentifier");
+
+                b.Property<DateTime>("CreatedOnUtc")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("datetime2")
+                    .HasDefaultValueSql("SYSUTCDATETIME()");
+
+                b.Property<Guid?>("ModifiedByUserId")
+                    .HasColumnType("uniqueidentifier");
+
+                b.Property<DateTime?>("ModifiedOnUtc")
+                    .HasColumnType("datetime2");
+
                 b.Property<string>("Name")
                     .IsRequired()
                     .HasMaxLength(200)
@@ -241,6 +368,20 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
 
                 b.Property<Guid>("BuildingId")
                     .HasColumnType("uniqueidentifier");
+
+                b.Property<Guid?>("CreatedByUserId")
+                    .HasColumnType("uniqueidentifier");
+
+                b.Property<DateTime>("CreatedOnUtc")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("datetime2")
+                    .HasDefaultValueSql("SYSUTCDATETIME()");
+
+                b.Property<Guid?>("ModifiedByUserId")
+                    .HasColumnType("uniqueidentifier");
+
+                b.Property<DateTime?>("ModifiedOnUtc")
+                    .HasColumnType("datetime2");
 
                 b.Property<string>("Name")
                     .IsRequired()
@@ -281,8 +422,22 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                 b.Property<Guid>("CountedByUserId")
                     .HasColumnType("uniqueidentifier");
 
+                b.Property<Guid?>("CreatedByUserId")
+                    .HasColumnType("uniqueidentifier");
+
+                b.Property<DateTime>("CreatedOnUtc")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("datetime2")
+                    .HasDefaultValueSql("SYSUTCDATETIME()");
+
                 b.Property<int>("Discrepancies")
                     .HasColumnType("int");
+
+                b.Property<Guid?>("ModifiedByUserId")
+                    .HasColumnType("uniqueidentifier");
+
+                b.Property<DateTime?>("ModifiedOnUtc")
+                    .HasColumnType("datetime2");
 
                 b.Property<string>("Note")
                     .HasMaxLength(2000)
@@ -322,6 +477,14 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                 b.Property<Guid>("BedId")
                     .HasColumnType("uniqueidentifier");
 
+                b.Property<Guid?>("CreatedByUserId")
+                    .HasColumnType("uniqueidentifier");
+
+                b.Property<DateTime>("CreatedOnUtc")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("datetime2")
+                    .HasDefaultValueSql("SYSUTCDATETIME()");
+
                 b.Property<string>("Discrepancy")
                     .IsRequired()
                     .HasMaxLength(40)
@@ -331,6 +494,12 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                     .IsRequired()
                     .HasMaxLength(30)
                     .HasColumnType("nvarchar(30)");
+
+                b.Property<Guid?>("ModifiedByUserId")
+                    .HasColumnType("uniqueidentifier");
+
+                b.Property<DateTime?>("ModifiedOnUtc")
+                    .HasColumnType("datetime2");
 
                 b.Property<string>("Note")
                     .HasMaxLength(1000)
@@ -371,6 +540,20 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
 
                 b.Property<Guid?>("ByUserId")
                     .HasColumnType("uniqueidentifier");
+
+                b.Property<Guid?>("CreatedByUserId")
+                    .HasColumnType("uniqueidentifier");
+
+                b.Property<DateTime>("CreatedOnUtc")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("datetime2")
+                    .HasDefaultValueSql("SYSUTCDATETIME()");
+
+                b.Property<Guid?>("ModifiedByUserId")
+                    .HasColumnType("uniqueidentifier");
+
+                b.Property<DateTime?>("ModifiedOnUtc")
+                    .HasColumnType("datetime2");
 
                 b.Property<Guid>("RequestId")
                     .HasColumnType("uniqueidentifier");
@@ -418,6 +601,14 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                     .HasPrecision(18, 2)
                     .HasColumnType("decimal(18,2)");
 
+                b.Property<Guid?>("CreatedByUserId")
+                    .HasColumnType("uniqueidentifier");
+
+                b.Property<DateTime>("CreatedOnUtc")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("datetime2")
+                    .HasDefaultValueSql("SYSUTCDATETIME()");
+
                 b.Property<string>("Description")
                     .IsRequired()
                     .HasMaxLength(2000)
@@ -425,6 +616,12 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
 
                 b.Property<DateTimeOffset?>("DueAt")
                     .HasColumnType("datetimeoffset");
+
+                b.Property<Guid?>("ModifiedByUserId")
+                    .HasColumnType("uniqueidentifier");
+
+                b.Property<DateTime?>("ModifiedOnUtc")
+                    .HasColumnType("datetime2");
 
                 b.Property<string>("Number")
                     .IsRequired()
@@ -486,10 +683,24 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                     .HasMaxLength(30)
                     .HasColumnType("nvarchar(30)");
 
+                b.Property<Guid?>("CreatedByUserId")
+                    .HasColumnType("uniqueidentifier");
+
+                b.Property<DateTime>("CreatedOnUtc")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("datetime2")
+                    .HasDefaultValueSql("SYSUTCDATETIME()");
+
                 b.Property<string>("Feature")
                     .IsRequired()
                     .HasMaxLength(50)
                     .HasColumnType("nvarchar(50)");
+
+                b.Property<Guid?>("ModifiedByUserId")
+                    .HasColumnType("uniqueidentifier");
+
+                b.Property<DateTime?>("ModifiedOnUtc")
+                    .HasColumnType("datetime2");
 
                 b.Property<string>("Name")
                     .IsRequired()
@@ -524,11 +735,25 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                 b.Property<Guid?>("CompletedByUserId")
                     .HasColumnType("uniqueidentifier");
 
+                b.Property<Guid?>("CreatedByUserId")
+                    .HasColumnType("uniqueidentifier");
+
+                b.Property<DateTime>("CreatedOnUtc")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("datetime2")
+                    .HasDefaultValueSql("SYSUTCDATETIME()");
+
                 b.Property<DateTimeOffset>("DueAt")
                     .HasColumnType("datetimeoffset");
 
                 b.Property<Guid?>("MaintenanceRequestId")
                     .HasColumnType("uniqueidentifier");
+
+                b.Property<Guid?>("ModifiedByUserId")
+                    .HasColumnType("uniqueidentifier");
+
+                b.Property<DateTime?>("ModifiedOnUtc")
+                    .HasColumnType("datetime2");
 
                 b.Property<string>("Notes")
                     .HasMaxLength(2000)
@@ -589,6 +814,11 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                 b.Property<Guid?>("CreatedByUserId")
                     .HasColumnType("uniqueidentifier");
 
+                b.Property<DateTime>("CreatedOnUtc")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("datetime2")
+                    .HasDefaultValueSql("SYSUTCDATETIME()");
+
                 b.Property<string>("Description")
                     .HasMaxLength(2000)
                     .HasColumnType("nvarchar(2000)");
@@ -603,6 +833,12 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
 
                 b.Property<bool>("IsActive")
                     .HasColumnType("bit");
+
+                b.Property<Guid?>("ModifiedByUserId")
+                    .HasColumnType("uniqueidentifier");
+
+                b.Property<DateTime?>("ModifiedOnUtc")
+                    .HasColumnType("datetime2");
 
                 b.Property<DateTimeOffset?>("NextDueAt")
                     .HasColumnType("datetimeoffset");
@@ -709,6 +945,14 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                     .ValueGeneratedOnAdd()
                     .HasColumnType("uniqueidentifier");
 
+                b.Property<Guid?>("CreatedByUserId")
+                    .HasColumnType("uniqueidentifier");
+
+                b.Property<DateTime>("CreatedOnUtc")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("datetime2")
+                    .HasDefaultValueSql("SYSUTCDATETIME()");
+
                 b.Property<string>("Description")
                     .HasMaxLength(500)
                     .HasColumnType("nvarchar(500)");
@@ -718,6 +962,12 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
 
                 b.Property<bool>("IsSystem")
                     .HasColumnType("bit");
+
+                b.Property<Guid?>("ModifiedByUserId")
+                    .HasColumnType("uniqueidentifier");
+
+                b.Property<DateTime?>("ModifiedOnUtc")
+                    .HasColumnType("datetime2");
 
                 b.Property<string>("Name")
                     .IsRequired()
@@ -740,6 +990,20 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                 b.Property<Guid>("PermissionId")
                     .HasColumnType("uniqueidentifier");
 
+                b.Property<Guid?>("CreatedByUserId")
+                    .HasColumnType("uniqueidentifier");
+
+                b.Property<DateTime>("CreatedOnUtc")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("datetime2")
+                    .HasDefaultValueSql("SYSUTCDATETIME()");
+
+                b.Property<Guid?>("ModifiedByUserId")
+                    .HasColumnType("uniqueidentifier");
+
+                b.Property<DateTime?>("ModifiedOnUtc")
+                    .HasColumnType("datetime2");
+
                 b.HasKey("RoleId", "PermissionId");
 
                 b.HasIndex("PermissionId");
@@ -759,8 +1023,22 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                 b.Property<int>("Capacity")
                     .HasColumnType("int");
 
+                b.Property<Guid?>("CreatedByUserId")
+                    .HasColumnType("uniqueidentifier");
+
+                b.Property<DateTime>("CreatedOnUtc")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("datetime2")
+                    .HasDefaultValueSql("SYSUTCDATETIME()");
+
                 b.Property<Guid>("FloorId")
                     .HasColumnType("uniqueidentifier");
+
+                b.Property<Guid?>("ModifiedByUserId")
+                    .HasColumnType("uniqueidentifier");
+
+                b.Property<DateTime?>("ModifiedOnUtc")
+                    .HasColumnType("datetime2");
 
                 b.Property<string>("Number")
                     .IsRequired()
@@ -803,6 +1081,20 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                     .HasMaxLength(20)
                     .HasColumnType("nvarchar(20)");
 
+                b.Property<Guid?>("CreatedByUserId")
+                    .HasColumnType("uniqueidentifier");
+
+                b.Property<DateTime>("CreatedOnUtc")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("datetime2")
+                    .HasDefaultValueSql("SYSUTCDATETIME()");
+
+                b.Property<Guid?>("ModifiedByUserId")
+                    .HasColumnType("uniqueidentifier");
+
+                b.Property<DateTime?>("ModifiedOnUtc")
+                    .HasColumnType("datetime2");
+
                 b.Property<string>("Name")
                     .IsRequired()
                     .HasMaxLength(200)
@@ -824,6 +1116,20 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                 b.Property<Guid>("BuildingId")
                     .HasColumnType("uniqueidentifier");
 
+                b.Property<Guid?>("CreatedByUserId")
+                    .HasColumnType("uniqueidentifier");
+
+                b.Property<DateTime>("CreatedOnUtc")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("datetime2")
+                    .HasDefaultValueSql("SYSUTCDATETIME()");
+
+                b.Property<Guid?>("ModifiedByUserId")
+                    .HasColumnType("uniqueidentifier");
+
+                b.Property<DateTime?>("ModifiedOnUtc")
+                    .HasColumnType("datetime2");
+
                 b.HasKey("UserId", "BuildingId");
 
                 b.HasIndex("BuildingId");
@@ -838,6 +1144,20 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
 
                 b.Property<Guid>("RoleId")
                     .HasColumnType("uniqueidentifier");
+
+                b.Property<Guid?>("CreatedByUserId")
+                    .HasColumnType("uniqueidentifier");
+
+                b.Property<DateTime>("CreatedOnUtc")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("datetime2")
+                    .HasDefaultValueSql("SYSUTCDATETIME()");
+
+                b.Property<Guid?>("ModifiedByUserId")
+                    .HasColumnType("uniqueidentifier");
+
+                b.Property<DateTime?>("ModifiedOnUtc")
+                    .HasColumnType("datetime2");
 
                 b.HasKey("UserId", "RoleId");
 
@@ -854,6 +1174,14 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
 
                 b.Property<DateTimeOffset?>("CheckedInAt")
                     .HasColumnType("datetimeoffset");
+
+                b.Property<Guid?>("CreatedByUserId")
+                    .HasColumnType("uniqueidentifier");
+
+                b.Property<DateTime>("CreatedOnUtc")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("datetime2")
+                    .HasDefaultValueSql("SYSUTCDATETIME()");
 
                 b.Property<string>("EmployeeNumber")
                     .IsRequired()
@@ -873,6 +1201,12 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
 
                 b.Property<bool>("IsActive")
                     .HasColumnType("bit");
+
+                b.Property<Guid?>("ModifiedByUserId")
+                    .HasColumnType("uniqueidentifier");
+
+                b.Property<DateTime?>("ModifiedOnUtc")
+                    .HasColumnType("datetime2");
 
                 b.Property<string>("NationalId")
                     .IsRequired()

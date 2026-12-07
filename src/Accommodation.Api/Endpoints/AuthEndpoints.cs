@@ -1,6 +1,7 @@
 using Accommodation.Api.Auth;
 using Accommodation.Api.Data;
 using Accommodation.Api.Data.Entities;
+using Accommodation.Api.Infrastructure;
 using Accommodation.Contracts.Auth;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
@@ -23,7 +24,7 @@ public static class AuthEndpoints
 
     private static async Task<IResult> LoginAsync(
         LoginRequest request, AppDbContext db, TokenService tokens, IPasswordHasher<AppUser> hasher,
-        TimeProvider clock, ILogger<TokenService> log, CancellationToken ct)
+        TimeProvider clock, AuditLog audit, ILogger<TokenService> log, CancellationToken ct)
     {
         if (string.IsNullOrWhiteSpace(request.User) || string.IsNullOrEmpty(request.Password))
             return Results.Problem(title: "Invalid credentials", statusCode: StatusCodes.Status401Unauthorized);
@@ -38,36 +39,57 @@ public static class AuthEndpoints
         if (user is null || hasher.VerifyHashedPassword(user, user.PasswordHash, request.Password) == PasswordVerificationResult.Failed)
         {
             log.LogInformation("Failed sign-in for {User}", id);
+            await audit.RecordAsync(AuditLog.LoginFailed, user?.Id, new { user = id, reason = "InvalidCredentials", device = request.Device }, ct: ct);
             return Results.Problem(title: "Invalid credentials", statusCode: StatusCodes.Status401Unauthorized);
         }
         if (!user.IsActive)
+        {
+            await audit.RecordAsync(AuditLog.LoginFailed, user.Id, new { user = id, reason = "Suspended", device = request.Device }, ct: ct);
             return Results.Problem(title: "Account suspended", statusCode: StatusCodes.Status423Locked);
+        }
         if (user.ValidUntil is { } until && until < clock.GetUtcNow())
+        {
+            await audit.RecordAsync(AuditLog.LoginFailed, user.Id, new { user = id, reason = "Expired", device = request.Device }, ct: ct);
             return Results.Problem(title: "Account expired", statusCode: StatusCodes.Status403Forbidden);
+        }
 
         if (user.MfaRequired)
+        {
+            await audit.RecordAsync(AuditLog.MfaChallenged, user.Id, new { device = request.Device }, actor: user, ct: ct);
             return Results.Ok(new LoginResponse(true, tokens.CreateMfaToken(user.Id), null, null, null));
+        }
 
         user.LastLoginAt = clock.GetUtcNow();
         var response = await tokens.IssueAsync(TokenService.BuildAccess(user), request.Device, ct);
+        await audit.RecordAsync(AuditLog.Login, user.Id, new { device = request.Device, mfa = false }, actor: user, ct: ct);
         return Results.Ok(response);
     }
 
-    private static async Task<IResult> MfaAsync(MfaRequest request, TokenService tokens, AppDbContext db, TimeProvider clock, CancellationToken ct)
+    private static async Task<IResult> MfaAsync(MfaRequest request, TokenService tokens, AppDbContext db, TimeProvider clock, AuditLog audit, CancellationToken ct)
     {
-        if (request.Code is not { Length: 6 } || !request.Code.All(char.IsAsciiDigit))
-            return Results.Problem(title: "Invalid code", statusCode: StatusCodes.Status401Unauthorized);
-
         var userId = await tokens.ValidateMfaTokenAsync(request.MfaToken ?? "");
+        if (request.Code is not { Length: 6 } || !request.Code.All(char.IsAsciiDigit))
+        {
+            await audit.RecordAsync(AuditLog.MfaFailed, userId, new { reason = "InvalidCode" }, ct: ct);
+            return Results.Problem(title: "Invalid code", statusCode: StatusCodes.Status401Unauthorized);
+        }
         if (userId is null)
+        {
+            await audit.RecordAsync(AuditLog.MfaFailed, null, new { reason = "ChallengeExpired" }, ct: ct);
             return Results.Problem(title: "MFA challenge expired", statusCode: StatusCodes.Status401Unauthorized);
+        }
 
         var access = await tokens.LoadAccessAsync(userId.Value, ct);
         if (!access.User.IsActive)
+        {
+            await audit.RecordAsync(AuditLog.LoginFailed, access.User.Id, new { reason = "Suspended", mfa = true }, ct: ct);
             return Results.Problem(title: "Account suspended", statusCode: StatusCodes.Status423Locked);
+        }
 
         access.User.LastLoginAt = clock.GetUtcNow();
-        return Results.Ok(await tokens.IssueAsync(access, null, ct));
+        var response = await tokens.IssueAsync(access, null, ct);
+        await audit.RecordAsync(AuditLog.Login, access.User.Id, new { mfa = true }, actor: access.User, ct: ct);
+        return Results.Ok(response);
     }
 
     private static async Task<IResult> RefreshAsync(RefreshRequest request, TokenService tokens, CancellationToken ct)
@@ -80,10 +102,17 @@ public static class AuthEndpoints
             : Results.Ok(response);
     }
 
-    private static async Task<IResult> LogoutAsync(LogoutRequest? request, TokenService tokens, CancellationToken ct)
+    private static async Task<IResult> LogoutAsync(LogoutRequest? request, TokenService tokens, AppDbContext db, AuditLog audit, CancellationToken ct)
     {
         if (!string.IsNullOrWhiteSpace(request?.RefreshToken))
-            await tokens.RevokeAsync(request.RefreshToken, ct);
+        {
+            var userId = await tokens.RevokeAsync(request.RefreshToken, ct);
+            if (userId is { } id)
+            {
+                var user = await db.Users.AsNoTracking().FirstOrDefaultAsync(u => u.Id == id, ct);
+                await audit.RecordAsync(AuditLog.Logout, id, null, actor: user, ct: ct);
+            }
+        }
         return Results.NoContent();
     }
 

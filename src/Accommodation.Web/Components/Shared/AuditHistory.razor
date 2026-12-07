@@ -1,0 +1,155 @@
+@using System.Text.Json
+@inject AccommodationApiClient Api
+@inject IStringLocalizer<SharedResource> L
+
+@* Per-user audit trail: sign-ins, row changes (with before/after values) and semantic events, newest first. *@
+<div class="card">
+    <div class="card-header d-flex align-items-center gap-2">
+        <span class="fw-semibold"><i class="bi bi-clock-history me-2" aria-hidden="true"></i>@L["AuditHistory"]</span>
+        <select class="form-select form-select-sm ms-auto" style="width: auto;" @bind="_action" @bind:after="ReloadAsync" aria-label="@L["What"]">
+            <option value="">@L["All"]</option>
+            @foreach (var a in Actions) { <option value="@a">@Label(a)</option> }
+        </select>
+        <button type="button" class="btn btn-sm btn-outline-secondary" @onclick="ReloadAsync" aria-label="@L["Refresh"]"><i class="bi bi-arrow-clockwise" aria-hidden="true"></i></button>
+    </div>
+    @if (_result is null)
+    {
+        <Loading />
+    }
+    else if (!_result.Ok)
+    {
+        <div class="card-body"><ApiError Status="_result.Status" Message="@_result.Message" OnRetry="ReloadAsync" /></div>
+    }
+    else if (_items.Count == 0)
+    {
+        <div class="card-body text-body-secondary">@L["NoAuditEntries"]</div>
+    }
+    else
+    {
+        <p class="small text-body-secondary px-3 pt-2 mb-0">@L["AuditHistoryHint"]</p>
+        <div class="table-responsive">
+            <table class="table table-sm align-middle mb-0">
+                <thead>
+                    <tr><th>@L["When"]</th><th>@L["Who"]</th><th>@L["What"]</th><th>@L["Details"]</th></tr>
+                </thead>
+                <tbody>
+                    @foreach (var e in _items)
+                    {
+                        <tr>
+                            <td class="text-nowrap"><DateText Offset="e.OccurredOnUtc" Format="g" /></td>
+                            <td>@(e.ActorName ?? (e.ActorUserId is null ? L["System"] : e.ActorUserId.ToString()))</td>
+                            <td>
+                                <span class="badge @Css(e.Action)">@Label(e.Action)</span>
+                                @if (e.Action is "Created" or "Modified" or "Deleted")
+                                {
+                                    <div class="small text-body-secondary">@e.EntityType <span class="ltr">@Short(e.EntityId)</span></div>
+                                }
+                            </td>
+                            <td class="small">@RenderChanges(e)</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+        @if (_items.Count < _result.Value!.TotalCount)
+        {
+            <div class="card-footer bg-transparent">
+                <button type="button" class="btn btn-sm btn-outline-secondary" @onclick="LoadMoreAsync" disabled="@_loading">@L["LoadMore"] (@_items.Count / @_result.Value.TotalCount)</button>
+            </div>
+        }
+    }
+</div>
+
+@code {
+    [Parameter, EditorRequired] public Guid UserId { get; set; }
+
+    private static readonly string[] Actions = ["Login", "LoginFailed", "MfaChallenged", "MfaFailed", "Logout", "Created", "Modified", "Deleted", "RolesChanged", "BuildingAccessChanged"];
+    private const int Take = 25;
+
+    private ApiResult<PagedResult<AuditEntryDto>>? _result;
+    private readonly List<AuditEntryDto> _items = [];
+    private string _action = "";
+    private bool _loading;
+    private Guid _loadedFor;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (_loadedFor == UserId) return;
+        _loadedFor = UserId;
+        await ReloadAsync();
+    }
+
+    public async Task ReloadAsync()
+    {
+        _items.Clear();
+        _result = null;
+        await LoadMoreAsync();
+    }
+
+    private async Task LoadMoreAsync()
+    {
+        _loading = true;
+        var r = await Api.GetUserAuditAsync(UserId, string.IsNullOrEmpty(_action) ? null : _action, _items.Count, Take);
+        if (r.Ok) _items.AddRange(r.Value!.Items);
+        _result = r;
+        _loading = false;
+    }
+
+    private string Label(string action) { var s = L[$"Audit.{action}"]; return s.ResourceNotFound ? action : s.Value; }
+
+    private static string Css(string action) => action switch
+    {
+        "Login" or "Created" => "text-bg-success",
+        "LoginFailed" or "MfaFailed" or "Deleted" => "text-bg-danger",
+        "Modified" or "RolesChanged" or "BuildingAccessChanged" => "text-bg-primary",
+        _ => "text-bg-secondary"
+    };
+
+    private static string Short(string? id) => id is { Length: > 8 } ? id[..8] : id ?? "";
+
+    /// <summary>{"prop": {"old": x, "new": y}} rows become "prop: x → y"; anything else is listed as key: value.</summary>
+    private RenderFragment RenderChanges(AuditEntryDto e) => builder =>
+    {
+        if (string.IsNullOrWhiteSpace(e.Changes)) return;
+        JsonDocument doc;
+        try { doc = JsonDocument.Parse(e.Changes); } catch { builder.AddContent(0, e.Changes); return; }
+        using (doc)
+        {
+            if (doc.RootElement.ValueKind != JsonValueKind.Object) { builder.AddContent(0, e.Changes); return; }
+            var seq = 0;
+            builder.OpenElement(seq++, "dl");
+            builder.AddAttribute(seq++, "class", "row mb-0 g-0 small");
+            foreach (var p in doc.RootElement.EnumerateObject())
+            {
+                builder.OpenElement(seq++, "dt"); builder.AddAttribute(seq++, "class", "col-5 col-xl-4 fw-normal text-body-secondary text-truncate"); builder.AddContent(seq++, Humanize(p.Name)); builder.CloseElement();
+                builder.OpenElement(seq++, "dd"); builder.AddAttribute(seq++, "class", "col-7 col-xl-8 mb-0 ltr");
+                if (p.Value.ValueKind == JsonValueKind.Object && p.Value.TryGetProperty("old", out var o) && p.Value.TryGetProperty("new", out var n))
+                {
+                    builder.OpenElement(seq++, "span"); builder.AddAttribute(seq++, "class", "text-decoration-line-through text-body-secondary"); builder.AddContent(seq++, Text(o)); builder.CloseElement();
+                    builder.AddContent(seq++, " → ");
+                    builder.OpenElement(seq++, "strong"); builder.AddContent(seq++, Text(n)); builder.CloseElement();
+                }
+                else
+                {
+                    builder.AddContent(seq++, Text(p.Value));
+                }
+                builder.CloseElement();
+            }
+            builder.CloseElement();
+        }
+    };
+
+    private static string Text(JsonElement v) => v.ValueKind switch
+    {
+        JsonValueKind.Null => "—",
+        JsonValueKind.String => v.GetString() ?? "",
+        JsonValueKind.True => "✓",
+        JsonValueKind.False => "✗",
+        JsonValueKind.Array => string.Join(", ", v.EnumerateArray().Select(Text)),
+        JsonValueKind.Object => string.Join(", ", v.EnumerateObject().Select(p => $"{Humanize(p.Name)}: {Text(p.Value)}")),
+        _ => v.ToString()
+    };
+
+    private static string Humanize(string camel) =>
+        camel.Length == 0 ? camel : char.ToUpperInvariant(camel[0]) + string.Concat(camel.Skip(1).Select(c => char.IsUpper(c) ? " " + char.ToLowerInvariant(c) : c.ToString()));
+}

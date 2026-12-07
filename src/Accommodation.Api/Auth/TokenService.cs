@@ -113,13 +113,15 @@ public sealed class TokenService(AppDbContext db, IOptions<JwtOptions> options, 
         return response;
     }
 
-    public async Task RevokeAsync(string refreshClear, CancellationToken ct)
+    /// <summary>Revokes the token and returns the owning user id (null when the token is unknown or already revoked).</summary>
+    public async Task<Guid?> RevokeAsync(string refreshClear, CancellationToken ct)
     {
         var hash = Hash(refreshClear);
         var token = await db.RefreshTokens.FirstOrDefaultAsync(t => t.TokenHash == hash, ct);
-        if (token is null || token.RevokedAt is not null) return;
+        if (token is null || token.RevokedAt is not null) return null;
         token.RevokedAt = clock.GetUtcNow();
         await db.SaveChangesAsync(ct);
+        return token.UserId;
     }
 
     /// <summary>Short-lived token proving the password step succeeded; exchanged with a code at api/auth/mfa.</summary>

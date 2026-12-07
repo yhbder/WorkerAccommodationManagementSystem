@@ -297,4 +297,25 @@
   <data name="Feature.Users" xml:space="preserve"><value>المستخدمون</value></data>
   <data name="Feature.Roles" xml:space="preserve"><value>الأدوار</value></data>
   <data name="Feature.Settings" xml:space="preserve"><value>الإعدادات</value></data>
+
+  <data name="AuditHistory" xml:space="preserve"><value>سجل التدقيق</value></data>
+  <data name="AuditHistoryHint" xml:space="preserve"><value>الإجراءات التي قام بها هذا المستخدم والتغييرات على حسابه، الأحدث أولًا.</value></data>
+  <data name="NoAuditEntries" xml:space="preserve"><value>لا توجد سجلات تدقيق بعد</value></data>
+  <data name="When" xml:space="preserve"><value>متى</value></data>
+  <data name="Who" xml:space="preserve"><value>من</value></data>
+  <data name="What" xml:space="preserve"><value>ماذا</value></data>
+  <data name="System" xml:space="preserve"><value>النظام</value></data>
+  <data name="LoadMore" xml:space="preserve"><value>تحميل المزيد</value></data>
+  <data name="Old" xml:space="preserve"><value>قبل</value></data>
+  <data name="New" xml:space="preserve"><value>بعد</value></data>
+  <data name="Audit.Created" xml:space="preserve"><value>إنشاء</value></data>
+  <data name="Audit.Modified" xml:space="preserve"><value>تعديل</value></data>
+  <data name="Audit.Deleted" xml:space="preserve"><value>حذف</value></data>
+  <data name="Audit.Login" xml:space="preserve"><value>تسجيل دخول</value></data>
+  <data name="Audit.LoginFailed" xml:space="preserve"><value>فشل تسجيل الدخول</value></data>
+  <data name="Audit.MfaChallenged" xml:space="preserve"><value>طلب رمز المصادقة</value></data>
+  <data name="Audit.MfaFailed" xml:space="preserve"><value>رفض رمز المصادقة</value></data>
+  <data name="Audit.Logout" xml:space="preserve"><value>تسجيل خروج</value></data>
+  <data name="Audit.RolesChanged" xml:space="preserve"><value>تغيير الأدوار</value></data>
+  <data name="Audit.BuildingAccessChanged" xml:space="preserve"><value>تغيير الوصول إلى المباني</value></data>
 </root>

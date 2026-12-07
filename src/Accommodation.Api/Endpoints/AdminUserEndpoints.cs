@@ -141,7 +141,7 @@ public static class AdminUserEndpoints
         return Results.Ok(ToDto(user));
     }
 
-    private static async Task<IResult> SetRolesAsync(Guid id, SetUserRolesRequest request, HttpContext http, AppDbContext db, BuildingScope scope, CancellationToken ct)
+    private static async Task<IResult> SetRolesAsync(Guid id, SetUserRolesRequest request, HttpContext http, AppDbContext db, BuildingScope scope, AuditLog audit, CancellationToken ct)
     {
         var user = await LoadForEditAsync(id, db, scope, ct);
         var roles = await ResolveRolesAsync(request.Roles, http, db, ct);
@@ -149,25 +149,29 @@ public static class AdminUserEndpoints
         if (user.Id == http.User.UserId() && user.Roles.Any(r => r.Role.GrantsAllPermissions) && !roles.Any(r => r.GrantsAllPermissions))
             throw ApiProblemException.Conflict("You cannot remove your own administrator role");
 
+        var before = user.Roles.Select(r => r.Role.Name).OrderBy(n => n).ToList();
         var wanted = roles.Select(r => r.Id).ToHashSet();
         db.UserRoles.RemoveRange(user.Roles.Where(r => !wanted.Contains(r.RoleId)));
         foreach (var r in roles.Where(r => user.Roles.All(x => x.RoleId != r.Id)))
             db.UserRoles.Add(new UserRole { UserId = user.Id, RoleId = r.Id });
         await db.SaveChangesAsync(ct);
+        await audit.RecordAsync(AuditLog.RolesChanged, user.Id, new { before, after = roles.Select(r => r.Name).OrderBy(n => n).ToList() }, ct: ct);
         return Results.Ok(ToDto(await ReloadAsync(id, db, ct)));
     }
 
-    private static async Task<IResult> SetBuildingsAsync(Guid id, SetUserBuildingsRequest request, AppDbContext db, BuildingScope scope, CancellationToken ct)
+    private static async Task<IResult> SetBuildingsAsync(Guid id, SetUserBuildingsRequest request, AppDbContext db, BuildingScope scope, AuditLog audit, CancellationToken ct)
     {
         var user = await LoadForEditAsync(id, db, scope, ct);
         var buildings = await ResolveBuildingsAsync(request.AllBuildings, request.Buildings, scope, db, ct);
 
+        var before = new { allBuildings = user.AllBuildings, buildings = user.Buildings.Select(b => b.Building.Code).OrderBy(c => c).ToList() };
         user.AllBuildings = request.AllBuildings;
         var wanted = buildings.Select(b => b.Id).ToHashSet();
         db.UserBuildings.RemoveRange(user.Buildings.Where(b => !wanted.Contains(b.BuildingId)));
         foreach (var b in buildings.Where(b => user.Buildings.All(x => x.BuildingId != b.Id)))
             db.UserBuildings.Add(new UserBuilding { UserId = user.Id, BuildingId = b.Id });
         await db.SaveChangesAsync(ct);
+        await audit.RecordAsync(AuditLog.BuildingAccessChanged, user.Id, new { before, after = new { allBuildings = request.AllBuildings, buildings = buildings.Select(b => b.Code).OrderBy(c => c).ToList() } }, ct: ct);
         return Results.Ok(ToDto(await ReloadAsync(id, db, ct)));
     }
 

@@ -2,7 +2,7 @@ using Accommodation.Contracts;
 
 namespace Accommodation.Api.Data.Entities;
 
-public sealed class MaintenanceRequest
+public sealed class MaintenanceRequest : AuditableEntity
 {
     public Guid Id { get; set; }
     public string Number { get; set; } = "";
@@ -30,7 +30,7 @@ public sealed class MaintenanceRequest
     public bool IsOpen => Status is not (MaintenanceStatus.Completed or MaintenanceStatus.Cancelled);
 }
 
-public sealed class MaintenanceEvent
+public sealed class MaintenanceEvent : AuditableEntity
 {
     public Guid Id { get; set; }
     public Guid RequestId { get; set; }
@@ -46,7 +46,7 @@ public sealed class MaintenanceEvent
 /// Uploaded file (photo). Uploaded first with an entity type, then linked to a maintenance
 /// request / inventory report when that record is created (EntityId set).
 /// </summary>
-public sealed class Attachment
+public sealed class Attachment : AuditableEntity
 {
     public Guid Id { get; set; }
     public string EntityType { get; set; } = "";

@@ -163,6 +163,18 @@ warning). Migrations are applied automatically at start-up (`Database.MigrateAsy
   `Renderers/` for PDF (PDFsharp/MigraDoc, MIT), XLSX (ClosedXML, MIT) and CSV. No DevExpress Reporting.
 - Uploaded files are written to `src/Accommodation.Api/App_Data/attachments` (ignored by git).
 
+### Audit trail
+
+Every business row carries `CreatedOnUtc`, `CreatedByUserId`, `ModifiedOnUtc` and `ModifiedByUserId`
+(`AuditableEntity`), filled by `AuditInterceptor` on `SaveChanges` from the signed-in user; rows written by the
+seeder or the scheduler have a time but no user. Inside an HTTP request the same interceptor appends an
+`AuditEntries` row per created, modified or deleted row with the changed values as JSON (password and token
+hashes are masked). `AuditLog` records the events a row diff cannot express: `Login`, `LoginFailed` (with the
+reason), `MfaChallenged`, `MfaFailed`, `Logout`, `RolesChanged`, `BuildingAccessChanged`.
+`GET api/admin/users/{id}/audit` (needs `Users.View`, honours building scope) returns a user's history,
+newest first: what they did and what was done to their account; filters `action`, `from`, `to`, `skip`, `take`.
+The web app shows it at the bottom of the user page.
+
 ### Reports
 
 `GET api/reports` lists the available reports with their parameters (needs `Reports.View`).

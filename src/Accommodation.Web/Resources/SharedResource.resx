@@ -297,4 +297,25 @@
   <data name="Feature.Users" xml:space="preserve"><value>Users</value></data>
   <data name="Feature.Roles" xml:space="preserve"><value>Roles</value></data>
   <data name="Feature.Settings" xml:space="preserve"><value>Settings</value></data>
+
+  <data name="AuditHistory" xml:space="preserve"><value>Audit history</value></data>
+  <data name="AuditHistoryHint" xml:space="preserve"><value>Actions this user performed and changes made to their account, newest first.</value></data>
+  <data name="NoAuditEntries" xml:space="preserve"><value>No audit entries yet</value></data>
+  <data name="When" xml:space="preserve"><value>When</value></data>
+  <data name="Who" xml:space="preserve"><value>Who</value></data>
+  <data name="What" xml:space="preserve"><value>What</value></data>
+  <data name="System" xml:space="preserve"><value>System</value></data>
+  <data name="LoadMore" xml:space="preserve"><value>Load more</value></data>
+  <data name="Old" xml:space="preserve"><value>Before</value></data>
+  <data name="New" xml:space="preserve"><value>After</value></data>
+  <data name="Audit.Created" xml:space="preserve"><value>Created</value></data>
+  <data name="Audit.Modified" xml:space="preserve"><value>Changed</value></data>
+  <data name="Audit.Deleted" xml:space="preserve"><value>Deleted</value></data>
+  <data name="Audit.Login" xml:space="preserve"><value>Signed in</value></data>
+  <data name="Audit.LoginFailed" xml:space="preserve"><value>Sign-in failed</value></data>
+  <data name="Audit.MfaChallenged" xml:space="preserve"><value>MFA code requested</value></data>
+  <data name="Audit.MfaFailed" xml:space="preserve"><value>MFA code rejected</value></data>
+  <data name="Audit.Logout" xml:space="preserve"><value>Signed out</value></data>
+  <data name="Audit.RolesChanged" xml:space="preserve"><value>Roles changed</value></data>
+  <data name="Audit.BuildingAccessChanged" xml:space="preserve"><value>Building access changed</value></data>
 </root>

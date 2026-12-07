@@ -2,7 +2,7 @@ using Accommodation.Contracts;
 
 namespace Accommodation.Api.Data.Entities;
 
-public sealed class Site
+public sealed class Site : AuditableEntity
 {
     public Guid Id { get; set; }
     public string Code { get; set; } = "";
@@ -11,7 +11,7 @@ public sealed class Site
     public List<Building> Buildings { get; set; } = [];
 }
 
-public sealed class Building
+public sealed class Building : AuditableEntity
 {
     public Guid Id { get; set; }
     public Guid SiteId { get; set; }
@@ -23,7 +23,7 @@ public sealed class Building
     public List<Room> Rooms { get; set; } = [];
 }
 
-public sealed class Floor
+public sealed class Floor : AuditableEntity
 {
     public Guid Id { get; set; }
     public Guid BuildingId { get; set; }
@@ -33,7 +33,7 @@ public sealed class Floor
     public List<Room> Rooms { get; set; } = [];
 }
 
-public sealed class Room
+public sealed class Room : AuditableEntity
 {
     public Guid Id { get; set; }
     public Guid FloorId { get; set; }
@@ -48,7 +48,7 @@ public sealed class Room
     public List<Bed> Beds { get; set; } = [];
 }
 
-public sealed class Bed
+public sealed class Bed : AuditableEntity
 {
     public Guid Id { get; set; }
     public Guid RoomId { get; set; }
@@ -60,7 +60,7 @@ public sealed class Bed
     public DateTimeOffset? StatusChangedAt { get; set; }
 }
 
-public sealed class Employer
+public sealed class Employer : AuditableEntity
 {
     public Guid Id { get; set; }
     public string Code { get; set; } = "";
@@ -72,7 +72,7 @@ public sealed class Employer
     public List<Worker> Workers { get; set; } = [];
 }
 
-public sealed class Worker
+public sealed class Worker : AuditableEntity
 {
     public Guid Id { get; set; }
     public Guid EmployerId { get; set; }

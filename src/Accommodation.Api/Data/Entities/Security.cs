@@ -2,7 +2,7 @@ using Accommodation.Contracts;
 
 namespace Accommodation.Api.Data.Entities;
 
-public sealed class AppUser
+public sealed class AppUser : AuditableEntity
 {
     public Guid Id { get; set; }
     public string EmployeeNumber { get; set; } = "";
@@ -23,7 +23,7 @@ public sealed class AppUser
     public List<RefreshToken> RefreshTokens { get; set; } = [];
 }
 
-public sealed class Role
+public sealed class Role : AuditableEntity
 {
     public Guid Id { get; set; }
     public string Name { get; set; } = "";
@@ -35,7 +35,7 @@ public sealed class Role
     public List<UserRole> Users { get; set; } = [];
 }
 
-public sealed class Permission
+public sealed class Permission : AuditableEntity
 {
     public Guid Id { get; set; }
     /// <summary>"Feature.Action", e.g. "Inventory.Edit"; also "Workers.ViewSensitive".</summary>
@@ -45,7 +45,7 @@ public sealed class Permission
     public List<RolePermission> Roles { get; set; } = [];
 }
 
-public sealed class RolePermission
+public sealed class RolePermission : AuditableEntity
 {
     public Guid RoleId { get; set; }
     public Role Role { get; set; } = null!;
@@ -53,7 +53,7 @@ public sealed class RolePermission
     public Permission Permission { get; set; } = null!;
 }
 
-public sealed class UserRole
+public sealed class UserRole : AuditableEntity
 {
     public Guid UserId { get; set; }
     public AppUser User { get; set; } = null!;
@@ -61,7 +61,7 @@ public sealed class UserRole
     public Role Role { get; set; } = null!;
 }
 
-public sealed class UserBuilding
+public sealed class UserBuilding : AuditableEntity
 {
     public Guid UserId { get; set; }
     public AppUser User { get; set; } = null!;

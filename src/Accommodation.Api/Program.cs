@@ -27,10 +27,13 @@ builder.Services.AddProblemDetails();
 builder.Services.AddExceptionHandler<ProblemExceptionHandler>();
 
 // --- Data ---------------------------------------------------------------------------------------
-builder.Services.AddDbContext<AppDbContext>(o =>
+builder.Services.AddScoped<AuditInterceptor>();          // CreatedBy/ModifiedBy stamps + audit trail rows on SaveChanges
+builder.Services.AddScoped<AuditLog>();
+builder.Services.AddDbContext<AppDbContext>((sp, o) =>
     o.UseSqlServer(builder.Configuration.GetConnectionString("Default")
                    ?? throw new InvalidOperationException("ConnectionStrings:Default is missing."),
-        sql => sql.EnableRetryOnFailure()));
+        sql => sql.EnableRetryOnFailure())
+     .AddInterceptors(sp.GetRequiredService<AuditInterceptor>()));
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddSingleton<IPasswordHasher<AppUser>, PasswordHasher<AppUser>>();
 
@@ -149,6 +152,7 @@ app.MapReports();
 app.MapAdminUsers();
 app.MapAdminRoles();
 app.MapWorkerAdmin();
+app.MapAudit();
 
 app.Run();
 

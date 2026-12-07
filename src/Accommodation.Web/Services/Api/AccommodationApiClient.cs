@@ -126,6 +126,10 @@ public sealed class AccommodationApiClient(HttpClient http)
     public Task<ApiResult<Unit>> SetUserPasswordAsync(Guid id, string newPassword, CancellationToken ct = default) =>
         SendAsync<SetPasswordRequest, Unit>(HttpMethod.Put, $"api/admin/users/{id}/password", new SetPasswordRequest(newPassword), null, ct);
 
+    /// <summary>Audit history of a user: actions they performed and changes made to their account, newest first.</summary>
+    public Task<ApiResult<PagedResult<AuditEntryDto>>> GetUserAuditAsync(Guid id, string? action, int skip, int take, CancellationToken ct = default) =>
+        GetResultAsync<PagedResult<AuditEntryDto>>($"api/admin/users/{id}/audit{Query(("action", action), ("skip", skip.ToString()), ("take", take.ToString()))}", ct);
+
     // ---- Administration: roles & permissions ---------------------------------------------------------
     public async Task<List<RoleDto>> GetRolesAsync(CancellationToken ct = default) =>
         await GetAsync<List<RoleDto>>("api/admin/roles", ct) ?? [];

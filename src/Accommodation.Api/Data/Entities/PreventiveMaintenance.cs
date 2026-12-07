@@ -8,7 +8,7 @@ namespace Accommodation.Api.Data.Entities;
 /// optionally narrowed to one room or a tagged asset. The scheduler keeps exactly one open occurrence
 /// per active plan and <see cref="NextDueAt"/> equal to its due time.
 /// </summary>
-public sealed class PreventivePlan
+public sealed class PreventivePlan : AuditableEntity
 {
     public Guid Id { get; set; }
     public string Title { get; set; } = "";
@@ -31,11 +31,10 @@ public sealed class PreventivePlan
     public List<string> Checklist { get; set; } = [];
     public bool IsActive { get; set; } = true;
     public DateTimeOffset CreatedAt { get; set; }
-    public Guid? CreatedByUserId { get; set; }
     public List<PreventiveOccurrence> Occurrences { get; set; } = [];
 }
 
-public sealed class PreventiveOccurrence
+public sealed class PreventiveOccurrence : AuditableEntity
 {
     public Guid Id { get; set; }
     public Guid PlanId { get; set; }
