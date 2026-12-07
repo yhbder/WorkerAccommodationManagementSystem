@@ -2,6 +2,7 @@ using System.Security.Cryptography;
 using Accommodation.Api.Data.Entities;
 using Accommodation.Api.Endpoints;
 using Accommodation.Contracts;
+using Accommodation.Contracts.Maintenance;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
@@ -29,6 +30,7 @@ public sealed class DbSeeder(AppDbContext db, IOptions<SeedOptions> options, IPa
         if (_opt.DemoData && !await db.Sites.AnyAsync(ct)) await SeedEstateAsync(ct);
         await SeedUsersAsync(ct);
         if (_opt.DemoData && !await db.MaintenanceRequests.AnyAsync(ct)) await SeedMaintenanceAsync(ct);
+        if (_opt.DemoData && !await db.PreventivePlans.AnyAsync(ct)) await SeedPreventiveAsync(ct);
         log.LogInformation("Seeding complete");
     }
 
@@ -307,5 +309,125 @@ public sealed class DbSeeder(AppDbContext db, IOptions<SeedOptions> options, IPa
         }
         await db.SaveChangesAsync(ct);
         log.LogInformation("Seeded {Count} demo maintenance requests", specs.Length);
+    }
+
+    /// <summary>
+    /// Five preventive plans per building, each with one or two closed visits behind it and one open visit
+    /// (some overdue, one in progress) so the technicians' "Mine" tab has work on day one.
+    /// </summary>
+    private async Task SeedPreventiveAsync(CancellationToken ct)
+    {
+        var now = clock.GetUtcNow();
+        var today = DateOnly.FromDateTime(now.UtcDateTime);
+        var rng = new Random(11);
+        var technicians = await db.Users.Include(u => u.Buildings)
+            .Where(u => u.IsActive && u.Roles.Any(r => r.Role.Name == TechnicianRole)).OrderBy(u => u.EmployeeNumber).ToListAsync(ct);
+        var planner = await db.Users.FirstOrDefaultAsync(u => u.Roles.Any(r => r.Role.Name == CampManagerRole), ct) ?? technicians.FirstOrDefault();
+        var buildings = await db.Buildings.Include(b => b.Rooms).OrderBy(b => b.Code).ToListAsync(ct);
+        if (buildings.Count == 0) return;
+
+        var specs = new (string Title, string Description, MaintenanceCategory Cat, PreventiveFrequency Freq, int Interval, string[] Checklist, bool RoomScoped, string? Asset)[]
+        {
+            ("Split AC filter cleaning", "Monthly clean of every split unit's filters and drain line.", MaintenanceCategory.HVAC, PreventiveFrequency.Monthly, 1,
+                ["Remove and wash filters", "Flush the drain line", "Check cooling and thermostat", "Clean the outdoor coil"], false, null),
+            ("Roof water tank and pump check", "Weekly check of the roof tank, float valve and booster pump.", MaintenanceCategory.Plumbing, PreventiveFrequency.Weekly, 1,
+                ["Tank level and float valve", "Pump pressure and noise", "Leaks on the riser", "Chlorine residual test"], false, null),
+            ("Distribution board inspection", "Quarterly inspection of the ground-floor distribution board.", MaintenanceCategory.Electrical, PreventiveFrequency.Quarterly, 1,
+                ["Thermal scan of breakers", "Tighten terminals", "Test RCD trip", "Check circuit labels"], false, "DB-{0}-GF"),
+            ("Fire extinguishers and emergency lights", "Six-monthly check of extinguishers, emergency lights and exit signs.", MaintenanceCategory.Other, PreventiveFrequency.SemiAnnual, 1,
+                ["Pressure gauges in the green", "Seals and pins intact", "Emergency light 30-minute test", "Exit signs lit"], false, null),
+            ("Shared bathroom deep clean", "Deep clean and descaling of the shared bathroom on the ground floor.", MaintenanceCategory.Cleaning, PreventiveFrequency.Weekly, 2,
+                ["Descale showers and taps", "Disinfect floors and walls", "Check extractor fan", "Restock consumables"], true, null)
+        };
+        // Due-day offsets from today per building: negative = overdue. One visit per building is in progress.
+        int[][] dueOffsets = [[-5, 0, 12, -2, 1], [-3, 2, 20, -1, 0]];
+        int[] inProgressIndex = [3, 0];
+
+        var plans = 0;
+        var occurrences = 0;
+        for (var bi = 0; bi < buildings.Count; bi++)
+        {
+            var building = buildings[bi];
+            var eligible = technicians.Where(t => t.AllBuildings || t.Buildings.Any(ub => ub.BuildingId == building.Id)).ToList();
+            if (eligible.Count == 0) eligible = technicians;
+            var rooms = building.Rooms.OrderBy(r => r.Number).ToList();
+            var offsets = dueOffsets[Math.Min(bi, dueOffsets.Length - 1)];
+            var inProgress = inProgressIndex[Math.Min(bi, inProgressIndex.Length - 1)];
+
+            for (var si = 0; si < specs.Length; si++)
+            {
+                var s = specs[si];
+                var tech = eligible.Count == 0 ? null : eligible[(si + bi) % eligible.Count];
+                var dueDate = today.AddDays(offsets[si % offsets.Length]);
+                var due = Infrastructure.PreventiveScheduling.FirstDue(dueDate);
+                var previousDue = StepBack(StepBack(due, s.Freq, s.Interval), s.Freq, s.Interval);   // two cycles of history
+
+                var plan = new PreventivePlan
+                {
+                    Id = Guid.NewGuid(),
+                    Title = s.Title,
+                    Description = s.Description,
+                    Category = s.Cat,
+                    BuildingId = building.Id,
+                    RoomId = s.RoomScoped && rooms.Count > 0 ? rooms[0].Id : null,
+                    AssetTag = s.Asset is null ? null : string.Format(s.Asset, building.Code),
+                    Frequency = s.Freq,
+                    Interval = s.Interval,
+                    StartDate = DateOnly.FromDateTime(previousDue.UtcDateTime),
+                    NextDueAt = due,
+                    TechnicianId = tech?.Id,
+                    Checklist = [.. s.Checklist],
+                    IsActive = true,
+                    CreatedAt = previousDue.AddDays(-3),
+                    CreatedByUserId = planner?.Id
+                };
+                db.PreventivePlans.Add(plan);
+                plans++;
+
+                // History: two closed visits (the older one skipped for the bathroom plan), then the open one.
+                var historyDue = previousDue;
+                for (var h = 0; h < 2; h++)
+                {
+                    var closed = Infrastructure.PreventiveScheduling.NewOccurrence(plan, historyDue);
+                    var skipped = s.RoomScoped && h == 0;
+                    closed.Status = skipped ? PreventiveOccurrenceStatus.Skipped : PreventiveOccurrenceStatus.Completed;
+                    closed.StartedAt = skipped ? null : historyDue.AddHours(rng.Next(0, 6));
+                    closed.CompletedAt = (closed.StartedAt ?? historyDue).AddMinutes(rng.Next(30, 180));
+                    closed.CompletedByUserId = tech?.Id;
+                    closed.CompletedByName = tech?.FullName ?? "Seeder";
+                    closed.Notes = skipped ? "Block closed for repainting; rescheduled." : h == 1 && si == 0 ? "Two filters replaced, drain line was partly blocked." : null;
+                    if (!skipped) closed.Checklist = closed.Checklist.Select(c => c with { Done = true }).ToList();
+                    db.PreventiveOccurrences.Add(closed);
+                    occurrences++;
+                    historyDue = Infrastructure.PreventiveScheduling.Next(historyDue, s.Freq, s.Interval);
+                }
+
+                var open = Infrastructure.PreventiveScheduling.NewOccurrence(plan, due);
+                if (si == inProgress)
+                {
+                    open.Status = PreventiveOccurrenceStatus.InProgress;
+                    open.StartedAt = now.AddMinutes(-50);
+                    open.Checklist = open.Checklist.Select((c, i) => c with { Done = i < 2 }).ToList();
+                }
+                db.PreventiveOccurrences.Add(open);
+                occurrences++;
+            }
+        }
+        await db.SaveChangesAsync(ct);
+        log.LogInformation("Seeded {Plans} demo preventive plans with {Occurrences} occurrences", plans, occurrences);
+
+        static DateTimeOffset StepBack(DateTimeOffset from, PreventiveFrequency f, int interval)
+        {
+            var n = Math.Max(1, interval);
+            return f switch
+            {
+                PreventiveFrequency.Daily => from.AddDays(-n),
+                PreventiveFrequency.Weekly => from.AddDays(-7 * n),
+                PreventiveFrequency.Monthly => from.AddMonths(-n),
+                PreventiveFrequency.Quarterly => from.AddMonths(-3 * n),
+                PreventiveFrequency.SemiAnnual => from.AddMonths(-6 * n),
+                _ => from.AddYears(-n)
+            };
+        }
     }
 }

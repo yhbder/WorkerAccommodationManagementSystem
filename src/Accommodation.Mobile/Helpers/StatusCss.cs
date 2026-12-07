@@ -1,4 +1,5 @@
 using Accommodation.Contracts;
+using Accommodation.Contracts.Maintenance;
 
 namespace Accommodation.Mobile.Helpers;
 
@@ -34,6 +35,26 @@ public static class StatusCss
         MaintenanceStatus.Completed => "status-available",
         MaintenanceStatus.Cancelled => "status-out-of-service",
         _ => "status-out-of-service"
+    };
+
+    public static string For(PreventiveOccurrenceStatus s) => s switch
+    {
+        PreventiveOccurrenceStatus.Scheduled => "status-occupied",
+        PreventiveOccurrenceStatus.InProgress => "status-maintenance",
+        PreventiveOccurrenceStatus.Completed => "status-available",
+        PreventiveOccurrenceStatus.Skipped => "status-out-of-service",
+        _ => "status-out-of-service"
+    };
+
+    public static string Icon(PreventiveFrequency f) => f switch
+    {
+        PreventiveFrequency.Daily => "bi-calendar-day",
+        PreventiveFrequency.Weekly => "bi-calendar-week",
+        PreventiveFrequency.Monthly => "bi-calendar-month",
+        PreventiveFrequency.Quarterly => "bi-calendar3",
+        PreventiveFrequency.SemiAnnual => "bi-calendar2-range",
+        PreventiveFrequency.Annual => "bi-calendar-check",
+        _ => "bi-calendar"
     };
 
     public static string For(MaintenancePriority p) => p switch

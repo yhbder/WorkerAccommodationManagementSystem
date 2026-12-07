@@ -8,14 +8,18 @@
 @inject NavigationManager Nav
 @inject IStringLocalizer<SharedResource> L
 
-<AppBar Title="@L["NewMaintenanceRequest"]" ShowBack="true" BackHref="/maintenance" />
+<AppBar Title="@(FromVisit ? L["RaiseRequest"] : L["NewMaintenanceRequest"])" ShowBack="true" BackHref="@(FromVisit ? $"/maintenance/preventive/{OccurrenceId}" : "/maintenance")" />
 
 <EditForm Model="Model" OnValidSubmit="SubmitAsync" class="form-page">
     <DataAnnotationsValidator />
     <div class="form-page-body">
+        @if (FromVisit)
+        {
+            <div class="alert alert-light small d-flex align-items-center gap-2 mb-3"><i class="bi bi-calendar-check text-primary" aria-hidden="true"></i><span>@L["RaisedFromVisitHint"]</span></div>
+        }
         <div class="mb-3">
             <label class="form-label" for="building">@L["Building"]</label>
-            <InputSelect id="building" class="form-select form-select-lg" Value="Model.BuildingId" ValueExpression="() => Model.BuildingId" ValueChanged="(Guid? v) => OnBuildingChanged(v)">
+            <InputSelect id="building" class="form-select form-select-lg" Value="Model.BuildingId" ValueExpression="() => Model.BuildingId" ValueChanged="(Guid? v) => OnBuildingChanged(v)" disabled="@FromVisit">
                 <option value="">@L["SelectBuilding"]</option>
                 @foreach (var b in _buildings) { <option value="@b.BuildingId">@b.Code · @b.Name</option> }
             </InputSelect>
@@ -90,7 +94,11 @@
 @code {
     [SupplyParameterFromQuery] public Guid? BuildingId { get; set; }
     [SupplyParameterFromQuery] public Guid? RoomId { get; set; }
+    /// <summary>Set when opened from a preventive visit: the request is raised through the visit so the two stay linked.</summary>
+    [SupplyParameterFromQuery] public Guid? OccurrenceId { get; set; }
+    [SupplyParameterFromQuery] public string? Category { get; set; }
 
+    private bool FromVisit => OccurrenceId is not null;
     private FormModel Model { get; } = new();
     private List<CachedBuilding> _buildings = [];
     private List<CachedRoom> _rooms = [];
@@ -102,6 +110,7 @@
     protected override async Task OnInitializedAsync()
     {
         try { _buildings = await Inventory.GetBuildingsAsync(); } catch { }
+        if (Enum.TryParse<MaintenanceCategory>(Category, true, out var category)) Model.Category = category;
         if (BuildingId is not null) await OnBuildingChanged(BuildingId);
         if (RoomId is not null)
         {
@@ -141,10 +150,15 @@
                 Toasts.Show(L["PhotosNeedConnection"], ToastKind.Warning);
             }
 
+            var ids = attachmentIds.Count > 0 ? attachmentIds : null;
             var request = new CreateMaintenanceRequest(Model.BuildingId!.Value, _room?.RoomId, null, Model.Category, Model.Priority,
-                Model.Description.Trim(), Model.AffectsBedAvailability, attachmentIds.Count > 0 ? attachmentIds : null);
+                Model.Description.Trim(), Model.AffectsBedAvailability, ids);
+            // From a preventive visit the API takes building, room and category from the plan and links the request to the visit.
+            var raise = FromVisit ? new RaiseRequestFromOccurrenceRequest(Model.Priority, Model.Description.Trim(), Model.AffectsBedAvailability, _room?.RoomId, null, ids) : null;
 
-            var result = online ? await Api.CreateMaintenanceAsync(request, Guid.NewGuid()) : ApiResult<MaintenanceRequestDto>.Offline();
+            var result = !online ? ApiResult<MaintenanceRequestDto>.Offline()
+                : raise is not null ? await Api.RaiseRequestFromPreventiveAsync(OccurrenceId!.Value, raise, Guid.NewGuid())
+                : await Api.CreateMaintenanceAsync(request, Guid.NewGuid());
 
             if (result.Ok)
             {
@@ -154,9 +168,11 @@
             else if (result.IsTransient)
             {
                 var b = _buildings.FirstOrDefault(x => x.BuildingId == Model.BuildingId);
-                await Sync.EnqueueAsync(SyncQueue.Kinds.MaintenanceCreate, request, $"{b?.Code}{(_room is null ? "" : $" / {_room.Number}")}: {L[$"MaintenanceCategory.{Model.Category}"]}");
+                var summary = $"{b?.Code}{(_room is null ? "" : $" / {_room.Number}")}: {L[$"MaintenanceCategory.{Model.Category}"]}";
+                if (raise is not null) await Sync.EnqueueAsync(SyncQueue.Kinds.PreventiveRaiseRequest, new PreventiveRaiseRequestOp(OccurrenceId!.Value, raise), summary);
+                else await Sync.EnqueueAsync(SyncQueue.Kinds.MaintenanceCreate, request, summary);
                 Toasts.Show(L["RequestQueued"], ToastKind.Info);
-                Nav.NavigateTo("/maintenance", replace: true);
+                Nav.NavigateTo(FromVisit ? $"/maintenance/preventive/{OccurrenceId}" : "/maintenance", replace: true);
             }
             else
             {

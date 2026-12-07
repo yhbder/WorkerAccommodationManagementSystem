@@ -9,7 +9,8 @@ public static class AppConfig
 #if DEBUG
         DeviceInfo.Platform == DevicePlatform.Android
             ? "https://10.0.2.2:7201/"      // Android emulator -> host machine
-            : "https://localhost:7201/";
+            // Desktop debugging: ACCOMMODATION_API_URL lets a second API instance (another branch, another port) be targeted without a rebuild.
+            : Environment.GetEnvironmentVariable("ACCOMMODATION_API_URL") is { Length: > 0 } url ? url : "https://localhost:7201/";
 #else
         "https://accommodation-api.cpc.example.com/";
 #endif

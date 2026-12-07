@@ -16,7 +16,7 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261206202011_InitialCreate";
+    public override string LastMigrationId => "20261207061807_AddPreventiveMaintenance";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -504,6 +504,136 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                 b.ToTable("Permissions");
             });
 
+        modelBuilder.Entity("Accommodation.Api.Data.Entities.PreventiveOccurrence", b =>
+            {
+                b.Property<Guid>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uniqueidentifier");
+
+                b.Property<string>("Checklist")
+                    .IsRequired()
+                    .HasColumnType("nvarchar(max)");
+
+                b.Property<DateTimeOffset?>("CompletedAt")
+                    .HasColumnType("datetimeoffset");
+
+                b.Property<string>("CompletedByName")
+                    .HasMaxLength(200)
+                    .HasColumnType("nvarchar(200)");
+
+                b.Property<Guid?>("CompletedByUserId")
+                    .HasColumnType("uniqueidentifier");
+
+                b.Property<DateTimeOffset>("DueAt")
+                    .HasColumnType("datetimeoffset");
+
+                b.Property<Guid?>("MaintenanceRequestId")
+                    .HasColumnType("uniqueidentifier");
+
+                b.Property<string>("Notes")
+                    .HasMaxLength(2000)
+                    .HasColumnType("nvarchar(2000)");
+
+                b.Property<Guid>("PlanId")
+                    .HasColumnType("uniqueidentifier");
+
+                b.Property<DateTimeOffset?>("StartedAt")
+                    .HasColumnType("datetimeoffset");
+
+                b.Property<string>("Status")
+                    .IsRequired()
+                    .HasMaxLength(30)
+                    .HasColumnType("nvarchar(30)");
+
+                b.Property<Guid?>("TechnicianId")
+                    .HasColumnType("uniqueidentifier");
+
+                b.HasKey("Id");
+
+                b.HasIndex("MaintenanceRequestId");
+
+                b.HasIndex("PlanId");
+
+                b.HasIndex("Status", "DueAt");
+
+                b.HasIndex("TechnicianId", "Status");
+
+                b.ToTable("PreventiveOccurrences");
+            });
+
+        modelBuilder.Entity("Accommodation.Api.Data.Entities.PreventivePlan", b =>
+            {
+                b.Property<Guid>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uniqueidentifier");
+
+                b.Property<string>("AssetTag")
+                    .HasMaxLength(100)
+                    .HasColumnType("nvarchar(100)");
+
+                b.Property<Guid>("BuildingId")
+                    .HasColumnType("uniqueidentifier");
+
+                b.Property<string>("Category")
+                    .IsRequired()
+                    .HasMaxLength(30)
+                    .HasColumnType("nvarchar(30)");
+
+                b.Property<string>("Checklist")
+                    .IsRequired()
+                    .HasColumnType("nvarchar(max)");
+
+                b.Property<DateTimeOffset>("CreatedAt")
+                    .HasColumnType("datetimeoffset");
+
+                b.Property<Guid?>("CreatedByUserId")
+                    .HasColumnType("uniqueidentifier");
+
+                b.Property<string>("Description")
+                    .HasMaxLength(2000)
+                    .HasColumnType("nvarchar(2000)");
+
+                b.Property<string>("Frequency")
+                    .IsRequired()
+                    .HasMaxLength(30)
+                    .HasColumnType("nvarchar(30)");
+
+                b.Property<int>("Interval")
+                    .HasColumnType("int");
+
+                b.Property<bool>("IsActive")
+                    .HasColumnType("bit");
+
+                b.Property<DateTimeOffset?>("NextDueAt")
+                    .HasColumnType("datetimeoffset");
+
+                b.Property<Guid?>("RoomId")
+                    .HasColumnType("uniqueidentifier");
+
+                b.Property<DateOnly>("StartDate")
+                    .HasColumnType("date");
+
+                b.Property<Guid?>("TechnicianId")
+                    .HasColumnType("uniqueidentifier");
+
+                b.Property<string>("Title")
+                    .IsRequired()
+                    .HasMaxLength(200)
+                    .HasColumnType("nvarchar(200)");
+
+                b.HasKey("Id");
+
+                b.HasIndex("NextDueAt");
+
+                b.HasIndex("RoomId");
+
+                b.HasIndex("TechnicianId");
+
+                b.HasIndex("BuildingId", "IsActive");
+
+                b.ToTable("PreventivePlans");
+            });
+
         modelBuilder.Entity("Accommodation.Api.Data.Entities.ProcessedIdempotencyKey", b =>
             {
                 b.Property<string>("Key")
@@ -879,6 +1009,56 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                 b.Navigation("Technician");
             });
 
+        modelBuilder.Entity("Accommodation.Api.Data.Entities.PreventiveOccurrence", b =>
+            {
+                b.HasOne("Accommodation.Api.Data.Entities.MaintenanceRequest", "MaintenanceRequest")
+                    .WithMany()
+                    .HasForeignKey("MaintenanceRequestId")
+                    .OnDelete(DeleteBehavior.SetNull);
+
+                b.HasOne("Accommodation.Api.Data.Entities.PreventivePlan", "Plan")
+                    .WithMany("Occurrences")
+                    .HasForeignKey("PlanId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+
+                b.HasOne("Accommodation.Api.Data.Entities.AppUser", "Technician")
+                    .WithMany()
+                    .HasForeignKey("TechnicianId")
+                    .OnDelete(DeleteBehavior.SetNull);
+
+                b.Navigation("MaintenanceRequest");
+
+                b.Navigation("Plan");
+
+                b.Navigation("Technician");
+            });
+
+        modelBuilder.Entity("Accommodation.Api.Data.Entities.PreventivePlan", b =>
+            {
+                b.HasOne("Accommodation.Api.Data.Entities.Building", "Building")
+                    .WithMany()
+                    .HasForeignKey("BuildingId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired();
+
+                b.HasOne("Accommodation.Api.Data.Entities.Room", "Room")
+                    .WithMany()
+                    .HasForeignKey("RoomId")
+                    .OnDelete(DeleteBehavior.Restrict);
+
+                b.HasOne("Accommodation.Api.Data.Entities.AppUser", "Technician")
+                    .WithMany()
+                    .HasForeignKey("TechnicianId")
+                    .OnDelete(DeleteBehavior.SetNull);
+
+                b.Navigation("Building");
+
+                b.Navigation("Room");
+
+                b.Navigation("Technician");
+            });
+
         modelBuilder.Entity("Accommodation.Api.Data.Entities.RefreshToken", b =>
             {
                 b.HasOne("Accommodation.Api.Data.Entities.AppUser", "User")
@@ -1016,6 +1196,11 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
         modelBuilder.Entity("Accommodation.Api.Data.Entities.Permission", b =>
             {
                 b.Navigation("Roles");
+            });
+
+        modelBuilder.Entity("Accommodation.Api.Data.Entities.PreventivePlan", b =>
+            {
+                b.Navigation("Occurrences");
             });
 
         modelBuilder.Entity("Accommodation.Api.Data.Entities.Role", b =>

@@ -80,6 +80,7 @@ builder.Services.AddSingleton<IReportRenderer, CsvRenderer>();
 // --- Seeding ------------------------------------------------------------------------------------
 builder.Services.AddOptions<SeedOptions>().BindConfiguration(SeedOptions.Section);
 builder.Services.AddScoped<DbSeeder>();
+builder.Services.AddHostedService<PreventiveMaintenanceScheduler>();   // hourly: materialise missing preventive occurrences
 
 // --- OpenAPI / Swagger --------------------------------------------------------------------------
 builder.Services.AddEndpointsApiExplorer();
@@ -141,6 +142,7 @@ app.MapAuth();
 app.MapMe();
 app.MapInventory();
 app.MapMaintenance();
+app.MapPreventiveMaintenance();
 app.MapAttachments();
 app.MapDashboard();
 app.MapReports();

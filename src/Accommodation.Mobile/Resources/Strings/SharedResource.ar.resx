@@ -254,4 +254,47 @@
   <data name="NoAssignedRequests" xml:space="preserve"><value>لا توجد طلبات مسندة إليك</value></data>
   <data name="NoAssignedRequestsHint" xml:space="preserve"><value>تظهر الأعمال هنا عند إسناد طلب إليك.</value></data>
   <data name="ShowAllRequests" xml:space="preserve"><value>عرض كل الطلبات</value></data>
+  <!-- Preventive maintenance -->
+  <data name="Requests" xml:space="preserve"><value>الطلبات</value></data>
+  <data name="Preventive" xml:space="preserve"><value>الوقائية</value></data>
+  <data name="PreventiveVisit" xml:space="preserve"><value>زيارة صيانة وقائية</value></data>
+  <data name="Plan" xml:space="preserve"><value>الخطة</value></data>
+  <data name="Asset" xml:space="preserve"><value>الأصل</value></data>
+  <data name="Frequency" xml:space="preserve"><value>التكرار</value></data>
+  <data name="Checklist" xml:space="preserve"><value>قائمة الفحص</value></data>
+  <data name="Notes" xml:space="preserve"><value>ملاحظات</value></data>
+  <data name="Started" xml:space="preserve"><value>بدأت</value></data>
+  <data name="Completed" xml:space="preserve"><value>أُنجزت</value></data>
+  <data name="Skipped" xml:space="preserve"><value>تم تجاوزها</value></data>
+  <data name="NextDue" xml:space="preserve"><value>الاستحقاق التالي</value></data>
+  <data name="OpenVisits" xml:space="preserve"><value>الزيارات المفتوحة</value></data>
+  <data name="StartVisit" xml:space="preserve"><value>بدء</value></data>
+  <data name="CompleteVisit" xml:space="preserve"><value>إنجاز</value></data>
+  <data name="SkipVisit" xml:space="preserve"><value>تجاوز</value></data>
+  <data name="SkipReason" xml:space="preserve"><value>سبب التجاوز</value></data>
+  <data name="RaiseRequest" xml:space="preserve"><value>رفع طلب صيانة</value></data>
+  <data name="RaiseRequestHint" xml:space="preserve"><value>وجدت عطلاً أثناء هذه الزيارة؟ افتح طلب صيانة تصحيحية مرتبطاً بها.</value></data>
+  <data name="RaisedFromVisitHint" xml:space="preserve"><value>هذا الطلب مرفوع من زيارة صيانة وقائية؛ المبنى والفئة مأخوذان من خطتها.</value></data>
+  <data name="VisitStarted" xml:space="preserve"><value>بدأت الزيارة</value></data>
+  <data name="VisitCompleted" xml:space="preserve"><value>أُنجزت الزيارة</value></data>
+  <data name="VisitSkipped" xml:space="preserve"><value>تم تجاوز الزيارة</value></data>
+  <data name="VisitQueued" xml:space="preserve"><value>تم الحفظ دون اتصال. سيُرسل عند عودة الاتصال.</value></data>
+  <data name="NoPreventiveAssigned" xml:space="preserve"><value>لا توجد مهام وقائية مسندة إليك</value></data>
+  <data name="NoPreventiveAssignedHint" xml:space="preserve"><value>تظهر الزيارات المجدولة هنا عند إسناد خطة إليك.</value></data>
+  <data name="ShowAllVisits" xml:space="preserve"><value>عرض كل الزيارات</value></data>
+  <data name="NoPreventiveVisits" xml:space="preserve"><value>لا توجد زيارات وقائية</value></data>
+  <data name="PreventiveStatus.Scheduled" xml:space="preserve"><value>مجدولة</value></data>
+  <data name="PreventiveStatus.InProgress" xml:space="preserve"><value>قيد التنفيذ</value></data>
+  <data name="PreventiveStatus.Completed" xml:space="preserve"><value>منجزة</value></data>
+  <data name="PreventiveStatus.Skipped" xml:space="preserve"><value>متجاوزة</value></data>
+  <data name="PreventiveFrequency.Daily" xml:space="preserve"><value>يومياً</value></data>
+  <data name="PreventiveFrequency.Weekly" xml:space="preserve"><value>أسبوعياً</value></data>
+  <data name="PreventiveFrequency.Monthly" xml:space="preserve"><value>شهرياً</value></data>
+  <data name="PreventiveFrequency.Quarterly" xml:space="preserve"><value>كل ثلاثة أشهر</value></data>
+  <data name="PreventiveFrequency.SemiAnnual" xml:space="preserve"><value>كل ستة أشهر</value></data>
+  <data name="PreventiveFrequency.Annual" xml:space="preserve"><value>سنوياً</value></data>
+  <data name="Op.PreventiveStart" xml:space="preserve"><value>بدء زيارة وقائية</value></data>
+  <data name="Op.PreventiveComplete" xml:space="preserve"><value>إنجاز زيارة وقائية</value></data>
+  <data name="Op.PreventiveSkip" xml:space="preserve"><value>تجاوز زيارة وقائية</value></data>
+  <data name="Op.PreventiveRaiseRequest" xml:space="preserve"><value>طلب من زيارة وقائية</value></data>
 </root>

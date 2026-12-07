@@ -3,6 +3,7 @@
 @implements IDisposable
 @inject AccommodationApiClient Api
 @inject InventoryStore Inventory
+@inject PreventiveStore Preventive
 @inject ViewportService Viewport
 @inject IConnectivity Net
 @inject AuthenticationStateProvider AuthState
@@ -20,18 +21,91 @@
     </Actions>
 </AppBar>
 
-<div class="page-pad pb-2">
+<div class="page-pad pb-2 d-grid gap-2">
+    @* Corrective requests vs. scheduled preventive visits; the choice lives in the URL so Back returns to the same tab. *@
     <div class="segmented" role="tablist">
-        <button type="button" class="btn @(_filter.AssignedToMe ? "active" : "")" @onclick="() => SetMine(true)">@L["Mine"]</button>
-        <button type="button" class="btn @(!_filter.AssignedToMe ? "active" : "")" @onclick="() => SetMine(false)">@L["All"]</button>
+        <button type="button" role="tab" aria-selected="@(!_preventive)" class="btn @(!_preventive ? "active" : "")" @onclick="() => SwitchTab(false)"><i class="bi bi-tools me-1" aria-hidden="true"></i>@L["Requests"]</button>
+        <button type="button" role="tab" aria-selected="@_preventive" class="btn @(_preventive ? "active" : "")" @onclick="() => SwitchTab(true)">
+            <i class="bi bi-calendar-check me-1" aria-hidden="true"></i>@L["Preventive"]
+            @if (_dueCount > 0) { <span class="badge rounded-pill text-bg-danger ms-1">@_dueCount</span> }
+        </button>
+    </div>
+    <div class="segmented" role="tablist">
+        <button type="button" class="btn @(_mine ? "active" : "")" @onclick="() => SetMine(true)">@L["Mine"]</button>
+        <button type="button" class="btn @(!_mine ? "active" : "")" @onclick="() => SetMine(false)">@L["All"]</button>
     </div>
 </div>
 
-@if (_items is null)
+@if (_fromCache && _cachedAtUtc is { } at)
+{
+    <div class="px-3 pb-2 small text-body-secondary"><i class="bi bi-clock-history me-1" aria-hidden="true"></i>@L["CachedDataFrom", TimeText.Ago(at, L)]</div>
+}
+
+@if (_preventive)
+{
+    @if (_visits is null)
+    {
+        <Skeleton />
+    }
+    else if (_visits.Count == 0 && _mine && !HasFilters && !_offline)
+    {
+        <EmptyState Icon="bi-calendar-check" Title="@L["NoPreventiveAssigned"]" Text="@L["NoPreventiveAssignedHint"]">
+            <button type="button" class="btn btn-outline-primary" @onclick="() => SetMine(false)">@L["ShowAllVisits"]</button>
+        </EmptyState>
+    }
+    else if (_visits.Count == 0)
+    {
+        <EmptyState Icon="bi-calendar-check" Title="@L["NoPreventiveVisits"]" Text="@(_offline ? L["OfflineListHint"] : L["NoRequestsHint"])" />
+    }
+    else if (Viewport.IsWide)
+    {
+        <div class="table-responsive px-3">
+            <QuickGrid Items="_visits.AsQueryable()" Pagination="_pager" Theme="bootstrap" Class="table table-hover align-middle mb-0">
+                <PropertyColumn Property="@(v => v.PlanTitle)" Title="@L["Plan"]" Sortable="true" />
+                <PropertyColumn Property="@(v => v.BuildingCode)" Title="@L["Building"]" Sortable="true" />
+                <TemplateColumn Title="@L["Room"]"><span class="ltr">@(context.RoomNumber ?? context.AssetTag)</span></TemplateColumn>
+                <TemplateColumn Title="@L["Category"]">@L[$"MaintenanceCategory.{context.Category}"]</TemplateColumn>
+                <TemplateColumn Title="@L["Due"]"><span class="@(context.IsOverdue ? "text-danger fw-semibold" : "")">@context.DueAt.LocalDateTime.ToString("d", CultureInfo.CurrentCulture)</span></TemplateColumn>
+                <TemplateColumn Title="@L["Checklist"]"><span class="ltr">@context.ChecklistDone/@context.ChecklistTotal</span></TemplateColumn>
+                <TemplateColumn Title="@L["Status"]"><StatusChip Preventive="context.Status" Small="true" /></TemplateColumn>
+                <PropertyColumn Property="@(v => v.TechnicianName)" Title="@L["Technician"]" />
+                <TemplateColumn Class="text-end">
+                    <a class="btn btn-sm btn-outline-primary" href="/maintenance/preventive/@context.Id">@L["Open"]</a>
+                </TemplateColumn>
+            </QuickGrid>
+            <Paginator State="_pager" />
+        </div>
+    }
+    else
+    {
+        <div class="list">
+            @foreach (var v in _visits)
+            {
+                <ListItem Href="@($"/maintenance/preventive/{v.Id}")">
+                    <Leading><span class="avatar"><i class="bi @StatusCss.Icon(v.Category)"></i></span></Leading>
+                    <Primary>@v.PlanTitle</Primary>
+                    <Secondary>
+                        <span class="ltr">@v.BuildingCode@(v.RoomNumber is null ? "" : $" / {v.RoomNumber}")@(v.AssetTag is null ? "" : $" · {v.AssetTag}")</span>
+                        · @L[$"MaintenanceCategory.{v.Category}"]
+                        · @L["Due"] @v.DueAt.LocalDateTime.ToString("d", CultureInfo.CurrentCulture)
+                        @if (v.IsOverdue) { <span class="text-danger fw-semibold"> · @L["Overdue"]</span> }
+                        @if (v.ChecklistTotal > 0) { <span class="ltr"> · @v.ChecklistDone/@v.ChecklistTotal</span> }
+                    </Secondary>
+                    <Trailing><StatusChip Preventive="v.Status" Small="true" /></Trailing>
+                </ListItem>
+            }
+        </div>
+        @if (_hasMore)
+        {
+            <div class="page-pad"><button type="button" class="btn btn-outline-secondary w-100" @onclick="LoadMoreAsync" disabled="@_loading">@L["LoadMore"]</button></div>
+        }
+    }
+}
+else if (_items is null)
 {
     <Skeleton />
 }
-else if (_items.Count == 0 && _filter.AssignedToMe && !HasFilters && !_offline)
+else if (_items.Count == 0 && _mine && !HasFilters && !_offline)
 {
     @* An empty "Mine" tab is normal for anyone who is not a technician; say so and offer the full list. *@
     <EmptyState Icon="bi-person-check" Title="@L["NoAssignedRequests"]" Text="@L["NoAssignedRequestsHint"]">
@@ -85,21 +159,35 @@ else
     }
 }
 
-<AuthorizeView Policy="Maintenance.Edit">
-    <Fab Label="@L["NewMaintenanceRequest"]" OnClick="@(() => Nav.NavigateTo("/maintenance/new"))" />
-</AuthorizeView>
+@if (!_preventive)
+{
+    <AuthorizeView Policy="Maintenance.Edit">
+        <Fab Label="@L["NewMaintenanceRequest"]" OnClick="@(() => Nav.NavigateTo("/maintenance/new"))" />
+    </AuthorizeView>
+}
 
 <BottomSheet @bind-Open="_filtersOpen" Title="@L["Filters"]">
     <div class="mb-3">
         <label class="form-label" for="fstatus">@L["Status"]</label>
-        <select id="fstatus" class="form-select form-select-lg" @bind="_status">
-            <option value="">@L["All"]</option>
-            @foreach (var s in Enum.GetValues<MaintenanceStatus>()) { <option value="@s">@L[$"MaintenanceStatus.{s}"]</option> }
-        </select>
+        @if (_preventive)
+        {
+            <select id="fstatus" class="form-select form-select-lg" @bind="_pStatus">
+                <option value="">@L["OpenVisits"]</option>
+                @foreach (var s in Enum.GetValues<PreventiveOccurrenceStatus>()) { <option value="@s">@L[$"PreventiveStatus.{s}"]</option> }
+                <option value="all">@L["All"]</option>
+            </select>
+        }
+        else
+        {
+            <select id="fstatus" class="form-select form-select-lg" @bind="_status">
+                <option value="">@L["All"]</option>
+                @foreach (var s in Enum.GetValues<MaintenanceStatus>()) { <option value="@s">@L[$"MaintenanceStatus.{s}"]</option> }
+            </select>
+        }
     </div>
     <div class="mb-3">
         <label class="form-label" for="fbuilding">@L["Building"]</label>
-        <select id="fbuilding" class="form-select form-select-lg" @bind="_filter.BuildingCode">
+        <select id="fbuilding" class="form-select form-select-lg" @bind="_buildingCode">
             <option value="">@L["AllBuildings"]</option>
             @foreach (var b in _buildings) { <option value="@b.Code">@b.Code · @b.Name</option> }
         </select>
@@ -115,31 +203,60 @@ else
 </BottomSheet>
 
 @code {
-    private readonly MaintenanceFilter _filter = new() { Take = 50 };   // AssignedToMe is chosen per user in OnInitializedAsync
+    [SupplyParameterFromQuery] public string? Tab { get; set; }
+
+    private readonly MaintenanceFilter _filter = new() { Take = 50 };
+    private readonly PreventiveOccurrenceFilter _pFilter = new() { Take = 50, Open = true };
     private readonly PaginationState _pager = new() { ItemsPerPage = 20 };
     private List<MaintenanceListItemDto>? _items;
+    private List<PreventiveOccurrenceListItemDto>? _visits;
     private List<CachedBuilding> _buildings = [];
-    private bool _loading, _offline, _hasMore, _filtersOpen, _overdueOnly;
-    private string _status = "";
+    private bool _loading, _offline, _hasMore, _filtersOpen, _overdueOnly, _preventive, _mine, _fromCache, _initialised;
+    private DateTime? _cachedAtUtc;
+    private int _dueCount;
+    private string _status = "", _pStatus = "", _buildingCode = "";
 
-    private bool HasFilters => _filter.Status is not null || _filter.Overdue == true || !string.IsNullOrEmpty(_filter.BuildingCode);
+    private bool HasFilters => _preventive
+        ? _pStatus != "" || _pFilter.Overdue == true || !string.IsNullOrEmpty(_pFilter.BuildingCode)
+        : _filter.Status is not null || _filter.Overdue == true || !string.IsNullOrEmpty(_filter.BuildingCode);
 
     protected override async Task OnInitializedAsync()
     {
         Viewport.Changed += OnViewportChanged;
         // Technicians land on their own work; everyone else (clerks, managers) is never assigned anything, so start on All.
         var user = (await AuthState.GetAuthenticationStateAsync()).User;
-        _filter.AssignedToMe = user.IsTechnician();
+        _mine = user.IsTechnician();
+        _preventive = IsPreventiveTab;
         try { _buildings = await Inventory.GetBuildingsAsync(); } catch { }
+        _initialised = true;
         await LoadAsync();
+        _ = CountDueAsync();
+    }
+
+    private bool IsPreventiveTab => string.Equals(Tab, "preventive", StringComparison.OrdinalIgnoreCase);
+
+    protected override async Task OnParametersSetAsync()
+    {
+        // Back/forward or a tab tap changed ?tab=; reload only when it actually differs from what is shown.
+        if (_initialised && _preventive != IsPreventiveTab)
+        {
+            _preventive = IsPreventiveTab;
+            await LoadAsync();
+        }
     }
 
     private void OnViewportChanged() => _ = InvokeAsync(StateHasChanged);
 
+    private void SwitchTab(bool preventive)
+    {
+        if (_preventive == preventive) return;
+        Nav.NavigateTo(preventive ? "/maintenance?tab=preventive" : "/maintenance", replace: true);
+    }
+
     private async Task SetMine(bool mine)
     {
-        if (_filter.AssignedToMe == mine) return;
-        _filter.AssignedToMe = mine;
+        if (_mine == mine) return;
+        _mine = mine;
         await LoadAsync();
     }
 
@@ -147,28 +264,48 @@ else
     {
         _filter.Status = Enum.TryParse<MaintenanceStatus>(_status, out var s) ? s : null;
         _filter.Overdue = _overdueOnly ? true : null;
-        if (string.IsNullOrEmpty(_filter.BuildingCode)) _filter.BuildingCode = null;
+        _filter.BuildingCode = string.IsNullOrEmpty(_buildingCode) ? null : _buildingCode;
+
+        _pFilter.Status = Enum.TryParse<PreventiveOccurrenceStatus>(_pStatus, out var ps) ? ps : null;
+        _pFilter.Open = _pStatus == "" ? true : null;              // "" = open visits only, "all" = everything, else one status
+        _pFilter.Overdue = _overdueOnly ? true : null;
+        _pFilter.BuildingCode = _filter.BuildingCode;
         _filtersOpen = false;
         await LoadAsync();
     }
 
     private async Task ClearFiltersAsync()
     {
-        _status = ""; _overdueOnly = false; _filter.Status = null; _filter.Overdue = null; _filter.BuildingCode = null;
+        _status = ""; _pStatus = ""; _buildingCode = ""; _overdueOnly = false;
+        _filter.Status = null; _filter.Overdue = null; _filter.BuildingCode = null;
+        _pFilter.Status = null; _pFilter.Open = true; _pFilter.Overdue = null; _pFilter.BuildingCode = null;
         _filtersOpen = false;
         await LoadAsync();
     }
 
     private async Task LoadAsync()
     {
-        _loading = true; _offline = false; _filter.Skip = 0;
+        _loading = true; _offline = false; _fromCache = false; _cachedAtUtc = null;
         try
         {
-            var page = await Api.GetMaintenanceAsync(_filter);
-            _items = page.Items.ToList();
-            _hasMore = page.Items.Count + page.Skip < page.TotalCount;
+            if (_preventive)
+            {
+                _pFilter.AssignedToMe = _mine; _pFilter.Skip = 0;
+                var (page, info) = await Preventive.GetOccurrencesAsync(_pFilter);
+                _visits = page.Items.ToList();
+                _hasMore = page.Items.Count + page.Skip < page.TotalCount;
+                _fromCache = info.FromCache; _cachedAtUtc = info.AsOfUtc;
+                _offline = info.FromCache && Net.NetworkAccess != NetworkAccess.Internet;
+            }
+            else
+            {
+                _filter.AssignedToMe = _mine; _filter.Skip = 0;
+                var page = await Api.GetMaintenanceAsync(_filter);
+                _items = page.Items.ToList();
+                _hasMore = page.Items.Count + page.Skip < page.TotalCount;
+            }
         }
-        catch (Exception) { _items ??= []; _offline = Net.NetworkAccess != NetworkAccess.Internet; }
+        catch (Exception) { _items ??= []; _visits ??= []; _offline = Net.NetworkAccess != NetworkAccess.Internet; }
         finally { _loading = false; }
     }
 
@@ -177,13 +314,36 @@ else
         _loading = true;
         try
         {
-            _filter.Skip = _items!.Count;
-            var page = await Api.GetMaintenanceAsync(_filter);
-            _items.AddRange(page.Items);
-            _hasMore = _items.Count < page.TotalCount;
+            if (_preventive)
+            {
+                _pFilter.Skip = _visits!.Count;
+                var (page, _) = await Preventive.GetOccurrencesAsync(_pFilter);
+                _visits.AddRange(page.Items);
+                _hasMore = _visits.Count < page.TotalCount;
+            }
+            else
+            {
+                _filter.Skip = _items!.Count;
+                var page = await Api.GetMaintenanceAsync(_filter);
+                _items.AddRange(page.Items);
+                _hasMore = _items.Count < page.TotalCount;
+            }
         }
         catch (Exception) { _hasMore = false; }
         finally { _loading = false; }
+    }
+
+    /// <summary>Badge on the Preventive tab: visits due today or overdue (mine for technicians, all otherwise).</summary>
+    private async Task CountDueAsync()
+    {
+        try
+        {
+            var today = DateOnly.FromDateTime(DateTime.UtcNow);
+            var page = await Api.GetPreventiveOccurrencesAsync(new PreventiveOccurrenceFilter { AssignedToMe = _mine, Open = true, DueTo = today, Take = 1 });
+            _dueCount = page.TotalCount;
+            await InvokeAsync(StateHasChanged);
+        }
+        catch { /* offline: no badge */ }
     }
 
     public void Dispose() => Viewport.Changed -= OnViewportChanged;

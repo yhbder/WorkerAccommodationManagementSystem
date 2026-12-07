@@ -15,6 +15,8 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
     public DbSet<MaintenanceRequest> MaintenanceRequests => Set<MaintenanceRequest>();
     public DbSet<MaintenanceEvent> MaintenanceEvents => Set<MaintenanceEvent>();
     public DbSet<Attachment> Attachments => Set<Attachment>();
+    public DbSet<PreventivePlan> PreventivePlans => Set<PreventivePlan>();
+    public DbSet<PreventiveOccurrence> PreventiveOccurrences => Set<PreventiveOccurrence>();
     public DbSet<InventoryReport> InventoryReports => Set<InventoryReport>();
     public DbSet<InventoryReportLine> InventoryReportLines => Set<InventoryReportLine>();
     public DbSet<AppUser> Users => Set<AppUser>();
@@ -214,5 +216,7 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
             e.Property(x => x.Key).HasMaxLength(100);
             e.Property(x => x.Route).HasMaxLength(200);
         });
+
+        b.ConfigurePreventiveMaintenance();
     }
 }

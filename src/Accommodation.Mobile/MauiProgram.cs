@@ -73,6 +73,7 @@ public static class MauiProgram
         builder.Services.AddSingleton<LocalDb>();
         builder.Services.AddSingleton<SyncQueue>();
         builder.Services.AddSingleton<InventoryStore>();
+        builder.Services.AddSingleton<PreventiveStore>();
 
         // --- UI / device services ---------------------------------------------
         builder.Services.AddSingleton<BackButtonBridge>();

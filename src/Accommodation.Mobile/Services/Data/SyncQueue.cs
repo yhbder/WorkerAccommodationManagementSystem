@@ -7,6 +7,10 @@ namespace Accommodation.Mobile.Services.Data;
 
 public sealed record MaintenanceStatusOp(Guid RequestId, ChangeMaintenanceStatusRequest Request);
 
+/// <summary>A preventive visit action made offline: exactly one of Complete / Skip is set, or neither for Start.</summary>
+public sealed record PreventiveOccurrenceOp(Guid OccurrenceId, CompletePreventiveOccurrenceRequest? Complete, SkipPreventiveOccurrenceRequest? Skip);
+public sealed record PreventiveRaiseRequestOp(Guid OccurrenceId, RaiseRequestFromOccurrenceRequest Request);
+
 /// <summary>
 /// Outbox for writes made in the field. Each operation keeps the id generated on the device
 /// and sends it as Idempotency-Key, so a retry after a timeout never creates a second record.
@@ -18,6 +22,10 @@ public sealed class SyncQueue
         public const string InventoryReport = "InventoryReport";
         public const string MaintenanceCreate = "MaintenanceCreate";
         public const string MaintenanceStatus = "MaintenanceStatus";
+        public const string PreventiveStart = "PreventiveStart";
+        public const string PreventiveComplete = "PreventiveComplete";
+        public const string PreventiveSkip = "PreventiveSkip";
+        public const string PreventiveRaiseRequest = "PreventiveRaiseRequest";
     }
 
     private readonly LocalDb _db;
@@ -148,6 +156,22 @@ public sealed class SyncQueue
                 {
                     var s = JsonSerializer.Deserialize<MaintenanceStatusOp>(op.PayloadJson, ApiJson.Options)!;
                     var r = await _api.ChangeMaintenanceStatusAsync(s.RequestId, s.Request, op.Id, ct);
+                    return (r.Ok, r.IsTransient, r.Title);
+                }
+                case Kinds.PreventiveStart:
+                case Kinds.PreventiveComplete:
+                case Kinds.PreventiveSkip:
+                {
+                    var p = JsonSerializer.Deserialize<PreventiveOccurrenceOp>(op.PayloadJson, ApiJson.Options)!;
+                    var r = p.Complete is not null ? await _api.CompletePreventiveAsync(p.OccurrenceId, p.Complete, op.Id, ct)
+                          : p.Skip is not null ? await _api.SkipPreventiveAsync(p.OccurrenceId, p.Skip, op.Id, ct)
+                          : await _api.StartPreventiveAsync(p.OccurrenceId, op.Id, ct);
+                    return (r.Ok, r.IsTransient, r.Title);
+                }
+                case Kinds.PreventiveRaiseRequest:
+                {
+                    var p = JsonSerializer.Deserialize<PreventiveRaiseRequestOp>(op.PayloadJson, ApiJson.Options)!;
+                    var r = await _api.RaiseRequestFromPreventiveAsync(p.OccurrenceId, p.Request, op.Id, ct);
                     return (r.Ok, r.IsTransient, r.Title);
                 }
                 default:

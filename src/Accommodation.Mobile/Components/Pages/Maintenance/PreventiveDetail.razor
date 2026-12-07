@@ -1,0 +1,246 @@
+@page "/maintenance/preventive/{Id:guid}"
+@attribute [Authorize(Policy = "Maintenance.View")]
+@inject AccommodationApiClient Api
+@inject PreventiveStore Store
+@inject SyncQueue Sync
+@inject ToastService Toasts
+@inject IConnectivity Net
+@inject NavigationManager Nav
+@inject IStringLocalizer<SharedResource> L
+
+<AppBar Title="@(_visit?.PlanTitle ?? L["PreventiveVisit"])"
+        Subtitle="@(_visit is null ? null : $"{_visit.BuildingCode}{(_visit.RoomNumber is null ? "" : $" / {_visit.RoomNumber}")}{(_visit.AssetTag is null ? "" : $" · {_visit.AssetTag}")}")"
+        ShowBack="true" BackHref="/maintenance?tab=preventive" />
+
+@if (_visit is null && _loading)
+{
+    <Skeleton Rows="6" />
+}
+else if (_visit is null)
+{
+    <EmptyState Icon="bi-cloud-slash" Title="@L["LoadFailed"]" Text="@(Offline ? L["OfflineListHint"] : null)">
+        <button type="button" class="btn btn-primary" @onclick="LoadAsync">@L["Retry"]</button>
+    </EmptyState>
+}
+else
+{
+    <div class="form-page">
+        <div class="form-page-body page-pad">
+            @if (_fromCache && _cachedAtUtc is { } at)
+            {
+                <div class="small text-body-secondary mb-2"><i class="bi bi-clock-history me-1" aria-hidden="true"></i>@L["CachedDataFrom", TimeText.Ago(at, L)]</div>
+            }
+
+            <div class="d-flex align-items-center gap-2 mb-3 flex-wrap">
+                <StatusChip Preventive="_visit.Status" />
+                @if (_visit.IsOverdue) { <span class="chip" style="--chip: var(--bs-danger)"><i class="bi bi-exclamation-triangle"></i> @L["Overdue"]</span> }
+                <span class="chip"><i class="bi @StatusCss.Icon(_visit.Frequency)"></i> @FrequencyText</span>
+                @if (_visit.MaintenanceRequestNumber is not null) { <a class="chip text-decoration-none status-maintenance" href="/maintenance/@_visit.MaintenanceRequestId"><i class="bi bi-tools"></i> <span class="ltr">@_visit.MaintenanceRequestNumber</span></a> }
+            </div>
+
+            @if (!string.IsNullOrWhiteSpace(_visit.PlanDescription)) { <p class="fs-6 mb-3">@_visit.PlanDescription</p> }
+
+            <dl class="row small mb-3">
+                <dt class="col-5 text-body-secondary">@L["Category"]</dt><dd class="col-7"><i class="bi @StatusCss.Icon(_visit.Category) me-1"></i>@L[$"MaintenanceCategory.{_visit.Category}"]</dd>
+                <dt class="col-5 text-body-secondary">@L["Building"]</dt><dd class="col-7">@_visit.BuildingName <span class="ltr text-body-secondary">(@_visit.BuildingCode)</span></dd>
+                @if (_visit.RoomNumber is not null) { <dt class="col-5 text-body-secondary">@L["Room"]</dt><dd class="col-7 ltr">@_visit.RoomNumber</dd> }
+                @if (_visit.AssetTag is not null) { <dt class="col-5 text-body-secondary">@L["Asset"]</dt><dd class="col-7 ltr">@_visit.AssetTag</dd> }
+                <dt class="col-5 text-body-secondary">@L["Due"]</dt><dd class="col-7 @(_visit.IsOverdue ? "text-danger" : "")">@_visit.DueAt.LocalDateTime.ToString("g", CultureInfo.CurrentCulture)<HijriDate Value="_visit.DueAt.LocalDateTime" /></dd>
+                <dt class="col-5 text-body-secondary">@L["Technician"]</dt><dd class="col-7">@(_visit.TechnicianName ?? L["Unassigned"])</dd>
+                @if (_visit.StartedAt is not null) { <dt class="col-5 text-body-secondary">@L["Started"]</dt><dd class="col-7">@_visit.StartedAt.Value.LocalDateTime.ToString("g", CultureInfo.CurrentCulture)</dd> }
+                @if (_visit.CompletedAt is not null)
+                {
+                    <dt class="col-5 text-body-secondary">@L[_visit.Status == PreventiveOccurrenceStatus.Skipped ? "Skipped" : "Completed"]</dt>
+                    <dd class="col-7">@_visit.CompletedAt.Value.LocalDateTime.ToString("g", CultureInfo.CurrentCulture) @if (_visit.CompletedBy is not null) { <span class="text-body-secondary">· @_visit.CompletedBy</span> }</dd>
+                }
+                @if (_visit.NextDueAt is not null) { <dt class="col-5 text-body-secondary">@L["NextDue"]</dt><dd class="col-7">@_visit.NextDueAt.Value.LocalDateTime.ToString("d", CultureInfo.CurrentCulture)<HijriDate Value="_visit.NextDueAt.Value.LocalDateTime" /></dd> }
+            </dl>
+
+            @if (_checklist.Count > 0)
+            {
+                <div class="d-flex justify-content-between align-items-baseline mb-1">
+                    <div class="small text-body-secondary">@L["Checklist"]</div>
+                    <div class="small text-body-secondary ltr">@_checklist.Count(c => c.Done)/@_checklist.Count</div>
+                </div>
+                <div class="list rounded-3 border mb-3">
+                    @for (var i = 0; i < _checklist.Count; i++)
+                    {
+                        var index = i;
+                        var item = _checklist[index];
+                        <label class="list-item" style="min-height: 52px;">
+                            <input class="form-check-input flex-shrink-0 me-2" type="checkbox" checked="@item.Done" disabled="@(!IsOpen || _busy)"
+                                   @onchange="e => Tick(index, e.Value is true)" style="width: 1.4rem; height: 1.4rem;" />
+                            <span class="list-item-body @(item.Done ? "text-decoration-line-through text-body-secondary" : "")">@item.Text</span>
+                        </label>
+                    }
+                </div>
+            }
+
+            <div class="mb-3">
+                <label class="form-label" for="notes">@L["Notes"]</label>
+                @if (IsOpen)
+                {
+                    <textarea id="notes" class="form-control" rows="3" @bind="_notes" disabled="@_busy"></textarea>
+                }
+                else
+                {
+                    <p class="mb-0 @(_visit.Notes is null ? "text-body-secondary" : "")">@(_visit.Notes ?? "—")</p>
+                }
+            </div>
+
+            <AuthorizeView Policy="Maintenance.Edit">
+                @if (_visit.MaintenanceRequestId is null)
+                {
+                    <button type="button" class="btn btn-outline-secondary w-100 mb-2" @onclick="RaiseRequest" disabled="@_busy">
+                        <i class="bi bi-tools me-1" aria-hidden="true"></i>@L["RaiseRequest"]
+                    </button>
+                    <div class="form-text mb-3">@L["RaiseRequestHint"]</div>
+                }
+            </AuthorizeView>
+        </div>
+
+        <AuthorizeView Policy="Maintenance.Edit">
+            @if (IsOpen)
+            {
+                <div class="form-page-footer d-grid gap-2" style="grid-template-columns: 1fr 2fr;">
+                    @if (_visit.Status == PreventiveOccurrenceStatus.Scheduled)
+                    {
+                        <button type="button" class="btn btn-outline-primary btn-lg" @onclick="StartAsync" disabled="@_busy"><i class="bi bi-play-fill me-1" aria-hidden="true"></i>@L["StartVisit"]</button>
+                    }
+                    else
+                    {
+                        <button type="button" class="btn btn-outline-secondary btn-lg" @onclick="() => _skipOpen = true" disabled="@_busy"><i class="bi bi-skip-forward me-1" aria-hidden="true"></i>@L["SkipVisit"]</button>
+                    }
+                    <button type="button" class="btn btn-primary btn-lg" @onclick="CompleteAsync" disabled="@_busy">
+                        @if (_busy) { <span class="spinner-border spinner-border-sm me-2"></span> } else { <i class="bi bi-check2-circle me-1" aria-hidden="true"></i> }
+                        @L["CompleteVisit"]
+                    </button>
+                </div>
+            }
+        </AuthorizeView>
+    </div>
+}
+
+<BottomSheet @bind-Open="_skipOpen" Title="@L["SkipVisit"]">
+    <div class="mb-3">
+        <label class="form-label" for="skipreason">@L["SkipReason"]</label>
+        <textarea id="skipreason" class="form-control" rows="3" @bind="_skipReason"></textarea>
+    </div>
+    <button type="button" class="btn btn-primary btn-lg w-100" @onclick="SkipAsync" disabled="@_busy">@L["SkipVisit"]</button>
+</BottomSheet>
+
+@code {
+    [Parameter] public Guid Id { get; set; }
+
+    private PreventiveOccurrenceDto? _visit;
+    private List<PreventiveChecklistItemDto> _checklist = [];
+    private string? _notes, _skipReason;
+    private bool _loading, _busy, _skipOpen, _fromCache;
+    private DateTime? _cachedAtUtc;
+
+    private bool Offline => Net.NetworkAccess != NetworkAccess.Internet;
+    private bool IsOpen => _visit?.Status is PreventiveOccurrenceStatus.Scheduled or PreventiveOccurrenceStatus.InProgress;
+    private string FrequencyText => _visit is null ? "" : _visit.Interval > 1
+        ? $"{L[$"PreventiveFrequency.{_visit.Frequency}"]} ×{_visit.Interval}"
+        : L[$"PreventiveFrequency.{_visit.Frequency}"];
+
+    protected override Task OnParametersSetAsync() => LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        _loading = true;
+        try
+        {
+            var (item, info) = await Store.GetOccurrenceAsync(Id);
+            if (item is not null) Show(item);
+            _fromCache = info.FromCache; _cachedAtUtc = info.AsOfUtc;
+        }
+        catch (Exception) { /* offline and nothing cached */ }
+        finally { _loading = false; }
+    }
+
+    private void Show(PreventiveOccurrenceDto item)
+    {
+        _visit = item;
+        _checklist = item.Checklist.ToList();
+        _notes = item.Notes;
+    }
+
+    private void Tick(int index, bool done)
+    {
+        _checklist[index] = _checklist[index] with { Done = done };
+        Haptic();
+    }
+
+    private static void Haptic()
+    {
+        try { HapticFeedback.Default.Perform(HapticFeedbackType.Click); } catch { /* unsupported */ }
+    }
+
+    private Task StartAsync() => RunAsync(
+        () => _visit! with { Status = PreventiveOccurrenceStatus.InProgress, StartedAt = DateTimeOffset.Now },
+        opId => Api.StartPreventiveAsync(Id, opId),
+        new PreventiveOccurrenceOp(Id, null, null), SyncQueue.Kinds.PreventiveStart, L["VisitStarted"]);
+
+    private Task CompleteAsync() => RunAsync(
+        () => _visit! with { Status = PreventiveOccurrenceStatus.Completed, CompletedAt = DateTimeOffset.Now, Checklist = _checklist, Notes = _notes },
+        opId => Api.CompletePreventiveAsync(Id, CompleteBody, opId),
+        new PreventiveOccurrenceOp(Id, CompleteBody, null), SyncQueue.Kinds.PreventiveComplete, L["VisitCompleted"]);
+
+    private Task SkipAsync()
+    {
+        _skipOpen = false;
+        var body = new SkipPreventiveOccurrenceRequest(_skipReason);
+        return RunAsync(
+            () => _visit! with { Status = PreventiveOccurrenceStatus.Skipped, CompletedAt = DateTimeOffset.Now, Notes = _skipReason },
+            opId => Api.SkipPreventiveAsync(Id, body, opId),
+            new PreventiveOccurrenceOp(Id, null, body), SyncQueue.Kinds.PreventiveSkip, L["VisitSkipped"]);
+    }
+
+    private CompletePreventiveOccurrenceRequest CompleteBody => new(_notes, _checklist);
+
+    /// <summary>
+    /// Optimistic update: the screen changes at once, the API confirms (or the change is queued for the sync
+    /// outbox when the network is the problem); a business rejection rolls the screen back.
+    /// </summary>
+    private async Task RunAsync(Func<PreventiveOccurrenceDto> optimistic, Func<Guid, Task<ApiResult<PreventiveOccurrenceDto>>> call,
+        PreventiveOccurrenceOp op, string kind, string successText)
+    {
+        if (_visit is null || _busy) return;
+        var before = _visit;
+        _busy = true;
+        Haptic();
+        Show(optimistic());
+        try
+        {
+            var opId = Guid.NewGuid();
+            var result = Offline ? ApiResult<PreventiveOccurrenceDto>.Offline() : await call(opId);
+            if (result.Ok)
+            {
+                if (result.Value is not null) Show(result.Value);
+                await Store.RememberAsync(_visit!);
+                Toasts.Success(_visit!.NextDueAt is { } next ? $"{successText} · {L["NextDue"]} {next.LocalDateTime.ToString("d", CultureInfo.CurrentCulture)}" : successText);
+            }
+            else if (result.IsTransient)
+            {
+                await Sync.EnqueueAsync(kind, op, $"{before.PlanTitle} · {before.BuildingCode}");
+                await Store.RememberAsync(_visit!);
+                Toasts.Show(L["VisitQueued"], ToastKind.Info);
+            }
+            else
+            {
+                Show(before);
+                Toasts.Error(result.Title ?? L["RequestFailed"]);
+            }
+        }
+        finally { _busy = false; }
+    }
+
+    private void RaiseRequest()
+    {
+        if (_visit is null) return;
+        var q = $"occurrenceId={Id}&buildingId={_visit.BuildingId}&category={_visit.Category}";
+        if (_visit.RoomId is not null) q += $"&roomId={_visit.RoomId}";
+        Nav.NavigateTo($"/maintenance/new?{q}");
+    }
+}
