@@ -222,4 +222,31 @@
   <data name="RoomNotFound" xml:space="preserve"><value>Room not found. Download the building data or connect to the network.</value></data>
   <data name="ReportIssue" xml:space="preserve"><value>Report an issue</value></data>
   <data name="CountRoom" xml:space="preserve"><value>Count beds in this room</value></data>
+
+  <!-- Reports -->
+  <data name="Reports" xml:space="preserve"><value>Reports</value></data>
+  <data name="DownloadReport" xml:space="preserve"><value>Download report</value></data>
+  <data name="DownloadReportHint" xml:space="preserve"><value>Occupancy, maintenance, inventory and workers as PDF, Excel or CSV</value></data>
+  <data name="Download" xml:space="preserve"><value>Download</value></data>
+  <data name="Format" xml:space="preserve"><value>Format</value></data>
+  <data name="NoReports" xml:space="preserve"><value>No reports available</value></data>
+  <data name="NoReportsHint" xml:space="preserve"><value>Your role has no report permissions, or the server did not answer.</value></data>
+  <data name="ReportReady" xml:space="preserve"><value>Report ready: {0}</value></data>
+  <data name="ReportFailed" xml:space="preserve"><value>The report could not be produced</value></data>
+  <data name="Report.occupancy" xml:space="preserve"><value>Bed occupancy</value></data>
+  <data name="Report.occupancy.Hint" xml:space="preserve"><value>Beds by state per building and floor, with operational capacity and occupancy rate</value></data>
+  <data name="Report.maintenance" xml:space="preserve"><value>Maintenance requests</value></data>
+  <data name="Report.maintenance.Hint" xml:space="preserve"><value>Requests with building, room, category, priority, status, SLA and technician</value></data>
+  <data name="Report.inventory-discrepancies" xml:space="preserve"><value>Inventory discrepancies</value></data>
+  <data name="Report.inventory-discrepancies.Hint" xml:space="preserve"><value>Inventory reports in a period with their discrepancy lines</value></data>
+  <data name="Report.workers" xml:space="preserve"><value>Worker roster</value></data>
+  <data name="Report.workers.Hint" xml:space="preserve"><value>Active workers with employer, building, room and bed</value></data>
+  <data name="Param.buildingCode" xml:space="preserve"><value>Building</value></data>
+  <data name="Param.status" xml:space="preserve"><value>Status</value></data>
+  <data name="Param.overdue" xml:space="preserve"><value>Overdue only</value></data>
+  <data name="Param.from" xml:space="preserve"><value>From date</value></data>
+  <data name="Param.to" xml:space="preserve"><value>To date</value></data>
+  <data name="Param.unresolvedOnly" xml:space="preserve"><value>Unresolved discrepancies only</value></data>
+  <data name="Param.employerCode" xml:space="preserve"><value>Employer code</value></data>
+  <data name="Param.unassignedOnly" xml:space="preserve"><value>Workers without a bed only</value></data>
 </root>

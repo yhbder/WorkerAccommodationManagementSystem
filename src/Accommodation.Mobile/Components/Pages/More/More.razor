@@ -46,6 +46,17 @@
     <div class="form-text mb-2">@L["ShowHijriHint"] · @Hijri.Format(DateTime.Today)</div>
 </div>
 
+<AuthorizeView Policy="Reports.Export">
+    <div class="list-section">@L["Reports"]</div>
+    <div class="list">
+        <ListItem Href="/more/reports">
+            <Leading><span class="avatar"><i class="bi bi-file-earmark-arrow-down"></i></span></Leading>
+            <Primary>@L["DownloadReport"]</Primary>
+            <Secondary>@L["DownloadReportHint"]</Secondary>
+        </ListItem>
+    </div>
+</AuthorizeView>
+
 <div class="list-section">@L["PendingOperations"]</div>
 <div class="list">
     <ListItem Href="/more/sync">

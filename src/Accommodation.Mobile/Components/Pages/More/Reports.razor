@@ -1,0 +1,175 @@
+@page "/more/reports"
+@attribute [Authorize(Policy = "Reports.Export")]
+@inject AccommodationApiClient Api
+@inject InventoryStore Inventory
+@inject AuthenticationStateProvider AuthState
+@inject IConnectivity Net
+@inject ToastService Toasts
+@inject IStringLocalizer<SharedResource> L
+
+@* Reports are rendered by the API (PDF / Excel / CSV). The device only picks filters and hands the file to the OS. *@
+<AppBar Title="@L["Reports"]" ShowBack="true" BackHref="/more" />
+
+@if (_defs is null)
+{
+    <Skeleton Rows="4" />
+}
+else if (_defs.Count == 0)
+{
+    <EmptyState Icon="@(Net.NetworkAccess == NetworkAccess.Internet ? "bi-file-earmark-x" : "bi-cloud-slash")"
+                Title="@L["NoReports"]" Text="@(Net.NetworkAccess == NetworkAccess.Internet ? L["NoReportsHint"] : L["OfflineListHint"])">
+        <button type="button" class="btn btn-primary" @onclick="LoadAsync">@L["Retry"]</button>
+    </EmptyState>
+}
+else
+{
+    <div class="list">
+        @foreach (var d in _defs)
+        {
+            <ListItem OnClick="() => Open(d)">
+                <Leading><span class="avatar"><i class="bi @Icon(d.Name)"></i></span></Leading>
+                <Primary>@Title(d)</Primary>
+                <Secondary>@Description(d)</Secondary>
+            </ListItem>
+        }
+    </div>
+}
+
+<BottomSheet @bind-Open="_sheetOpen" Title="@(_selected is null ? "" : Title(_selected))">
+    @if (_selected is not null)
+    {
+        @foreach (var p in _selected.Parameters.Where(IsEditable))
+        {
+            var id = $"p-{p.Name}";
+            <div class="mb-3">
+                @if (p.Type == "bool")
+                {
+                    <div class="form-check form-switch">
+                        <input class="form-check-input" type="checkbox" id="@id" checked="@IsTrue(p.Name)" @onchange="e => SetBool(p.Name, e)" />
+                        <label class="form-check-label" for="@id">@ParamLabel(p)</label>
+                    </div>
+                }
+                else if (p.Name == "buildingCode")
+                {
+                    <label class="form-label" for="@id">@ParamLabel(p)</label>
+                    <select id="@id" class="form-select form-select-lg" value="@Get(p.Name)" @onchange="e => Set(p.Name, e)">
+                        <option value="">@L["AllBuildings"]</option>
+                        @foreach (var b in _buildings) { <option value="@b.Code">@b.Code · @b.Name</option> }
+                    </select>
+                }
+                else if (p.Type == "MaintenanceStatus")
+                {
+                    <label class="form-label" for="@id">@ParamLabel(p)</label>
+                    <select id="@id" class="form-select form-select-lg" value="@Get(p.Name)" @onchange="e => Set(p.Name, e)">
+                        <option value="">@L["All"]</option>
+                        @foreach (var st in Enum.GetValues<MaintenanceStatus>()) { <option value="@st">@L[$"MaintenanceStatus.{st}"]</option> }
+                    </select>
+                }
+                else if (p.Type == "date")
+                {
+                    <label class="form-label" for="@id">@ParamLabel(p)</label>
+                    <input id="@id" type="date" class="form-control form-control-lg" value="@Get(p.Name)" @onchange="e => Set(p.Name, e)" />
+                }
+                else
+                {
+                    <label class="form-label" for="@id">@ParamLabel(p)</label>
+                    <input id="@id" class="form-control form-control-lg ltr" value="@Get(p.Name)" @onchange="e => Set(p.Name, e)" />
+                }
+            </div>
+        }
+
+        <div class="mb-3">
+            <div class="form-label">@L["Format"]</div>
+            <div class="segmented" role="group">
+                @foreach (var f in _selected.Formats)
+                {
+                    <button type="button" class="btn @(_format == f ? "active" : "")" @onclick="() => _format = f">@FormatLabel(f)</button>
+                }
+            </div>
+        </div>
+
+        <button type="button" class="btn btn-primary btn-lg w-100" @onclick="DownloadAsync" disabled="@(_busy || Net.NetworkAccess != NetworkAccess.Internet)">
+            @if (_busy) { <span class="spinner-border spinner-border-sm me-2"></span> } else { <i class="bi bi-download me-2"></i> }
+            @L["Download"]
+        </button>
+    }
+</BottomSheet>
+
+@code {
+    private List<ReportDefinitionDto>? _defs;
+    private List<CachedBuilding> _buildings = [];
+    private ReportDefinitionDto? _selected;
+    private readonly Dictionary<string, string> _values = new();
+    private string _format = ReportFormats.Pdf;
+    private bool _sheetOpen, _busy;
+
+    protected override async Task OnInitializedAsync()
+    {
+        FileHandoff.Sweep();
+        try { _buildings = await Inventory.GetBuildingsAsync(); } catch { }
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        _defs = null;
+        try
+        {
+            var user = (await AuthState.GetAuthenticationStateAsync()).User;
+            var all = await Api.GetReportDefinitionsAsync();
+            _defs = all.Where(d => d.RequiredPermissions.All(user.Can)).ToList();   // hide what the API would refuse anyway
+        }
+        catch (Exception) { _defs = []; }
+    }
+
+    private void Open(ReportDefinitionDto d)
+    {
+        _selected = d;
+        _values.Clear();
+        _format = d.Formats.Contains(ReportFormats.Pdf) ? ReportFormats.Pdf : d.Formats.First();
+        _sheetOpen = true;
+    }
+
+    private string Get(string name) => _values.GetValueOrDefault(name) ?? "";
+    private bool IsTrue(string name) => Get(name) == "true";
+    private void Set(string name, ChangeEventArgs e) => _values[name] = e.Value?.ToString() ?? "";
+    private void SetBool(string name, ChangeEventArgs e) => _values[name] = e.Value is true ? "true" : "";
+
+    private async Task DownloadAsync()
+    {
+        if (_selected is null) return;
+        _busy = true;
+        try
+        {
+            var result = await Api.DownloadReportAsync(_selected.Name, _format, _values);
+            if (!result.Ok || result.Value is null)
+            {
+                Toasts.Error(result.IsTransient ? L["Login.NoConnection"] : (result.Title ?? L["ReportFailed"]));
+                return;
+            }
+            var path = await FileHandoff.SaveAsync(result.Value.FileName, result.Value.Bytes);
+            _sheetOpen = false;
+            Toasts.Success(L["ReportReady", result.Value.FileName]);
+            await FileHandoff.HandOffAsync(path, Title(_selected));
+        }
+        catch (Exception) { Toasts.Error(L["ReportFailed"]); }
+        finally { _busy = false; }
+    }
+
+    // guid parameters (reportId, technicianId) need pickers the phone does not have; leave them to the web app.
+    private static bool IsEditable(ReportParameterDto p) => p.Type != "guid";
+
+    private string Title(ReportDefinitionDto d) { var s = L[$"Report.{d.Name}"]; return s.ResourceNotFound ? d.Title : s.Value; }
+    private string Description(ReportDefinitionDto d) { var s = L[$"Report.{d.Name}.Hint"]; return s.ResourceNotFound ? d.Description : s.Value; }
+    private string ParamLabel(ReportParameterDto p) { var s = L[$"Param.{p.Name}"]; return s.ResourceNotFound ? p.Description : s.Value; }
+    private static string FormatLabel(string f) => f switch { "pdf" => "PDF", "xlsx" => "Excel", "csv" => "CSV", _ => f.ToUpperInvariant() };
+
+    private static string Icon(string name) => name switch
+    {
+        "occupancy" => "bi-grid-3x3-gap",
+        "maintenance" => "bi-tools",
+        "inventory-discrepancies" => "bi-clipboard-check",
+        "workers" => "bi-people",
+        _ => "bi-file-earmark-text"
+    };
+}

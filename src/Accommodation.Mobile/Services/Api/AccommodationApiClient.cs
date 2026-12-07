@@ -3,6 +3,7 @@ using Accommodation.Contracts.Common;
 using Accommodation.Contracts.Dashboard;
 using Accommodation.Contracts.Inventory;
 using Accommodation.Contracts.Maintenance;
+using Accommodation.Contracts.Reports;
 
 namespace Accommodation.Mobile.Services.Api;
 
@@ -67,8 +68,33 @@ public sealed class AccommodationApiClient(HttpClient http)
         http.GetFromJsonAsync<RoomQrResolutionDto>($"api/rooms/by-qr/{Uri.EscapeDataString(token)}", ApiJson.Options, ct);
 
     // ---- Reports (produced by the API; the device never renders reports) --------
-    public Task<byte[]> GetReportAsync(string name, string query, string format, CancellationToken ct = default) =>
-        http.GetByteArrayAsync($"api/reports/{name}?{query}&format={format}", ct);
+    public async Task<List<ReportDefinitionDto>> GetReportDefinitionsAsync(CancellationToken ct = default) =>
+        await http.GetFromJsonAsync<List<ReportDefinitionDto>>("api/reports", ApiJson.Options, ct) ?? [];
+
+    public sealed record ReportFile(byte[] Bytes, string FileName, string ContentType);
+
+    /// <summary>Downloads a rendered report. Parameters are sent as query string values.</summary>
+    public async Task<ApiResult<ReportFile>> DownloadReportAsync(string name, string format, IDictionary<string, string> parameters, CancellationToken ct = default)
+    {
+        var query = string.Join('&', parameters
+            .Where(p => !string.IsNullOrWhiteSpace(p.Value))
+            .Select(p => $"{Uri.EscapeDataString(p.Key)}={Uri.EscapeDataString(p.Value)}")
+            .Append($"format={Uri.EscapeDataString(format)}"));
+        try
+        {
+            using var resp = await http.GetAsync($"api/reports/{Uri.EscapeDataString(name)}?{query}", HttpCompletionOption.ResponseHeadersRead, ct);
+            if (!resp.IsSuccessStatusCode) return await ApiResult<ReportFile>.FromAsync(resp, ct);
+
+            var bytes = await resp.Content.ReadAsByteArrayAsync(ct);
+            var fileName = resp.Content.Headers.ContentDisposition?.FileNameStar
+                           ?? resp.Content.Headers.ContentDisposition?.FileName?.Trim('"')
+                           ?? $"{name}-{DateTime.Now:yyyyMMdd-HHmm}.{format}";
+            var contentType = resp.Content.Headers.ContentType?.MediaType ?? "application/octet-stream";
+            return new ApiResult<ReportFile>(new ReportFile(bytes, fileName, contentType), (int)resp.StatusCode, null, null, null);
+        }
+        catch (HttpRequestException) { return ApiResult<ReportFile>.Offline(); }
+        catch (TaskCanceledException) when (!ct.IsCancellationRequested) { return ApiResult<ReportFile>.Offline(); }
+    }
 
     // ---- Helpers ------------------------------------------------------------------
     /// <summary>

@@ -222,4 +222,31 @@
   <data name="RoomNotFound" xml:space="preserve"><value>الغرفة غير موجودة. نزّل بيانات المبنى أو اتصل بالشبكة.</value></data>
   <data name="ReportIssue" xml:space="preserve"><value>الإبلاغ عن مشكلة</value></data>
   <data name="CountRoom" xml:space="preserve"><value>جرد أسرّة هذه الغرفة</value></data>
+
+  <!-- Reports -->
+  <data name="Reports" xml:space="preserve"><value>التقارير</value></data>
+  <data name="DownloadReport" xml:space="preserve"><value>تنزيل تقرير</value></data>
+  <data name="DownloadReportHint" xml:space="preserve"><value>الإشغال والصيانة والجرد والعمال بصيغة PDF أو Excel أو CSV</value></data>
+  <data name="Download" xml:space="preserve"><value>تنزيل</value></data>
+  <data name="Format" xml:space="preserve"><value>الصيغة</value></data>
+  <data name="NoReports" xml:space="preserve"><value>لا توجد تقارير متاحة</value></data>
+  <data name="NoReportsHint" xml:space="preserve"><value>لا يملك دورك صلاحيات تقارير، أو لم يستجب الخادم.</value></data>
+  <data name="ReportReady" xml:space="preserve"><value>التقرير جاهز: {0}</value></data>
+  <data name="ReportFailed" xml:space="preserve"><value>تعذر إنشاء التقرير</value></data>
+  <data name="Report.occupancy" xml:space="preserve"><value>إشغال الأسرّة</value></data>
+  <data name="Report.occupancy.Hint" xml:space="preserve"><value>الأسرّة حسب الحالة لكل مبنى وطابق مع السعة التشغيلية ونسبة الإشغال</value></data>
+  <data name="Report.maintenance" xml:space="preserve"><value>طلبات الصيانة</value></data>
+  <data name="Report.maintenance.Hint" xml:space="preserve"><value>الطلبات مع المبنى والغرفة والتصنيف والأولوية والحالة والفني</value></data>
+  <data name="Report.inventory-discrepancies" xml:space="preserve"><value>فروقات الجرد</value></data>
+  <data name="Report.inventory-discrepancies.Hint" xml:space="preserve"><value>تقارير الجرد في فترة مع بنود الفروقات</value></data>
+  <data name="Report.workers" xml:space="preserve"><value>كشف العمال</value></data>
+  <data name="Report.workers.Hint" xml:space="preserve"><value>العمال النشطون مع صاحب العمل والمبنى والغرفة والسرير</value></data>
+  <data name="Param.buildingCode" xml:space="preserve"><value>المبنى</value></data>
+  <data name="Param.status" xml:space="preserve"><value>الحالة</value></data>
+  <data name="Param.overdue" xml:space="preserve"><value>المتأخرة فقط</value></data>
+  <data name="Param.from" xml:space="preserve"><value>من تاريخ</value></data>
+  <data name="Param.to" xml:space="preserve"><value>إلى تاريخ</value></data>
+  <data name="Param.unresolvedOnly" xml:space="preserve"><value>الفروقات غير المحلولة فقط</value></data>
+  <data name="Param.employerCode" xml:space="preserve"><value>رمز صاحب العمل</value></data>
+  <data name="Param.unassignedOnly" xml:space="preserve"><value>العمال بدون سرير فقط</value></data>
 </root>
