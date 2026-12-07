@@ -1,0 +1,19 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "api",
+      "runtimeExecutable": "dotnet",
+      "runtimeArgs": ["run", "--project", "src/Accommodation.Api", "--launch-profile", "https", "--no-launch-profile-browser"],
+      "port": 7201,
+      "url": "https://localhost:7201"
+    },
+    {
+      "name": "web",
+      "runtimeExecutable": "dotnet",
+      "runtimeArgs": ["run", "--project", "src/Accommodation.Web", "--launch-profile", "https", "--no-launch-profile-browser"],
+      "port": 7301,
+      "url": "https://localhost:7301"
+    }
+  ]
+}
