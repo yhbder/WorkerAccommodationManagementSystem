@@ -13,7 +13,8 @@ public static class MaintenanceEndpoints
 {
     private const string View = "Maintenance.View";
     private const string Edit = "Maintenance.Edit";
-    public const string TechnicianRole = "Technician";
+    /// <summary>Shared with the clients so the mobile app's "Assigned to me" default keys on the same role name.</summary>
+    public const string TechnicianRole = WellKnownRoles.Technician;
     public const string AttachmentEntity = "MaintenanceRequest";
 
     public static IEndpointRouteBuilder MapMaintenance(this IEndpointRouteBuilder app)
