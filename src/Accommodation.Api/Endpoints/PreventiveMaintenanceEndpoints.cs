@@ -362,13 +362,22 @@ public static class PreventiveMaintenanceEndpoints
             throw ApiProblemException.Validation(nameof(request.Description), "Description must be at most 2000 characters.");
 
         var plan = o.Plan;
+        Room? room = plan.Room;
+        if (request.RoomId is { } roomId && roomId != plan.RoomId)
+        {
+            if (plan.RoomId is not null)
+                throw ApiProblemException.Validation(nameof(request.RoomId), "The plan is bound to another room.");
+            room = await db.Rooms.FirstOrDefaultAsync(r => r.Id == roomId && r.BuildingId == plan.BuildingId, ct)
+                   ?? throw ApiProblemException.Validation(nameof(request.RoomId), "Room does not belong to the building.");
+        }
         Bed? bed = null;
         if (request.BedId is { } bedId)
         {
             bed = await db.Beds.Include(b => b.Room).FirstOrDefaultAsync(b => b.Id == bedId && b.Room.BuildingId == plan.BuildingId, ct)
                   ?? throw ApiProblemException.Validation(nameof(request.BedId), "Bed does not belong to the building.");
-            if (plan.RoomId is not null && bed.RoomId != plan.RoomId)
-                throw ApiProblemException.Validation(nameof(request.BedId), "Bed is not in the plan's room.");
+            if (room is not null && bed.RoomId != room.Id)
+                throw ApiProblemException.Validation(nameof(request.BedId), "Bed is not in the given room.");
+            room ??= bed.Room;
         }
 
         var now = clock.GetUtcNow();
@@ -380,7 +389,7 @@ public static class PreventiveMaintenanceEndpoints
         {
             Id = Guid.NewGuid(),
             BuildingId = plan.BuildingId,
-            RoomId = bed?.RoomId ?? plan.RoomId,
+            RoomId = room?.Id,
             BedId = bed?.Id,
             Category = plan.Category,
             Priority = request.Priority,
@@ -411,9 +420,17 @@ public static class PreventiveMaintenanceEndpoints
         o.MaintenanceRequest = mr;
         await SaveWithNumberAsync(db, mr, now, ct);
 
-        mr.Building = plan.Building; mr.Room = bed?.Room ?? plan.Room; mr.Bed = bed;
+        if (request.AttachmentIds is { Count: > 0 })
+        {
+            var ids = request.AttachmentIds.Distinct().ToList();
+            await db.Attachments.Where(a => ids.Contains(a.Id) && (a.EntityId == null || a.EntityId == mr.Id) && a.UploadedByUserId == userId)
+                .ExecuteUpdateAsync(s => s.SetProperty(a => a.EntityId, mr.Id).SetProperty(a => a.EntityType, MaintenanceEndpoints.AttachmentEntity), ct);
+        }
+        var photos = await db.Attachments.AsNoTracking().Where(a => a.EntityType == MaintenanceEndpoints.AttachmentEntity && a.EntityId == mr.Id).ToListAsync(ct);
+
+        mr.Building = plan.Building; mr.Room = room; mr.Bed = bed;
         mr.Technician = technicianId is null ? null : await db.Users.FirstOrDefaultAsync(u => u.Id == technicianId, ct);   // tracked: the idempotency filter saves after us
-        return Results.Created($"/api/maintenance/{mr.Id}", mr.ToDto([], storage, now));
+        return Results.Created($"/api/maintenance/{mr.Id}", mr.ToDto(photos, storage, now));
     }
 
     /// <summary>Same numbering as MaintenanceEndpoints (MR-yyyy-nnnn); a collision under concurrent inserts is retried.</summary>

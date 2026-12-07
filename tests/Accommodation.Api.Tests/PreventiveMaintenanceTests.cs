@@ -156,7 +156,7 @@ public sealed class PreventiveMaintenanceTests(ApiFactory factory)
         var visit = Assert.Single((await OccurrencesOfAsync(ali, plan.Id)).Items);
 
         using var raise = await ali.PostAsync($"{Occurrences}/{visit.Id}/raise-request",
-            new RaiseRequestFromOccurrenceRequest(MaintenancePriority.High, "Compressor rattling, needs replacement", false, null), Guid.NewGuid().ToString());
+            new RaiseRequestFromOccurrenceRequest(MaintenancePriority.High, "Compressor rattling, needs replacement", false, null, null, null), Guid.NewGuid().ToString());
         Assert.Equal(HttpStatusCode.Created, raise.StatusCode);
         var mr = await raise.ReadAsync<MaintenanceRequestDto>();
         Assert.StartsWith("MR-", mr.Number);
@@ -173,7 +173,7 @@ public sealed class PreventiveMaintenanceTests(ApiFactory factory)
         Assert.Equal("B2", corrective.BuildingCode);
 
         using var again = await ali.PostAsync($"{Occurrences}/{visit.Id}/raise-request",
-            new RaiseRequestFromOccurrenceRequest(MaintenancePriority.Low, "duplicate", false, null));
+            new RaiseRequestFromOccurrenceRequest(MaintenancePriority.Low, "duplicate", false, null, null, null));
         Assert.Equal(HttpStatusCode.Conflict, again.StatusCode);
         Assert.Equal("Request already raised", (await again.ReadProblemAsync()).Title);
     }

@@ -254,4 +254,47 @@
   <data name="NoAssignedRequests" xml:space="preserve"><value>No requests assigned to you</value></data>
   <data name="NoAssignedRequestsHint" xml:space="preserve"><value>Work appears here once a request is assigned to you.</value></data>
   <data name="ShowAllRequests" xml:space="preserve"><value>Show all requests</value></data>
+  <!-- Preventive maintenance -->
+  <data name="Requests" xml:space="preserve"><value>Requests</value></data>
+  <data name="Preventive" xml:space="preserve"><value>Preventive</value></data>
+  <data name="PreventiveVisit" xml:space="preserve"><value>Preventive visit</value></data>
+  <data name="Plan" xml:space="preserve"><value>Plan</value></data>
+  <data name="Asset" xml:space="preserve"><value>Asset</value></data>
+  <data name="Frequency" xml:space="preserve"><value>Frequency</value></data>
+  <data name="Checklist" xml:space="preserve"><value>Checklist</value></data>
+  <data name="Notes" xml:space="preserve"><value>Notes</value></data>
+  <data name="Started" xml:space="preserve"><value>Started</value></data>
+  <data name="Completed" xml:space="preserve"><value>Completed</value></data>
+  <data name="Skipped" xml:space="preserve"><value>Skipped</value></data>
+  <data name="NextDue" xml:space="preserve"><value>Next due</value></data>
+  <data name="OpenVisits" xml:space="preserve"><value>Open visits</value></data>
+  <data name="StartVisit" xml:space="preserve"><value>Start</value></data>
+  <data name="CompleteVisit" xml:space="preserve"><value>Complete</value></data>
+  <data name="SkipVisit" xml:space="preserve"><value>Skip</value></data>
+  <data name="SkipReason" xml:space="preserve"><value>Reason for skipping</value></data>
+  <data name="RaiseRequest" xml:space="preserve"><value>Raise a request</value></data>
+  <data name="RaiseRequestHint" xml:space="preserve"><value>Found a defect during this visit? Open a corrective request linked to it.</value></data>
+  <data name="RaisedFromVisitHint" xml:space="preserve"><value>This request is raised from a preventive visit; building and category come from its plan.</value></data>
+  <data name="VisitStarted" xml:space="preserve"><value>Visit started</value></data>
+  <data name="VisitCompleted" xml:space="preserve"><value>Visit completed</value></data>
+  <data name="VisitSkipped" xml:space="preserve"><value>Visit skipped</value></data>
+  <data name="VisitQueued" xml:space="preserve"><value>Saved offline. It will be sent when you are back online.</value></data>
+  <data name="NoPreventiveAssigned" xml:space="preserve"><value>No preventive tasks assigned to you</value></data>
+  <data name="NoPreventiveAssignedHint" xml:space="preserve"><value>Scheduled visits appear here once a plan is assigned to you.</value></data>
+  <data name="ShowAllVisits" xml:space="preserve"><value>Show all visits</value></data>
+  <data name="NoPreventiveVisits" xml:space="preserve"><value>No preventive visits</value></data>
+  <data name="PreventiveStatus.Scheduled" xml:space="preserve"><value>Scheduled</value></data>
+  <data name="PreventiveStatus.InProgress" xml:space="preserve"><value>In progress</value></data>
+  <data name="PreventiveStatus.Completed" xml:space="preserve"><value>Completed</value></data>
+  <data name="PreventiveStatus.Skipped" xml:space="preserve"><value>Skipped</value></data>
+  <data name="PreventiveFrequency.Daily" xml:space="preserve"><value>Daily</value></data>
+  <data name="PreventiveFrequency.Weekly" xml:space="preserve"><value>Weekly</value></data>
+  <data name="PreventiveFrequency.Monthly" xml:space="preserve"><value>Monthly</value></data>
+  <data name="PreventiveFrequency.Quarterly" xml:space="preserve"><value>Quarterly</value></data>
+  <data name="PreventiveFrequency.SemiAnnual" xml:space="preserve"><value>Every six months</value></data>
+  <data name="PreventiveFrequency.Annual" xml:space="preserve"><value>Yearly</value></data>
+  <data name="Op.PreventiveStart" xml:space="preserve"><value>Start preventive visit</value></data>
+  <data name="Op.PreventiveComplete" xml:space="preserve"><value>Complete preventive visit</value></data>
+  <data name="Op.PreventiveSkip" xml:space="preserve"><value>Skip preventive visit</value></data>
+  <data name="Op.PreventiveRaiseRequest" xml:space="preserve"><value>Request from preventive visit</value></data>
 </root>

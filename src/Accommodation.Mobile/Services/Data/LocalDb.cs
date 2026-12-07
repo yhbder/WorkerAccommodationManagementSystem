@@ -63,6 +63,14 @@ public class CachedBed
     public DateTime? ObservedAtUtc { get; set; }
 }
 
+/// <summary>Last successful response of a read, keyed by route, so a list or detail can be shown offline.</summary>
+public class CachedJson
+{
+    [PrimaryKey] public string Key { get; set; } = "";
+    public string Json { get; set; } = "";
+    public DateTime AtUtc { get; set; }
+}
+
 public class PendingOperation
 {
     [PrimaryKey] public Guid Id { get; set; }                 // sent as Idempotency-Key
@@ -117,6 +125,7 @@ public sealed class LocalDb : IDisposable
             var conn = new SQLiteAsyncConnection(PathFor(userId),
                 SQLiteOpenFlags.ReadWrite | SQLiteOpenFlags.Create | SQLiteOpenFlags.SharedCache);
             await conn.CreateTablesAsync<CachedBuilding, CachedFloor, CachedRoom, CachedBed, PendingOperation>();
+            await conn.CreateTableAsync<CachedJson>();
 
             _conn = conn;
             _userId = userId;

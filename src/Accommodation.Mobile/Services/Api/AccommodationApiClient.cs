@@ -57,6 +57,32 @@ public sealed class AccommodationApiClient(HttpClient http)
     public async Task<List<LookupDto>> GetTechniciansAsync(CancellationToken ct = default) =>
         await http.GetFromJsonAsync<List<LookupDto>>("api/maintenance/technicians", ApiJson.Options, ct) ?? [];
 
+    // ---- Preventive maintenance ---------------------------------------------------
+    private const string Preventive = "api/maintenance/preventive";
+
+    public async Task<PagedResult<PreventiveOccurrenceListItemDto>> GetPreventiveOccurrencesAsync(PreventiveOccurrenceFilter filter, CancellationToken ct = default) =>
+        await http.GetFromJsonAsync<PagedResult<PreventiveOccurrenceListItemDto>>($"{Preventive}/occurrences?{filter.ToQuery()}", ApiJson.Options, ct)
+        ?? new PagedResult<PreventiveOccurrenceListItemDto>([], 0, filter.Skip, filter.Take);
+
+    public Task<PreventiveOccurrenceDto?> GetPreventiveOccurrenceAsync(Guid id, CancellationToken ct = default) =>
+        http.GetFromJsonAsync<PreventiveOccurrenceDto>($"{Preventive}/occurrences/{id}", ApiJson.Options, ct);
+
+    public async Task<PagedResult<PreventivePlanDto>> GetPreventivePlansAsync(PreventivePlanFilter filter, CancellationToken ct = default) =>
+        await http.GetFromJsonAsync<PagedResult<PreventivePlanDto>>($"{Preventive}/plans?{filter.ToQuery()}", ApiJson.Options, ct)
+        ?? new PagedResult<PreventivePlanDto>([], 0, filter.Skip, filter.Take);
+
+    public Task<ApiResult<PreventiveOccurrenceDto>> StartPreventiveAsync(Guid id, Guid operationId, CancellationToken ct = default) =>
+        PostAsync<object, PreventiveOccurrenceDto>($"{Preventive}/occurrences/{id}/start", new { }, operationId, ct);
+
+    public Task<ApiResult<PreventiveOccurrenceDto>> CompletePreventiveAsync(Guid id, CompletePreventiveOccurrenceRequest request, Guid operationId, CancellationToken ct = default) =>
+        PostAsync<CompletePreventiveOccurrenceRequest, PreventiveOccurrenceDto>($"{Preventive}/occurrences/{id}/complete", request, operationId, ct);
+
+    public Task<ApiResult<PreventiveOccurrenceDto>> SkipPreventiveAsync(Guid id, SkipPreventiveOccurrenceRequest request, Guid operationId, CancellationToken ct = default) =>
+        PostAsync<SkipPreventiveOccurrenceRequest, PreventiveOccurrenceDto>($"{Preventive}/occurrences/{id}/skip", request, operationId, ct);
+
+    public Task<ApiResult<MaintenanceRequestDto>> RaiseRequestFromPreventiveAsync(Guid id, RaiseRequestFromOccurrenceRequest request, Guid operationId, CancellationToken ct = default) =>
+        PostAsync<RaiseRequestFromOccurrenceRequest, MaintenanceRequestDto>($"{Preventive}/occurrences/{id}/raise-request", request, operationId, ct);
+
     // ---- Attachments / QR -------------------------------------------------------
     public async Task<ApiResult<AttachmentDto>> UploadPhotoAsync(UploadPhotoRequest request, CancellationToken ct = default)
     {

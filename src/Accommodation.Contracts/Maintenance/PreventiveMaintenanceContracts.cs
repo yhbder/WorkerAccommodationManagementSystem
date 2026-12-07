@@ -122,7 +122,10 @@ public sealed record RaiseRequestFromOccurrenceRequest(
     MaintenancePriority Priority,
     string Description,
     bool AffectsBedAvailability,
-    Guid? BedId);
+    /// <summary>Narrows a building-level plan to one room; must belong to the plan's building (and room, when the plan has one).</summary>
+    Guid? RoomId,
+    Guid? BedId,
+    IReadOnlyList<Guid>? AttachmentIds);
 
 public sealed class PreventiveOccurrenceFilter
 {
