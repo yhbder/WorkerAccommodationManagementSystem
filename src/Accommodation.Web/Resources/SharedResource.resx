@@ -339,4 +339,11 @@
   <data name="Entity.InventoryReportLine" xml:space="preserve"><value>Inventory count line</value></data>
   <data name="Entity.PreventivePlan" xml:space="preserve"><value>Preventive plan</value></data>
   <data name="Entity.PreventiveOccurrence" xml:space="preserve"><value>Preventive visit</value></data>
+  <data name="Report.preventive-maintenance" xml:space="preserve"><value>Preventive maintenance</value></data>
+  <data name="Report.preventive-maintenance.Hint" xml:space="preserve"><value>Plans with next due date, and visits with status, overdue flag, checklist progress, technician and raised requests</value></data>
+  <data name="Param.technicianId" xml:space="preserve"><value>Technician</value></data>
+  <data name="PreventiveStatus.Scheduled" xml:space="preserve"><value>Scheduled</value></data>
+  <data name="PreventiveStatus.InProgress" xml:space="preserve"><value>In progress</value></data>
+  <data name="PreventiveStatus.Completed" xml:space="preserve"><value>Completed</value></data>
+  <data name="PreventiveStatus.Skipped" xml:space="preserve"><value>Skipped</value></data>
 </root>

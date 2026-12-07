@@ -76,6 +76,7 @@ builder.Services.AddScoped<IReportBuilder, OccupancyReportBuilder>();
 builder.Services.AddScoped<IReportBuilder, MaintenanceReportBuilder>();
 builder.Services.AddScoped<IReportBuilder, InventoryDiscrepanciesReportBuilder>();
 builder.Services.AddScoped<IReportBuilder, WorkersReportBuilder>();
+builder.Services.AddScoped<IReportBuilder, PreventiveMaintenanceReportBuilder>();
 builder.Services.AddSingleton<IReportRenderer, PdfRenderer>();
 builder.Services.AddSingleton<IReportRenderer, XlsxRenderer>();
 builder.Services.AddSingleton<IReportRenderer, CsvRenderer>();

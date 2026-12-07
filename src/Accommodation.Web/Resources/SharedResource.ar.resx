@@ -339,4 +339,11 @@
   <data name="Entity.InventoryReportLine" xml:space="preserve"><value>بند جرد</value></data>
   <data name="Entity.PreventivePlan" xml:space="preserve"><value>خطة صيانة وقائية</value></data>
   <data name="Entity.PreventiveOccurrence" xml:space="preserve"><value>زيارة وقائية</value></data>
+  <data name="Report.preventive-maintenance" xml:space="preserve"><value>الصيانة الوقائية</value></data>
+  <data name="Report.preventive-maintenance.Hint" xml:space="preserve"><value>الخطط مع الاستحقاق التالي، والزيارات مع الحالة والتأخر وتقدم قائمة الفحص والفني والطلبات المرفوعة</value></data>
+  <data name="Param.technicianId" xml:space="preserve"><value>الفني</value></data>
+  <data name="PreventiveStatus.Scheduled" xml:space="preserve"><value>مجدولة</value></data>
+  <data name="PreventiveStatus.InProgress" xml:space="preserve"><value>قيد التنفيذ</value></data>
+  <data name="PreventiveStatus.Completed" xml:space="preserve"><value>منجزة</value></data>
+  <data name="PreventiveStatus.Skipped" xml:space="preserve"><value>متجاوزة</value></data>
 </root>
