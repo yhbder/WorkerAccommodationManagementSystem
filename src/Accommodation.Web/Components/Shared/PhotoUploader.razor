@@ -1,0 +1,96 @@
+@inject AccommodationApiClient Api
+@inject IStringLocalizer<SharedResource> L
+
+@*
+  Picks photos in the browser, streams them to the server circuit and uploads each one to api/attachments.
+  The parent reads Ids and sends them with the request that owns them (the API links attachments on save).
+*@
+<div>
+    <label class="form-label" for="@_inputId">@L["Photos"] <span class="text-body-secondary small">(@L["Optional"])</span></label>
+    <InputFile id="@_inputId" class="form-control" OnChange="OnFilesAsync" multiple accept="@Accept" disabled="@(Disabled || _busy)" />
+    <div class="form-text">@L["PhotoHint"]</div>
+    @if (_busy)
+    {
+        <div class="small text-body-secondary mt-1"><span class="spinner-border spinner-border-sm me-1"></span>@L["Uploading"]</div>
+    }
+    @if (_errors.Count > 0)
+    {
+        <ul class="small text-danger mt-1 mb-0 ps-3">
+            @foreach (var e in _errors) { <li>@e</li> }
+        </ul>
+    }
+    @if (_photos.Count > 0)
+    {
+        <div class="d-flex flex-wrap gap-2 mt-2">
+            @foreach (var p in _photos)
+            {
+                <div class="position-relative">
+                    <img src="@Api.AbsoluteUrl(p.Attachment.Url)" alt="@p.FileName" class="rounded border" style="width: 96px; height: 96px; object-fit: cover;" />
+                    <button type="button" class="btn btn-sm btn-light border position-absolute top-0 end-0 m-1 p-0 lh-1" style="width: 22px; height: 22px;"
+                            @onclick="() => Remove(p)" disabled="@(Disabled || _busy)" aria-label="@L["RemovePhoto"]" title="@L["RemovePhoto"]">
+                        <i class="bi bi-x" aria-hidden="true"></i>
+                    </button>
+                </div>
+            }
+        </div>
+    }
+</div>
+
+@code {
+    /// <summary>What the attachment belongs to (e.g. "MaintenanceRequest"); the API re-labels it when the owner saves.</summary>
+    [Parameter, EditorRequired] public string EntityType { get; set; } = "";
+    [Parameter] public bool Disabled { get; set; }
+    [Parameter] public int MaxSizeMb { get; set; } = 10;
+    [Parameter] public EventCallback<IReadOnlyList<Guid>> IdsChanged { get; set; }
+
+    private const string Accept = "image/jpeg,image/png,image/webp";
+    private static readonly HashSet<string> Allowed = new(StringComparer.OrdinalIgnoreCase) { "image/jpeg", "image/png", "image/webp" };
+
+    private readonly string _inputId = $"photos-{Guid.NewGuid():N}";
+    private readonly List<(AttachmentDto Attachment, string FileName)> _photos = [];
+    private readonly List<string> _errors = [];
+    private bool _busy;
+
+    /// <summary>Ids of every photo uploaded so far (and not removed), in the order they were added.</summary>
+    public IReadOnlyList<Guid> Ids => _photos.Select(p => p.Attachment.Id).ToList();
+    public int Count => _photos.Count;
+
+    public void Clear()
+    {
+        _photos.Clear();
+        _errors.Clear();
+        StateHasChanged();
+    }
+
+    private async Task OnFilesAsync(InputFileChangeEventArgs e)
+    {
+        _errors.Clear();
+        _busy = true;
+        var maxBytes = MaxSizeMb * 1024L * 1024L;
+        try
+        {
+            foreach (var file in e.GetMultipleFiles(20))
+            {
+                if (!Allowed.Contains(file.ContentType)) { _errors.Add(string.Format(L["UnsupportedFile"], file.Name)); continue; }
+                if (file.Size > maxBytes) { _errors.Add(string.Format(L["FileTooLarge"], file.Name, MaxSizeMb)); continue; }
+
+                using var ms = new MemoryStream((int)file.Size);
+                await using (var stream = file.OpenReadStream(maxBytes)) await stream.CopyToAsync(ms);
+                var r = await Api.UploadPhotoAsync(new UploadPhotoRequest(EntityType, null, Convert.ToBase64String(ms.ToArray()), file.ContentType, file.Name));
+                if (r.Ok) _photos.Add((r.Value!, file.Name));
+                else _errors.Add(string.Format(L["UploadFailed"], r.Message ?? file.Name));
+            }
+        }
+        finally
+        {
+            _busy = false;
+        }
+        await IdsChanged.InvokeAsync(Ids);
+    }
+
+    private async Task Remove((AttachmentDto Attachment, string FileName) photo)
+    {
+        _photos.Remove(photo);
+        await IdsChanged.InvokeAsync(Ids);
+    }
+}

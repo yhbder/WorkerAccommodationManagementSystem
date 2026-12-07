@@ -108,6 +108,9 @@ else
                                 <label class="form-label" for="note">@L["Note"] <span class="text-body-secondary small">(@L["Optional"])</span></label>
                                 <textarea id="note" class="form-control" rows="3" @bind="_note"></textarea>
                             </div>
+                            <div class="mb-3">
+                                <PhotoUploader @ref="_photos" EntityType="MaintenanceRequest" Disabled="_busy" />
+                            </div>
                             @if (_error is not null) { <div class="alert alert-danger py-2">@_error</div> }
                             <button type="button" class="btn btn-primary w-100" @onclick="ChangeStatusAsync" disabled="@_busy">
                                 @if (_busy) { <span class="spinner-border spinner-border-sm me-2"></span> }
@@ -132,6 +135,7 @@ else
     private string? _note, _error;
     private decimal? _cost;
     private bool _busy;
+    private PhotoUploader? _photos;
 
     protected override async Task OnParametersSetAsync()
     {
@@ -162,10 +166,11 @@ else
     {
         _busy = true; _error = null;
         var tech = Guid.TryParse(_technicianId, out var t) ? t : (Guid?)null;
-        var r = await Api.ChangeMaintenanceStatusAsync(Id, new ChangeMaintenanceStatusRequest(_newStatus, tech, _note, _cost, null));
+        var r = await Api.ChangeMaintenanceStatusAsync(Id, new ChangeMaintenanceStatusRequest(_newStatus, tech, _note, _cost, _photos is { Count: > 0 } ? _photos.Ids : null));
         _busy = false;
         if (!r.Ok) { _error = r.Message; return; }
         _note = null; _cost = null;
+        _photos?.Clear();
         Toasts.Success(L["StatusUpdated"]);
         await LoadAsync();
     }

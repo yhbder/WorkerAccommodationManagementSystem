@@ -8,7 +8,7 @@ maintenance, access permissions and reporting from one platform.
 | Shared contracts (DTOs, enums, feature/permission catalog) | `src/Accommodation.Contracts` | scaffolded |
 | Mobile field app (.NET MAUI Blazor Hybrid, Bootstrap 5, **no DevExpress**) | `src/Accommodation.Mobile` | scaffolded |
 | Web API (ASP.NET Core minimal API, EF Core, SQL Server LocalDB, JWT) | `src/Accommodation.Api` | auth, inventory, maintenance, attachments, dashboard, reports, user/role/worker administration, seeder; integration tests in `tests/Accommodation.Api.Tests` |
-| Office web app (Blazor Web App, interactive Server, Bootstrap 5 + QuickGrid, **no DevExpress**) | `src/Accommodation.Web` | login + MFA, shell (EN/AR RTL, light/dark, Hijri), dashboard, inventory, maintenance, workers, reports, users, roles & permissions, audit log |
+| Office web app (Blazor Web App, interactive Server, Bootstrap 5 + QuickGrid, **no DevExpress**) | `src/Accommodation.Web` | login + MFA, shell (EN/AR RTL, light/dark, Hijri), dashboard, inventory, maintenance (corrective + preventive, photos), workers, reports, users, roles & permissions, audit log |
 | Deployment | `deploy/` | publish script, production settings templates, health endpoints; see [Deployment](#deployment) |
 
 Both clients call the API; authorization and business rules are enforced on the backend.
@@ -233,8 +233,12 @@ is `data-bs-theme` kept in `localStorage`; the Hijri (Umm al-Qura) secondary dat
 
 - `Components/Layout` `MainLayout` (app bar + responsive sidebar), `LoginLayout`, `NavMenu`.
 - `Components/Pages` `Home` (dashboard), `Inventory/` (buildings, building detail with the five bed
-  states), `Maintenance/` (list, detail with status workflow, new request), `Workers/` (master data,
-  bed assignment), `Reports/` (download PDF/XLSX/CSV), `Admin/` (users, roles & permission matrix).
+  states), `Maintenance/` (list, detail with status workflow and photo upload, new request;
+  `Preventive/` visits list and detail with checklist / start / complete / skip / raise-request, plans
+  list and editor), `Workers/` (master data, bed assignment), `Reports/` (download PDF/XLSX/CSV),
+  `Admin/` (users, roles & permission matrix, audit log).
+- `Components/Shared/PhotoUploader` streams browser-picked images to the circuit and posts them to
+  `api/attachments`; the owning request links them on save (`AttachmentIds`).
 - `Services/Auth` session store, ticket/cookie endpoints, bearer handler, revalidating auth state.
 - `Services/Authorization` permission policies and `ClaimsPrincipal` helpers.
 - `Services/Api/AccommodationApiClient` every API route the web app calls.

@@ -1,0 +1,121 @@
+@page "/maintenance/preventive/plans"
+@attribute [Authorize(Policy = "Maintenance.View")]
+@inject AccommodationApiClient Api
+@inject IStringLocalizer<SharedResource> L
+
+@* Recurring preventive plans: what is serviced, where, how often and by whom. Visits are scheduled from these. *@
+<PageHeader Title="@L["PreventivePlans"]">
+    <Actions>
+        <AuthorizeView Policy="Maintenance.Edit">
+            <a class="btn btn-primary" href="/maintenance/preventive/plans/new"><i class="bi bi-plus-lg me-1" aria-hidden="true"></i>@L["NewPlan"]</a>
+        </AuthorizeView>
+    </Actions>
+</PageHeader>
+
+<MaintenanceTabs />
+
+<div class="card mb-3">
+    <div class="card-body filter-bar">
+        <div>
+            <label class="form-label small" for="ppbuilding">@L["Building"]</label>
+            <select id="ppbuilding" class="form-select" @bind="_filter.BuildingCode" @bind:after="LoadAsync">
+                <option value="">@L["AllBuildings"]</option>
+                @foreach (var b in _buildings) { <option value="@b.Code">@b.Code · @b.Name</option> }
+            </select>
+        </div>
+        <div>
+            <label class="form-label small" for="ppcategory">@L["Category"]</label>
+            <select id="ppcategory" class="form-select" @bind="_category" @bind:after="LoadAsync">
+                <option value="">@L["All"]</option>
+                @foreach (var c in Enum.GetValues<MaintenanceCategory>()) { <option value="@c">@L[$"MaintenanceCategory.{c}"]</option> }
+            </select>
+        </div>
+        <div class="form-check form-switch align-self-center pt-3">
+            <input class="form-check-input" type="checkbox" id="ppinactive" @bind="_filter.IncludeInactive" @bind:after="LoadAsync" />
+            <label class="form-check-label" for="ppinactive">@L["IncludeInactive"]</label>
+        </div>
+        <button type="button" class="btn btn-outline-secondary" @onclick="ClearAsync">@L["ClearFilters"]</button>
+    </div>
+</div>
+
+@if (_result is null)
+{
+    <Loading />
+}
+else if (!_result.Ok)
+{
+    <ApiError Status="_result.Status" Message="@_result.Message" OnRetry="LoadAsync" />
+}
+else if (_result.Value!.TotalCount == 0)
+{
+    <EmptyState Icon="bi-list-check" Title="@L["NoPlans"]" Text="@L["NoPlansHint"]" />
+}
+else
+{
+    var page = _result.Value!;
+    <div class="card table-card">
+        <div class="table-responsive">
+            <QuickGrid Items="page.Items.AsQueryable()" Theme="bootstrap" Class="table table-hover align-middle mb-0">
+                <TemplateColumn Title="@L["Title"]">
+                    <a class="fw-semibold" href="/maintenance/preventive/plans/@context.Id">@context.Title</a>
+                    @if (!context.IsActive) { <StatusBadge Active="false" Small="true" /> }
+                </TemplateColumn>
+                <TemplateColumn Title="@L["Building"]"><span class="ltr">@context.BuildingCode@(context.RoomNumber is null ? "" : $" / {context.RoomNumber}")</span></TemplateColumn>
+                <TemplateColumn Title="@L["Asset"]"><span class="ltr">@(context.AssetTag ?? "—")</span></TemplateColumn>
+                <TemplateColumn Title="@L["Category"]"><i class="bi @StatusCss.Icon(context.Category) me-1 text-body-secondary" aria-hidden="true"></i>@L[$"MaintenanceCategory.{context.Category}"]</TemplateColumn>
+                <TemplateColumn Title="@L["Frequency"]"><i class="bi @StatusCss.Icon(context.Frequency) me-1 text-body-secondary" aria-hidden="true"></i>@FrequencyText(context.Frequency, context.Interval)</TemplateColumn>
+                <TemplateColumn Title="@L["NextDue"]"><DateText Offset="context.NextDueAt" Format="d" Empty="—" /></TemplateColumn>
+                <TemplateColumn Title="@L["Technician"]">@(context.TechnicianName ?? L["Unassigned"])</TemplateColumn>
+                <TemplateColumn Title="@L["Visits"]">
+                    <a class="small text-decoration-none" href="/maintenance/preventive?planId=@context.Id" title="@L["VisitsOfPlan"]">
+                        <span class="ltr">@context.OpenOccurrences</span> @L["OpenVisits"] · <span class="ltr">@context.CompletedOccurrences</span> @L["CompletedVisits"]
+                    </a>
+                </TemplateColumn>
+                <TemplateColumn Class="text-end"><a class="btn btn-sm btn-outline-primary" href="/maintenance/preventive/plans/@context.Id">@L["Open"]</a></TemplateColumn>
+            </QuickGrid>
+        </div>
+        <div class="paginator">
+            <span>@string.Format(L["Showing"], page.Items.Count, page.TotalCount)</span>
+            <div class="d-flex gap-1">
+                <button type="button" @onclick="() => PageAsync(-1)" disabled="@(page.Skip == 0)" aria-label="@L["Back"]"><i class="bi bi-chevron-left flip-rtl"></i></button>
+                <button type="button" @onclick="() => PageAsync(1)" disabled="@(page.Skip + page.Take >= page.TotalCount)" aria-label="@L["Open"]"><i class="bi bi-chevron-right flip-rtl"></i></button>
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    private readonly PreventivePlanFilter _filter = new() { Take = 25 };
+    private ApiResult<PagedResult<PreventivePlanDto>>? _result;
+    private List<BuildingDto> _buildings = [];
+    private string _category = "";
+
+    protected override async Task OnInitializedAsync()
+    {
+        _buildings = await Api.GetMyBuildingsAsync();
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        _filter.Category = Enum.TryParse<MaintenanceCategory>(_category, out var c) ? c : null;
+        if (string.IsNullOrEmpty(_filter.BuildingCode)) _filter.BuildingCode = null;
+        _filter.Skip = 0;
+        _result = await Api.GetPreventivePlansAsync(_filter);
+    }
+
+    private async Task PageAsync(int direction)
+    {
+        _filter.Skip = Math.Max(0, _filter.Skip + direction * _filter.Take);
+        _result = await Api.GetPreventivePlansAsync(_filter);
+    }
+
+    private async Task ClearAsync()
+    {
+        _filter.BuildingCode = null; _category = ""; _filter.IncludeInactive = false;
+        await LoadAsync();
+    }
+
+    private string FrequencyText(PreventiveFrequency f, int interval) =>
+        interval > 1 ? $"{L[$"PreventiveFrequency.{f}"]} ×{interval}" : L[$"PreventiveFrequency.{f}"];
+}

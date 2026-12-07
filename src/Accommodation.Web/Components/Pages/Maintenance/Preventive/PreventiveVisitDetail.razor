@@ -1,0 +1,300 @@
+@page "/maintenance/preventive/visits/{Id:guid}"
+@attribute [Authorize(Policy = "Maintenance.View")]
+@inject AccommodationApiClient Api
+@inject ToastService Toasts
+@inject IStringLocalizer<SharedResource> L
+
+@* One preventive visit: plan details, checklist ticks, notes, and the start / complete / skip / raise-request actions. *@
+<PageHeader Title="@(_v?.PlanTitle ?? L["PreventiveVisit"])"
+            Subtitle="@(_v is null ? null : $"{_v.BuildingCode} · {_v.BuildingName}{(_v.RoomNumber is null ? "" : $" · {L["Room"]} {_v.RoomNumber}")}{(_v.AssetTag is null ? "" : $" · {L["Asset"]} {_v.AssetTag}")}")"
+            BackHref="/maintenance/preventive">
+    <Actions>
+        @if (_v is not null)
+        {
+            <StatusBadge Preventive="_v.Status" />
+            @if (_v.IsOverdue) { <span class="badge text-bg-danger align-self-center">@L["Overdue"]</span> }
+        }
+    </Actions>
+</PageHeader>
+
+@if (_result is null)
+{
+    <Loading />
+}
+else if (!_result.Ok)
+{
+    <ApiError Status="_result.Status" Message="@_result.Message" OnRetry="LoadAsync" />
+}
+else
+{
+    var v = _v!;
+    <div class="row g-3">
+        <div class="col-lg-7">
+            <div class="card mb-3">
+                <div class="card-body">
+                    @if (!string.IsNullOrWhiteSpace(v.PlanDescription)) { <p class="fs-5 mb-3">@v.PlanDescription</p> }
+                    <dl class="row mb-0 small">
+                        <dt class="col-sm-4">@L["Plan"]</dt><dd class="col-sm-8"><a href="/maintenance/preventive/plans/@v.PlanId">@v.PlanTitle</a></dd>
+                        <dt class="col-sm-4">@L["Category"]</dt><dd class="col-sm-8"><i class="bi @StatusCss.Icon(v.Category) me-1" aria-hidden="true"></i>@L[$"MaintenanceCategory.{v.Category}"]</dd>
+                        <dt class="col-sm-4">@L["Frequency"]</dt><dd class="col-sm-8"><i class="bi @StatusCss.Icon(v.Frequency) me-1" aria-hidden="true"></i>@FrequencyText</dd>
+                        <dt class="col-sm-4">@L["Due"]</dt><dd class="col-sm-8 @(v.IsOverdue ? "text-danger fw-semibold" : "")"><DateText Offset="v.DueAt" Format="g" /></dd>
+                        <dt class="col-sm-4">@L["Technician"]</dt><dd class="col-sm-8">@(v.TechnicianName ?? L["Unassigned"])</dd>
+                        @if (v.StartedAt is not null) { <dt class="col-sm-4">@L["Started"]</dt><dd class="col-sm-8"><DateText Offset="v.StartedAt" Format="g" /></dd> }
+                        @if (v.CompletedAt is not null)
+                        {
+                            <dt class="col-sm-4">@L[v.Status == PreventiveOccurrenceStatus.Skipped ? "Skipped" : "Completed"]</dt>
+                            <dd class="col-sm-8"><DateText Offset="v.CompletedAt" Format="g" /> @if (v.CompletedBy is not null) { <span class="text-body-secondary">· @v.CompletedBy</span> }</dd>
+                        }
+                        @if (v.NextDueAt is not null) { <dt class="col-sm-4">@L["NextDue"]</dt><dd class="col-sm-8"><DateText Offset="v.NextDueAt" Format="d" /></dd> }
+                        @if (v.MaintenanceRequestNumber is not null)
+                        {
+                            <dt class="col-sm-4">@L["LinkedRequest"]</dt>
+                            <dd class="col-sm-8"><a class="ltr" href="/maintenance/@v.MaintenanceRequestId"><i class="bi bi-tools me-1" aria-hidden="true"></i>@v.MaintenanceRequestNumber</a></dd>
+                        }
+                    </dl>
+                </div>
+            </div>
+
+            <div class="card mb-3">
+                <div class="card-header d-flex align-items-center">
+                    <span class="fw-semibold"><i class="bi bi-list-check me-2" aria-hidden="true"></i>@L["Checklist"]</span>
+                    @if (_checklist.Count > 0) { <span class="ms-auto small text-body-secondary">@string.Format(L["ChecklistProgress"], _checklist.Count(c => c.Done), _checklist.Count)</span> }
+                </div>
+                @if (_checklist.Count == 0)
+                {
+                    <div class="card-body text-body-secondary">—</div>
+                }
+                else
+                {
+                    <ul class="list-group list-group-flush">
+                        @for (var i = 0; i < _checklist.Count; i++)
+                        {
+                            var index = i;
+                            var item = _checklist[index];
+                            <li class="list-group-item">
+                                <div class="form-check mb-0">
+                                    <input class="form-check-input" type="checkbox" id="@($"chk{index}")" checked="@item.Done" disabled="@(!CanTick)" @onchange="e => Tick(index, e.Value is true)" />
+                                    <label class="form-check-label @(item.Done ? "text-decoration-line-through text-body-secondary" : "")" for="@($"chk{index}")">@item.Text</label>
+                                </div>
+                            </li>
+                        }
+                    </ul>
+                }
+            </div>
+
+            <div class="card">
+                <div class="card-header fw-semibold">@L["Notes"]</div>
+                <div class="card-body">
+                    @if (IsOpen && _canEdit)
+                    {
+                        <textarea class="form-control" rows="3" @bind="_notes" disabled="@_busy" aria-label="@L["Notes"]"></textarea>
+                    }
+                    else
+                    {
+                        <p class="mb-0 @(v.Notes is null ? "text-body-secondary" : "")">@(v.Notes ?? "—")</p>
+                    }
+                </div>
+            </div>
+        </div>
+
+        <div class="col-lg-5">
+            <AuthorizeView Policy="Maintenance.Edit">
+                @if (IsOpen)
+                {
+                    <div class="card mb-3">
+                        <div class="card-header fw-semibold"><i class="bi bi-play-circle me-2" aria-hidden="true"></i>@L["Visit"]</div>
+                        <div class="card-body d-grid gap-2">
+                            @if (v.Status == PreventiveOccurrenceStatus.Scheduled)
+                            {
+                                <button type="button" class="btn btn-outline-primary" @onclick="StartAsync" disabled="@_busy"><i class="bi bi-play-fill me-1" aria-hidden="true"></i>@L["StartVisit"]</button>
+                            }
+                            <button type="button" class="btn btn-primary" @onclick="CompleteAsync" disabled="@_busy">
+                                @if (_busy) { <span class="spinner-border spinner-border-sm me-2"></span> } else { <i class="bi bi-check2-circle me-1" aria-hidden="true"></i> }
+                                @L["CompleteVisit"]
+                            </button>
+                            <button type="button" class="btn btn-outline-secondary" @onclick="() => _skipOpen = true" disabled="@_busy"><i class="bi bi-skip-forward me-1" aria-hidden="true"></i>@L["SkipVisit"]</button>
+                            @if (_error is not null) { <div class="alert alert-danger py-2 mb-0">@_error</div> }
+                        </div>
+                    </div>
+                }
+                @if (v.MaintenanceRequestId is null)
+                {
+                    <div class="card">
+                        <div class="card-header fw-semibold"><i class="bi bi-tools me-2" aria-hidden="true"></i>@L["RaiseRequest"]</div>
+                        <div class="card-body">
+                            <p class="small text-body-secondary">@L["RaiseRequestHint"]</p>
+                            <button type="button" class="btn btn-outline-secondary w-100" @onclick="OpenRaiseAsync" disabled="@_busy">@L["RaiseRequest"]</button>
+                        </div>
+                    </div>
+                }
+            </AuthorizeView>
+        </div>
+    </div>
+}
+
+<Modal @bind-Open="_skipOpen" Title="@L["SkipVisit"]">
+    <ChildContent>
+        <label class="form-label" for="skipreason">@L["SkipReason"]</label>
+        <textarea id="skipreason" class="form-control" rows="3" @bind="_skipReason"></textarea>
+    </ChildContent>
+    <Footer>
+        <button type="button" class="btn btn-outline-secondary" @onclick="() => _skipOpen = false">@L["Cancel"]</button>
+        <button type="button" class="btn btn-primary" @onclick="SkipAsync" disabled="@_busy">@L["SkipVisit"]</button>
+    </Footer>
+</Modal>
+
+<Modal @bind-Open="_raiseOpen" Title="@L["RaiseRequest"]" Size="modal-lg">
+    <ChildContent>
+        <div class="row g-3">
+            @if (_v?.RoomId is null)
+            {
+                <div class="col-md-6">
+                    <label class="form-label" for="rroom">@L["Room"] <span class="text-body-secondary small">(@L["Optional"])</span></label>
+                    <select id="rroom" class="form-select" value="@_raiseRoomId" @onchange="e => { _raiseRoomId = e.Value?.ToString() ?? string.Empty; _raiseBedId = string.Empty; }" disabled="@(_snapshot is null)">
+                        <option value="">—</option>
+                        @if (_snapshot is not null) { foreach (var room in _snapshot.Rooms) { <option value="@room.Id">@room.Number</option> } }
+                    </select>
+                </div>
+            }
+            <div class="col-md-6">
+                <label class="form-label" for="rbed">@L["Bed"] <span class="text-body-secondary small">(@L["Optional"])</span></label>
+                <select id="rbed" class="form-select" @bind="_raiseBedId" disabled="@(_snapshot is null || string.IsNullOrEmpty(RaiseRoomId))">
+                    <option value="">—</option>
+                    @if (_snapshot is not null && Guid.TryParse(RaiseRoomId, out var rid))
+                    {
+                        foreach (var bed in _snapshot.Beds.Where(x => x.RoomId == rid)) { <option value="@bed.Id">@bed.Code · @L[$"BedStatus.{bed.Status}"]</option> }
+                    }
+                </select>
+            </div>
+            <div class="col-md-6">
+                <label class="form-label" for="rpri">@L["Priority"]</label>
+                <select id="rpri" class="form-select" @bind="_raisePriority">
+                    @foreach (var p in Enum.GetValues<MaintenancePriority>()) { <option value="@p">@L[$"MaintenancePriority.{p}"]</option> }
+                </select>
+            </div>
+            <div class="col-12">
+                <label class="form-label" for="rdesc">@L["Description"]</label>
+                <textarea id="rdesc" class="form-control" rows="3" @bind="_raiseDescription" maxlength="2000"></textarea>
+            </div>
+            <div class="col-12">
+                <div class="form-check form-switch">
+                    <input class="form-check-input" type="checkbox" id="raffects" @bind="_raiseAffectsBed" disabled="@string.IsNullOrEmpty(_raiseBedId)" />
+                    <label class="form-check-label" for="raffects">@L["AffectsBedAvailability"]</label>
+                </div>
+            </div>
+            <div class="col-12">
+                <PhotoUploader @ref="_photos" EntityType="MaintenanceRequest" Disabled="_busy" />
+            </div>
+        </div>
+        @if (_raiseError is not null) { <div class="alert alert-danger py-2 mt-3 mb-0">@_raiseError</div> }
+    </ChildContent>
+    <Footer>
+        <button type="button" class="btn btn-outline-secondary" @onclick="() => _raiseOpen = false">@L["Cancel"]</button>
+        <button type="button" class="btn btn-primary" @onclick="RaiseAsync" disabled="@(_busy || string.IsNullOrWhiteSpace(_raiseDescription))">
+            @if (_busy) { <span class="spinner-border spinner-border-sm me-2"></span> }
+            @L["RaiseRequest"]
+        </button>
+    </Footer>
+</Modal>
+
+@code {
+    [Parameter] public Guid Id { get; set; }
+    [CascadingParameter] private Task<AuthenticationState>? AuthTask { get; set; }
+
+    private ApiResult<PreventiveOccurrenceDto>? _result;
+    private PreventiveOccurrenceDto? _v => _result?.Value;
+    private List<PreventiveChecklistItemDto> _checklist = [];
+    private string? _notes, _skipReason, _error, _raiseError;
+    private bool _busy, _canEdit, _skipOpen, _raiseOpen, _raiseAffectsBed;
+    private BuildingSnapshotDto? _snapshot;
+    private string _raiseRoomId = "", _raiseBedId = "", _raiseDescription = "";
+    private MaintenancePriority _raisePriority = MaintenancePriority.Normal;
+    private PhotoUploader? _photos;
+
+    private bool IsOpen => _v?.Status is PreventiveOccurrenceStatus.Scheduled or PreventiveOccurrenceStatus.InProgress;
+    private bool CanTick => IsOpen && _canEdit && !_busy;
+    private string RaiseRoomId => _v?.RoomId?.ToString() ?? _raiseRoomId;
+    private string FrequencyText => _v is null ? "" : _v.Interval > 1
+        ? $"{L[$"PreventiveFrequency.{_v.Frequency}"]} ×{_v.Interval}"
+        : L[$"PreventiveFrequency.{_v.Frequency}"];
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (AuthTask is not null) _canEdit = (await AuthTask).User.Can("Maintenance.Edit");
+    }
+
+    protected override Task OnParametersSetAsync() => LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        _result = await Api.GetPreventiveVisitAsync(Id);
+        if (_v is { } v)
+        {
+            _checklist = v.Checklist.ToList();
+            _notes = v.Notes;
+        }
+    }
+
+    private void Tick(int index, bool done) => _checklist[index] = _checklist[index] with { Done = done };
+
+    private async Task StartAsync()
+    {
+        _busy = true; _error = null;
+        var r = await Api.StartPreventiveVisitAsync(Id);
+        _busy = false;
+        if (!r.Ok) { _error = r.Message; return; }
+        Toasts.Success(L["VisitStarted"]);
+        await LoadAsync();
+    }
+
+    private async Task CompleteAsync()
+    {
+        _busy = true; _error = null;
+        var r = await Api.CompletePreventiveVisitAsync(Id, new CompletePreventiveOccurrenceRequest(_notes, _checklist));
+        _busy = false;
+        if (!r.Ok) { _error = r.Message; return; }
+        Toasts.Success(L["VisitCompleted"]);
+        await LoadAsync();
+    }
+
+    private async Task SkipAsync()
+    {
+        _busy = true; _error = null;
+        var r = await Api.SkipPreventiveVisitAsync(Id, new SkipPreventiveOccurrenceRequest(_skipReason));
+        _busy = false;
+        _skipOpen = false;
+        if (!r.Ok) { _error = r.Message; return; }
+        _skipReason = null;
+        Toasts.Success(L["VisitSkipped"]);
+        await LoadAsync();
+    }
+
+    private async Task OpenRaiseAsync()
+    {
+        _raiseError = null;
+        _raiseDescription = ""; _raiseBedId = ""; _raiseRoomId = ""; _raiseAffectsBed = false; _raisePriority = MaintenancePriority.Normal;
+        _raiseOpen = true;
+        if (_snapshot is null && _v is { } v)
+        {
+            var r = await Api.GetBuildingSnapshotAsync(v.BuildingId);
+            if (r.Ok) _snapshot = r.Value;
+        }
+    }
+
+    private async Task RaiseAsync()
+    {
+        _busy = true; _raiseError = null;
+        var request = new RaiseRequestFromOccurrenceRequest(
+            _raisePriority, _raiseDescription.Trim(), _raiseAffectsBed && !string.IsNullOrEmpty(_raiseBedId),
+            Guid.TryParse(RaiseRoomId, out var room) ? room : null,
+            Guid.TryParse(_raiseBedId, out var bed) ? bed : null,
+            _photos is { Count: > 0 } ? _photos.Ids : null);
+        var r = await Api.RaiseRequestFromVisitAsync(Id, request);
+        _busy = false;
+        if (!r.Ok) { _raiseError = r.Message; return; }
+        _raiseOpen = false;
+        _photos?.Clear();
+        Toasts.Success(L["RequestRaised"]);
+        await LoadAsync();
+    }
+}

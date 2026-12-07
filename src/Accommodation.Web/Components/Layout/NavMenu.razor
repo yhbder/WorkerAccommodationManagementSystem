@@ -7,7 +7,8 @@
         <NavLink class="nav-link" href="/inventory"><i class="bi bi-grid-3x3-gap"></i><span>@L["Inventory"]</span></NavLink>
     </AuthorizeView>
     <AuthorizeView Policy="Maintenance.View">
-        <NavLink class="nav-link" href="/maintenance"><i class="bi bi-tools"></i><span>@L["Maintenance"]</span></NavLink>
+        <NavLink class="nav-link" href="/maintenance" Match="NavLinkMatch.All"><i class="bi bi-tools"></i><span>@L["Maintenance"]</span></NavLink>
+        <NavLink class="nav-link" href="/maintenance/preventive"><i class="bi bi-calendar-check"></i><span>@L["Preventive"]</span></NavLink>
     </AuthorizeView>
     <AuthorizeView Policy="Workers.View">
         <NavLink class="nav-link" href="/workers"><i class="bi bi-people"></i><span>@L["Workers"]</span></NavLink>

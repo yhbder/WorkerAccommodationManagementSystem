@@ -1,0 +1,267 @@
+@page "/maintenance/preventive/plans/new"
+@page "/maintenance/preventive/plans/{Id:guid}"
+@attribute [Authorize(Policy = "Maintenance.View")]
+@inject AccommodationApiClient Api
+@inject NavigationManager Nav
+@inject ToastService Toasts
+@inject IStringLocalizer<SharedResource> L
+
+@* Create or edit a preventive plan. Saving reschedules the plan's not-yet-started visit from the new settings. *@
+<PageHeader Title="@(IsNew ? L["NewPlan"] : (_plan?.Title ?? L["EditPlan"]))"
+            Subtitle="@(_plan is null ? null : $"{_plan.BuildingCode} · {_plan.BuildingName}{(_plan.RoomNumber is null ? "" : $" · {L["Room"]} {_plan.RoomNumber}")}")"
+            BackHref="/maintenance/preventive/plans">
+    <Actions>
+        @if (_plan is not null)
+        {
+            <StatusBadge Active="_plan.IsActive" />
+            <a class="btn btn-outline-secondary" href="/maintenance/preventive?planId=@_plan.Id"><i class="bi bi-calendar-check me-1" aria-hidden="true"></i>@L["VisitsOfPlan"]</a>
+        }
+    </Actions>
+</PageHeader>
+
+@if (!IsNew && _plan is null)
+{
+    @if (_loadError is { } err) { <ApiError Status="err.Status" Message="@err.Message" OnRetry="LoadAsync" /> } else { <Loading /> }
+}
+else
+{
+    <div class="row g-3">
+        <div class="col-lg-8">
+            <div class="card">
+                <div class="card-body">
+                    <EditForm Model="Model" OnValidSubmit="SubmitAsync" FormName="preventive-plan">
+                        <DataAnnotationsValidator />
+                        <fieldset disabled="@(!_canEdit)">
+                        <div class="row g-3">
+                            <div class="col-md-8">
+                                <label class="form-label" for="title">@L["Title"]</label>
+                                <InputText id="title" class="form-control" @bind-Value="Model.Title" />
+                                <ValidationMessage For="() => Model.Title" />
+                            </div>
+                            <div class="col-md-4">
+                                <label class="form-label" for="cat">@L["Category"]</label>
+                                <InputSelect id="cat" class="form-select" @bind-Value="Model.Category">
+                                    @foreach (var c in Enum.GetValues<MaintenanceCategory>()) { <option value="@c">@L[$"MaintenanceCategory.{c}"]</option> }
+                                </InputSelect>
+                            </div>
+                            <div class="col-12">
+                                <label class="form-label" for="desc">@L["Description"] <span class="text-body-secondary small">(@L["Optional"])</span></label>
+                                <InputTextArea id="desc" class="form-control" rows="2" @bind-Value="Model.Description" />
+                                <ValidationMessage For="() => Model.Description" />
+                            </div>
+
+                            <div class="col-md-6">
+                                <label class="form-label" for="b">@L["Building"]</label>
+                                <select id="b" class="form-select" value="@_buildingId" @onchange="OnBuildingChangedAsync">
+                                    <option value="">@L["SelectBuilding"]</option>
+                                    @foreach (var b in _buildings) { <option value="@b.Id">@b.Code · @b.Name</option> }
+                                </select>
+                            </div>
+                            <div class="col-md-3">
+                                <label class="form-label" for="room">@L["Room"] <span class="text-body-secondary small">(@L["Optional"])</span></label>
+                                <select id="room" class="form-select" @bind="_roomId" disabled="@(_snapshot is null)">
+                                    <option value="">—</option>
+                                    @if (_snapshot is not null)
+                                    {
+                                        foreach (var room in _snapshot.Rooms) { <option value="@room.Id">@room.Number</option> }
+                                    }
+                                </select>
+                            </div>
+                            <div class="col-md-3">
+                                <label class="form-label" for="asset">@L["AssetTag"] <span class="text-body-secondary small">(@L["Optional"])</span></label>
+                                <InputText id="asset" class="form-control ltr" @bind-Value="Model.AssetTag" />
+                                <ValidationMessage For="() => Model.AssetTag" />
+                            </div>
+
+                            <div class="col-md-4">
+                                <label class="form-label" for="freq">@L["Frequency"]</label>
+                                <InputSelect id="freq" class="form-select" @bind-Value="Model.Frequency">
+                                    @foreach (var f in Enum.GetValues<PreventiveFrequency>()) { <option value="@f">@L[$"PreventiveFrequency.{f}"]</option> }
+                                </InputSelect>
+                            </div>
+                            <div class="col-md-4">
+                                <label class="form-label" for="interval">@L["Every"]</label>
+                                <InputNumber id="interval" class="form-control ltr" @bind-Value="Model.Interval" min="1" max="365" />
+                                <div class="form-text">@L["IntervalHint"]</div>
+                                <ValidationMessage For="() => Model.Interval" />
+                            </div>
+                            <div class="col-md-4">
+                                <label class="form-label" for="start">@L["StartDate"]</label>
+                                <input id="start" type="date" class="form-control ltr" value="@_startDate" @onchange="e => _startDate = e.Value?.ToString() ?? string.Empty" />
+                            </div>
+
+                            <div class="col-md-6">
+                                <label class="form-label" for="tech">@L["Technician"] <span class="text-body-secondary small">(@L["Optional"])</span></label>
+                                <select id="tech" class="form-select" @bind="_technicianId">
+                                    <option value="">@L["Unassigned"]</option>
+                                    @foreach (var t in _technicians) { <option value="@t.Id">@t.Name (<span class="ltr">@t.Code</span>)</option> }
+                                </select>
+                            </div>
+                            @if (!IsNew)
+                            {
+                                <div class="col-md-6 d-flex align-items-end">
+                                    <div class="form-check form-switch">
+                                        <InputCheckbox id="active" class="form-check-input" @bind-Value="Model.IsActive" />
+                                        <label class="form-check-label" for="active">@L["Active"]</label>
+                                    </div>
+                                </div>
+                            }
+
+                            <div class="col-12">
+                                <label class="form-label" for="checklist">@L["Checklist"] <span class="text-body-secondary small">(@L["Optional"])</span></label>
+                                <InputTextArea id="checklist" class="form-control" rows="6" @bind-Value="Model.ChecklistText" />
+                                <div class="form-text">@L["ChecklistHint"]</div>
+                            </div>
+                        </div>
+                        </fieldset>
+                        @if (_error is not null) { <div class="alert alert-danger py-2 mt-3">@_error</div> }
+                        <AuthorizeView Policy="Maintenance.Edit" Context="auth">
+                            <div class="mt-3 d-flex gap-2 flex-wrap">
+                                <button type="submit" class="btn btn-primary" disabled="@(_busy || string.IsNullOrEmpty(_buildingId))">
+                                    @if (_busy) { <span class="spinner-border spinner-border-sm me-2"></span> }
+                                    @(IsNew ? L["Create"] : L["Save"])
+                                </button>
+                                <a class="btn btn-outline-secondary" href="/maintenance/preventive/plans">@L["Cancel"]</a>
+                                @if (_plan is { IsActive: true })
+                                {
+                                    <button type="button" class="btn btn-outline-danger ms-auto" @onclick="DeactivateAsync" disabled="@_busy"><i class="bi bi-pause-circle me-1" aria-hidden="true"></i>@L["DeactivatePlan"]</button>
+                                }
+                            </div>
+                        </AuthorizeView>
+                    </EditForm>
+                </div>
+            </div>
+        </div>
+
+        @if (_plan is not null)
+        {
+            <div class="col-lg-4">
+                <div class="card">
+                    <div class="card-header fw-semibold">@L["Summary"]</div>
+                    <div class="card-body">
+                        <dl class="row mb-0 small">
+                            <dt class="col-6">@L["NextDue"]</dt><dd class="col-6"><DateText Offset="_plan.NextDueAt" Format="d" Empty="—" /></dd>
+                            <dt class="col-6">@L["OpenVisits"]</dt><dd class="col-6 ltr">@_plan.OpenOccurrences</dd>
+                            <dt class="col-6">@L["Completed"]</dt><dd class="col-6 ltr">@_plan.CompletedOccurrences</dd>
+                            <dt class="col-6">@L["CreatedAt"]</dt><dd class="col-6"><DateText Offset="_plan.CreatedAt" Format="d" /></dd>
+                        </dl>
+                    </div>
+                </div>
+            </div>
+        }
+    </div>
+}
+
+<ConfirmDialog @ref="_confirm" />
+
+@code {
+    [Parameter] public Guid? Id { get; set; }
+    [CascadingParameter] private Task<AuthenticationState>? AuthTask { get; set; }
+
+    private bool IsNew => Id is null;
+    private PlanModel Model { get; set; } = new();
+    private PreventivePlanDto? _plan;
+    private ApiResult<PreventivePlanDto>? _loadError;
+    private List<BuildingDto> _buildings = [];
+    private List<LookupDto> _technicians = [];
+    private BuildingSnapshotDto? _snapshot;
+    private string _buildingId = "", _roomId = "", _technicianId = "", _startDate = "";
+    private string? _error;
+    private bool _busy, _canEdit;
+    private ConfirmDialog? _confirm;
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (AuthTask is not null) _canEdit = (await AuthTask).User.Can("Maintenance.Edit");
+        _buildings = await Api.GetMyBuildingsAsync();
+        _technicians = await Api.GetTechniciansAsync();
+        _startDate = DateOnly.FromDateTime(DateTime.Today).ToString("yyyy-MM-dd");
+    }
+
+    protected override Task OnParametersSetAsync() => IsNew ? Task.CompletedTask : LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        _loadError = null;
+        var r = await Api.GetPreventivePlanAsync(Id!.Value);
+        if (!r.Ok) { _loadError = r; return; }
+        _plan = r.Value!;
+        Model = new PlanModel
+        {
+            Title = _plan.Title, Description = _plan.Description, Category = _plan.Category, AssetTag = _plan.AssetTag,
+            Frequency = _plan.Frequency, Interval = _plan.Interval, IsActive = _plan.IsActive,
+            ChecklistText = string.Join('\n', _plan.Checklist)
+        };
+        _startDate = _plan.StartDate.ToString("yyyy-MM-dd");
+        _technicianId = _plan.TechnicianId?.ToString() ?? "";
+        _buildingId = _plan.BuildingId.ToString();
+        await LoadSnapshotAsync(_plan.BuildingId);
+        _roomId = _plan.RoomId?.ToString() ?? "";
+    }
+
+    private async Task OnBuildingChangedAsync(ChangeEventArgs e)
+    {
+        _buildingId = e.Value?.ToString() ?? ""; _roomId = ""; _snapshot = null;
+        if (Guid.TryParse(_buildingId, out var id)) await LoadSnapshotAsync(id);
+    }
+
+    private async Task LoadSnapshotAsync(Guid buildingId)
+    {
+        var r = await Api.GetBuildingSnapshotAsync(buildingId);
+        if (r.Ok) _snapshot = r.Value; else _error = r.Message;
+    }
+
+    private async Task SubmitAsync()
+    {
+        if (!Guid.TryParse(_buildingId, out var buildingId)) return;
+        _busy = true; _error = null;
+        var checklist = (Model.ChecklistText ?? "").Split('\n').Select(s => s.Trim()).Where(s => s.Length > 0).ToList();
+        var request = new SavePreventivePlanRequest(
+            Model.Title.Trim(), Model.Description, Model.Category, buildingId,
+            Guid.TryParse(_roomId, out var room) ? room : null,
+            Model.AssetTag, Model.Frequency, Model.Interval,
+            DateOnly.TryParse(_startDate, CultureInfo.InvariantCulture, out var start) ? start : DateOnly.FromDateTime(DateTime.Today),
+            Guid.TryParse(_technicianId, out var tech) ? tech : null,
+            checklist, IsNew || Model.IsActive);
+        var r = IsNew ? await Api.CreatePreventivePlanAsync(request) : await Api.UpdatePreventivePlanAsync(Id!.Value, request);
+        _busy = false;
+        if (!r.Ok) { _error = r.Message; return; }
+        Toasts.Success(L["PlanSaved"]);
+        Nav.NavigateTo("/maintenance/preventive/plans");
+    }
+
+    private async Task DeactivateAsync()
+    {
+        if (_confirm is null || _plan is null) return;
+        if (!await _confirm.ShowAsync(L["DeactivatePlan"], L["DeactivatePlanConfirm"], L["Deactivate"], danger: true)) return;
+        _busy = true;
+        var r = await Api.DeactivatePreventivePlanAsync(_plan.Id);
+        _busy = false;
+        if (!r.Ok) { _error = r.Message; return; }
+        Toasts.Success(L["PlanDeactivated"]);
+        Nav.NavigateTo("/maintenance/preventive/plans");
+    }
+
+    public sealed class PlanModel
+    {
+        [Required(ErrorMessageResourceType = typeof(ValidationText), ErrorMessageResourceName = nameof(ValidationText.Required))]
+        [MaxLength(200, ErrorMessageResourceType = typeof(ValidationText), ErrorMessageResourceName = nameof(ValidationText.MaxLength))]
+        public string Title { get; set; } = "";
+
+        [MaxLength(2000, ErrorMessageResourceType = typeof(ValidationText), ErrorMessageResourceName = nameof(ValidationText.MaxLength))]
+        public string? Description { get; set; }
+
+        public MaintenanceCategory Category { get; set; } = MaintenanceCategory.Other;
+
+        [MaxLength(100, ErrorMessageResourceType = typeof(ValidationText), ErrorMessageResourceName = nameof(ValidationText.MaxLength))]
+        public string? AssetTag { get; set; }
+
+        public PreventiveFrequency Frequency { get; set; } = PreventiveFrequency.Monthly;
+
+        [Range(1, 365, ErrorMessageResourceType = typeof(ValidationText), ErrorMessageResourceName = nameof(ValidationText.Range))]
+        public int Interval { get; set; } = 1;
+
+        public bool IsActive { get; set; } = true;
+        public string? ChecklistText { get; set; }
+    }
+}

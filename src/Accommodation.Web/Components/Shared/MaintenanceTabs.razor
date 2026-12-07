@@ -1,0 +1,8 @@
+@inject IStringLocalizer<SharedResource> L
+
+@* Pill navigation shared by the three maintenance lists: corrective requests, preventive visits, preventive plans. *@
+<ul class="nav nav-pills mb-3 gap-1">
+    <li class="nav-item"><NavLink class="nav-link" href="/maintenance" Match="NavLinkMatch.All"><i class="bi bi-tools me-1" aria-hidden="true"></i>@L["CorrectiveRequests"]</NavLink></li>
+    <li class="nav-item"><NavLink class="nav-link" href="/maintenance/preventive" Match="NavLinkMatch.All"><i class="bi bi-calendar-check me-1" aria-hidden="true"></i>@L["PreventiveVisits"]</NavLink></li>
+    <li class="nav-item"><NavLink class="nav-link" href="/maintenance/preventive/plans"><i class="bi bi-list-check me-1" aria-hidden="true"></i>@L["PreventivePlans"]</NavLink></li>
+</ul>
