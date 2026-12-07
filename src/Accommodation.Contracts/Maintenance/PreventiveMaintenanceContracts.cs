@@ -91,7 +91,9 @@ public sealed record PreventiveOccurrenceDto(
     string? Notes,
     IReadOnlyList<PreventiveChecklistItemDto> Checklist,
     Guid? MaintenanceRequestId,
-    string? MaintenanceRequestNumber);
+    string? MaintenanceRequestNumber,
+    /// <summary>The plan's next due time after this occurrence (set once it is completed or skipped).</summary>
+    DateTimeOffset? NextDueAt);
 
 public sealed record PreventiveOccurrenceListItemDto(
     Guid Id,
@@ -130,6 +132,8 @@ public sealed class PreventiveOccurrenceFilter
     public DateOnly? DueFrom { get; set; }
     public DateOnly? DueTo { get; set; }
     public bool? Overdue { get; set; }
+    /// <summary>true = Scheduled and InProgress only; false = Completed and Skipped only; null = everything.</summary>
+    public bool? Open { get; set; }
     public Guid? PlanId { get; set; }
     public int Skip { get; set; }
     public int Take { get; set; } = 25;
@@ -140,6 +144,7 @@ public sealed class PreventiveOccurrenceFilter
         if (AssignedToMe) parts.Add("assignedToMe=true");
         if (!string.IsNullOrWhiteSpace(BuildingCode)) parts.Add($"buildingCode={Uri.EscapeDataString(BuildingCode)}");
         if (Status is not null) parts.Add($"status={Status}");
+        if (Open is not null) parts.Add($"open={Open.Value.ToString().ToLowerInvariant()}");
         if (DueFrom is not null) parts.Add($"dueFrom={DueFrom:yyyy-MM-dd}");
         if (DueTo is not null) parts.Add($"dueTo={DueTo:yyyy-MM-dd}");
         if (Overdue is not null) parts.Add($"overdue={Overdue.Value.ToString().ToLowerInvariant()}");
