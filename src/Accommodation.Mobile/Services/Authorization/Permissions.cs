@@ -57,6 +57,9 @@ public static class UserExtensions
         user.Can(Features.WorkersViewSensitive) ||
         string.Equals(user.FindFirst(AppClaimTypes.Sensitive)?.Value, "true", StringComparison.OrdinalIgnoreCase);
 
+    /// <summary>True for users who can be assigned maintenance work (the identity's role claim type is "role").</summary>
+    public static bool IsTechnician(this ClaimsPrincipal user) => user.IsInRole(WellKnownRoles.Technician);
+
     public static string? UserId(this ClaimsPrincipal user) =>
         user.FindFirst(ClaimTypes.NameIdentifier)?.Value ?? user.FindFirst(AppClaimTypes.Subject)?.Value;
 }

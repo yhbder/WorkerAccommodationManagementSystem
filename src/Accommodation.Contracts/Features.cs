@@ -32,6 +32,13 @@ public static class Features
     public const string WorkersViewSensitive = "Workers.ViewSensitive";
 }
 
+/// <summary>Role names the clients key UI behaviour on (the API seeds them; see DbSeeder).</summary>
+public static class WellKnownRoles
+{
+    /// <summary>The only role maintenance requests are assigned to, so "Assigned to me" is meaningful for it alone.</summary>
+    public const string Technician = "Technician";
+}
+
 /// <summary>Claim types the API puts in the access token.</summary>
 public static class AppClaimTypes
 {

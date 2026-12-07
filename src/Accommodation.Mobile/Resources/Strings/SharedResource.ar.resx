@@ -251,4 +251,7 @@
   <data name="Param.unassignedOnly" xml:space="preserve"><value>العمال بدون سرير فقط</value></data>
   <data name="DateHint" xml:space="preserve"><value>اضغط لاختيار تاريخ</value></data>
   <data name="DateHintOptional" xml:space="preserve"><value>اختياري · اضغط لاختيار تاريخ</value></data>
+  <data name="NoAssignedRequests" xml:space="preserve"><value>لا توجد طلبات مسندة إليك</value></data>
+  <data name="NoAssignedRequestsHint" xml:space="preserve"><value>تظهر الأعمال هنا عند إسناد طلب إليك.</value></data>
+  <data name="ShowAllRequests" xml:space="preserve"><value>عرض كل الطلبات</value></data>
 </root>

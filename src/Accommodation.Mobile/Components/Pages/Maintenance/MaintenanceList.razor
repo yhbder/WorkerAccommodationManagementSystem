@@ -5,6 +5,7 @@
 @inject InventoryStore Inventory
 @inject ViewportService Viewport
 @inject IConnectivity Net
+@inject AuthenticationStateProvider AuthState
 @inject NavigationManager Nav
 @inject IStringLocalizer<SharedResource> L
 
@@ -29,6 +30,13 @@
 @if (_items is null)
 {
     <Skeleton />
+}
+else if (_items.Count == 0 && _filter.AssignedToMe && !HasFilters && !_offline)
+{
+    @* An empty "Mine" tab is normal for anyone who is not a technician; say so and offer the full list. *@
+    <EmptyState Icon="bi-person-check" Title="@L["NoAssignedRequests"]" Text="@L["NoAssignedRequestsHint"]">
+        <button type="button" class="btn btn-outline-primary" @onclick="() => SetMine(false)">@L["ShowAllRequests"]</button>
+    </EmptyState>
 }
 else if (_items.Count == 0)
 {
@@ -107,7 +115,7 @@ else
 </BottomSheet>
 
 @code {
-    private readonly MaintenanceFilter _filter = new() { AssignedToMe = true, Take = 50 };
+    private readonly MaintenanceFilter _filter = new() { Take = 50 };   // AssignedToMe is chosen per user in OnInitializedAsync
     private readonly PaginationState _pager = new() { ItemsPerPage = 20 };
     private List<MaintenanceListItemDto>? _items;
     private List<CachedBuilding> _buildings = [];
@@ -119,6 +127,9 @@ else
     protected override async Task OnInitializedAsync()
     {
         Viewport.Changed += OnViewportChanged;
+        // Technicians land on their own work; everyone else (clerks, managers) is never assigned anything, so start on All.
+        var user = (await AuthState.GetAuthenticationStateAsync()).User;
+        _filter.AssignedToMe = user.IsTechnician();
         try { _buildings = await Inventory.GetBuildingsAsync(); } catch { }
         await LoadAsync();
     }

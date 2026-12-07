@@ -251,4 +251,7 @@
   <data name="Param.unassignedOnly" xml:space="preserve"><value>Workers without a bed only</value></data>
   <data name="DateHint" xml:space="preserve"><value>Tap to choose a date</value></data>
   <data name="DateHintOptional" xml:space="preserve"><value>Optional · tap to choose a date</value></data>
+  <data name="NoAssignedRequests" xml:space="preserve"><value>No requests assigned to you</value></data>
+  <data name="NoAssignedRequestsHint" xml:space="preserve"><value>Work appears here once a request is assigned to you.</value></data>
+  <data name="ShowAllRequests" xml:space="preserve"><value>Show all requests</value></data>
 </root>
