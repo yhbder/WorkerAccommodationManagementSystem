@@ -27,6 +27,9 @@
     <AuthorizeView Policy="Roles.View">
         <NavLink class="nav-link" href="/admin/roles"><i class="bi bi-shield-lock"></i><span>@L["RolesAndPermissions"]</span></NavLink>
     </AuthorizeView>
+    <AuthorizeView Policy="Users.View">
+        <NavLink class="nav-link" href="/admin/audit"><i class="bi bi-journal-text"></i><span>@L["AuditLog"]</span></NavLink>
+    </AuthorizeView>
 </nav>
 
 <div class="mt-auto small text-body-secondary px-3 py-2">

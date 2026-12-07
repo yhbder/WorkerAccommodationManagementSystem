@@ -1,0 +1,88 @@
+@using System.Text.Json
+@inject IStringLocalizer<SharedResource> L
+
+@* One audit entry's "what" and "details" cells: the action badge, the entity it touched, and the JSON changes
+   rendered as "property: before → after" (row diffs) or "key: value" (event details). Shared by the per-user
+   history and the estate-wide log. *@
+@if (Entry is { } e)
+{
+    @if (Mode is "what" or "both")
+    {
+        <span class="badge @Css(e.Action)">@Label(e.Action)</span>
+        @if (e.Action is "Created" or "Modified" or "Deleted")
+        {
+            <div class="small text-body-secondary">@EntityLabel(e.EntityType) <span class="ltr" title="@e.EntityId">@Short(e.EntityId)</span></div>
+        }
+    }
+    @if (Mode is "details" or "both")
+    {
+        @RenderChanges(e)
+    }
+}
+
+@code {
+    [Parameter, EditorRequired] public AuditEntryDto? Entry { get; set; }
+    /// <summary>"what" (badge + entity), "details" (changes) or "both".</summary>
+    [Parameter] public string Mode { get; set; } = "both";
+
+    public static readonly string[] Actions = ["Login", "LoginFailed", "MfaChallenged", "MfaFailed", "Logout", "Created", "Modified", "Deleted", "RolesChanged", "BuildingAccessChanged"];
+    public static readonly string[] EntityTypes = ["AppUser", "Role", "Worker", "Employer", "Building", "Floor", "Room", "Bed", "MaintenanceRequest", "Attachment", "InventoryReport", "InventoryReportLine", "PreventivePlan", "PreventiveOccurrence", "Site", "Permission"];
+
+    public string Label(string action) { var s = L[$"Audit.{action}"]; return s.ResourceNotFound ? action : s.Value; }
+    public string EntityLabel(string type) { var s = L[$"Entity.{type}"]; return s.ResourceNotFound ? type : s.Value; }
+
+    public static string Css(string action) => action switch
+    {
+        "Login" or "Created" => "text-bg-success",
+        "LoginFailed" or "MfaFailed" or "Deleted" => "text-bg-danger",
+        "Modified" or "RolesChanged" or "BuildingAccessChanged" => "text-bg-primary",
+        _ => "text-bg-secondary"
+    };
+
+    private static string Short(string? id) => id is { Length: > 8 } ? id[..8] : id ?? "";
+
+    private RenderFragment RenderChanges(AuditEntryDto e) => builder =>
+    {
+        if (string.IsNullOrWhiteSpace(e.Changes)) return;
+        JsonDocument doc;
+        try { doc = JsonDocument.Parse(e.Changes); } catch { builder.AddContent(0, e.Changes); return; }
+        using (doc)
+        {
+            if (doc.RootElement.ValueKind != JsonValueKind.Object) { builder.AddContent(0, e.Changes); return; }
+            var seq = 0;
+            builder.OpenElement(seq++, "dl");
+            builder.AddAttribute(seq++, "class", "row mb-0 g-0 small");
+            foreach (var p in doc.RootElement.EnumerateObject())
+            {
+                builder.OpenElement(seq++, "dt"); builder.AddAttribute(seq++, "class", "col-5 col-xl-4 fw-normal text-body-secondary text-truncate"); builder.AddContent(seq++, Humanize(p.Name)); builder.CloseElement();
+                builder.OpenElement(seq++, "dd"); builder.AddAttribute(seq++, "class", "col-7 col-xl-8 mb-0 ltr");
+                if (p.Value.ValueKind == JsonValueKind.Object && p.Value.TryGetProperty("old", out var o) && p.Value.TryGetProperty("new", out var n))
+                {
+                    builder.OpenElement(seq++, "span"); builder.AddAttribute(seq++, "class", "text-decoration-line-through text-body-secondary"); builder.AddContent(seq++, Text(o)); builder.CloseElement();
+                    builder.AddContent(seq++, " → ");
+                    builder.OpenElement(seq++, "strong"); builder.AddContent(seq++, Text(n)); builder.CloseElement();
+                }
+                else
+                {
+                    builder.AddContent(seq++, Text(p.Value));
+                }
+                builder.CloseElement();
+            }
+            builder.CloseElement();
+        }
+    };
+
+    private static string Text(JsonElement v) => v.ValueKind switch
+    {
+        JsonValueKind.Null => "—",
+        JsonValueKind.String => v.GetString() ?? "",
+        JsonValueKind.True => "✓",
+        JsonValueKind.False => "✗",
+        JsonValueKind.Array => string.Join(", ", v.EnumerateArray().Select(Text)),
+        JsonValueKind.Object => string.Join(", ", v.EnumerateObject().Select(p => $"{Humanize(p.Name)}: {Text(p.Value)}")),
+        _ => v.ToString()
+    };
+
+    public static string Humanize(string camel) =>
+        camel.Length == 0 ? camel : char.ToUpperInvariant(camel[0]) + string.Concat(camel.Skip(1).Select(c => char.IsUpper(c) ? " " + char.ToLowerInvariant(c) : c.ToString()));
+}

@@ -1,0 +1,153 @@
+@page "/admin/audit"
+@attribute [Authorize(Policy = "Users.View")]
+@inject AccommodationApiClient Api
+@inject IStringLocalizer<SharedResource> L
+
+@* Estate-wide audit log: every sign-in, row change and administrative event, newest first, with filters. *@
+<PageHeader Title="@L["AuditLog"]" Subtitle="@L["AuditLogHint"]">
+    <Actions>
+        <button type="button" class="btn btn-outline-secondary" @onclick="LoadAsync" disabled="@_loading" aria-label="@L["Refresh"]"><i class="bi bi-arrow-clockwise" aria-hidden="true"></i></button>
+    </Actions>
+</PageHeader>
+
+<div class="card mb-3">
+    <div class="card-body filter-bar">
+        <div>
+            <label class="form-label small" for="asearch">@L["Who"]</label>
+            <input id="asearch" class="form-control" placeholder="@L["AuditSearchHint"]" @bind="_filter.Search" @bind:event="oninput" @bind:after="DebouncedLoadAsync" />
+        </div>
+        <div>
+            <label class="form-label small" for="aaction">@L["What"]</label>
+            <select id="aaction" class="form-select" @bind="_filter.Action" @bind:after="LoadAsync">
+                <option value="">@L["All"]</option>
+                @foreach (var a in AuditChanges.Actions) { <option value="@a">@Label(a)</option> }
+            </select>
+        </div>
+        <div>
+            <label class="form-label small" for="aentity">@L["Entity"]</label>
+            <select id="aentity" class="form-select" @bind="_filter.EntityType" @bind:after="LoadAsync">
+                <option value="">@L["All"]</option>
+                @foreach (var t in AuditChanges.EntityTypes) { <option value="@t">@EntityLabel(t)</option> }
+            </select>
+        </div>
+        <div>
+            <label class="form-label small" for="afrom">@L["From"]</label>
+            <input id="afrom" type="date" class="form-control ltr" value="@_from" @onchange="async e => { _from = e.Value?.ToString() ?? string.Empty; await LoadAsync(); }" />
+        </div>
+        <div>
+            <label class="form-label small" for="ato">@L["To"]</label>
+            <input id="ato" type="date" class="form-control ltr" value="@_to" @onchange="async e => { _to = e.Value?.ToString() ?? string.Empty; await LoadAsync(); }" />
+        </div>
+        <button type="button" class="btn btn-outline-secondary" @onclick="ClearAsync">@L["ClearFilters"]</button>
+    </div>
+</div>
+
+@if (_result is null)
+{
+    <Loading />
+}
+else if (!_result.Ok)
+{
+    <ApiError Status="_result.Status" Message="@_result.Message" OnRetry="LoadAsync" />
+}
+else if (_result.Value!.TotalCount == 0)
+{
+    <EmptyState Icon="bi-journal-text" Title="@L["NoAuditEntries"]" />
+}
+else
+{
+    var page = _result.Value!;
+    <div class="card table-card">
+        <div class="table-responsive">
+            <table class="table table-sm table-hover align-middle mb-0">
+                <thead>
+                    <tr><th>@L["When"]</th><th>@L["Who"]</th><th>@L["What"]</th><th>@L["Details"]</th><th>IP</th></tr>
+                </thead>
+                <tbody>
+                    @foreach (var e in page.Items)
+                    {
+                        <tr>
+                            <td class="text-nowrap"><DateText Offset="e.OccurredOnUtc" Format="g" /></td>
+                            <td>
+                                @if (e.ActorUserId is { } actor)
+                                {
+                                    <a href="/admin/users/@actor">@(e.ActorName ?? actor.ToString())</a>
+                                }
+                                else
+                                {
+                                    <span class="text-body-secondary">@L["System"]</span>
+                                }
+                                @if (e.TargetUserId is { } target && target != e.ActorUserId)
+                                {
+                                    <div class="small text-body-secondary">→ <a href="/admin/users/@target" class="ltr">@Short(target)</a></div>
+                                }
+                            </td>
+                            <td><AuditChanges Entry="e" Mode="what" /></td>
+                            <td class="small" style="max-width: 480px;"><AuditChanges Entry="e" Mode="details" /></td>
+                            <td class="small text-body-secondary ltr">@e.IpAddress</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+        <div class="paginator">
+            <span>@string.Format(L["Showing"], page.Items.Count, page.TotalCount)</span>
+            <div class="d-flex gap-1">
+                <button type="button" @onclick="() => PageAsync(-1)" disabled="@(page.Skip == 0)" aria-label="@L["Back"]"><i class="bi bi-chevron-left flip-rtl"></i></button>
+                <button type="button" @onclick="() => PageAsync(1)" disabled="@(page.Skip + page.Take >= page.TotalCount)" aria-label="@L["Open"]"><i class="bi bi-chevron-right flip-rtl"></i></button>
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    [SupplyParameterFromQuery] public string? Search { get; set; }
+
+    private readonly AuditFilter _filter = new() { Take = 50 };
+    private ApiResult<PagedResult<AuditEntryDto>>? _result;
+    private string _from = "", _to = "";
+    private bool _loading;
+    private CancellationTokenSource? _debounce;
+
+    protected override async Task OnInitializedAsync()
+    {
+        _filter.Search = Search;
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        _loading = true;
+        _filter.Skip = 0;
+        _filter.From = DateTime.TryParse(_from, CultureInfo.InvariantCulture, DateTimeStyles.AssumeLocal, out var f) ? new DateTimeOffset(f) : null;
+        _filter.To = DateTime.TryParse(_to, CultureInfo.InvariantCulture, DateTimeStyles.AssumeLocal, out var t) ? new DateTimeOffset(t.Date.AddDays(1).AddTicks(-1)) : null;
+        if (string.IsNullOrEmpty(_filter.Action)) _filter.Action = null;
+        if (string.IsNullOrEmpty(_filter.EntityType)) _filter.EntityType = null;
+        _result = await Api.GetAuditLogAsync(_filter);
+        _loading = false;
+    }
+
+    private async Task PageAsync(int direction)
+    {
+        _filter.Skip = Math.Max(0, _filter.Skip + direction * _filter.Take);
+        _result = await Api.GetAuditLogAsync(_filter);
+    }
+
+    private async Task DebouncedLoadAsync()
+    {
+        _debounce?.Cancel();
+        var cts = _debounce = new CancellationTokenSource();
+        try { await Task.Delay(300, cts.Token); } catch (TaskCanceledException) { return; }
+        await LoadAsync();
+    }
+
+    private async Task ClearAsync()
+    {
+        _filter.Search = null; _filter.Action = null; _filter.EntityType = null; _from = ""; _to = "";
+        await LoadAsync();
+    }
+
+    private string Label(string action) { var s = L[$"Audit.{action}"]; return s.ResourceNotFound ? action : s.Value; }
+    private string EntityLabel(string type) { var s = L[$"Entity.{type}"]; return s.ResourceNotFound ? type : s.Value; }
+    private static string Short(Guid id) => id.ToString("N")[..8];
+}

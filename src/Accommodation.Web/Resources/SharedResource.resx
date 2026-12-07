@@ -318,4 +318,25 @@
   <data name="Audit.Logout" xml:space="preserve"><value>Signed out</value></data>
   <data name="Audit.RolesChanged" xml:space="preserve"><value>Roles changed</value></data>
   <data name="Audit.BuildingAccessChanged" xml:space="preserve"><value>Building access changed</value></data>
+
+  <data name="AuditLog" xml:space="preserve"><value>Audit log</value></data>
+  <data name="AuditLogHint" xml:space="preserve"><value>Every sign-in, data change and administrative action across the estate, newest first.</value></data>
+  <data name="AuditSearchHint" xml:space="preserve"><value>Name or user id</value></data>
+  <data name="Entity" xml:space="preserve"><value>Record type</value></data>
+  <data name="Entity.AppUser" xml:space="preserve"><value>User</value></data>
+  <data name="Entity.Role" xml:space="preserve"><value>Role</value></data>
+  <data name="Entity.Permission" xml:space="preserve"><value>Permission</value></data>
+  <data name="Entity.Worker" xml:space="preserve"><value>Worker</value></data>
+  <data name="Entity.Employer" xml:space="preserve"><value>Employer</value></data>
+  <data name="Entity.Site" xml:space="preserve"><value>Site</value></data>
+  <data name="Entity.Building" xml:space="preserve"><value>Building</value></data>
+  <data name="Entity.Floor" xml:space="preserve"><value>Floor</value></data>
+  <data name="Entity.Room" xml:space="preserve"><value>Room</value></data>
+  <data name="Entity.Bed" xml:space="preserve"><value>Bed</value></data>
+  <data name="Entity.MaintenanceRequest" xml:space="preserve"><value>Maintenance request</value></data>
+  <data name="Entity.Attachment" xml:space="preserve"><value>Attachment</value></data>
+  <data name="Entity.InventoryReport" xml:space="preserve"><value>Inventory count</value></data>
+  <data name="Entity.InventoryReportLine" xml:space="preserve"><value>Inventory count line</value></data>
+  <data name="Entity.PreventivePlan" xml:space="preserve"><value>Preventive plan</value></data>
+  <data name="Entity.PreventiveOccurrence" xml:space="preserve"><value>Preventive visit</value></data>
 </root>

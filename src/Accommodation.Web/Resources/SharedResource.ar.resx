@@ -318,4 +318,25 @@
   <data name="Audit.Logout" xml:space="preserve"><value>تسجيل خروج</value></data>
   <data name="Audit.RolesChanged" xml:space="preserve"><value>تغيير الأدوار</value></data>
   <data name="Audit.BuildingAccessChanged" xml:space="preserve"><value>تغيير الوصول إلى المباني</value></data>
+
+  <data name="AuditLog" xml:space="preserve"><value>سجل التدقيق العام</value></data>
+  <data name="AuditLogHint" xml:space="preserve"><value>كل عمليات الدخول وتغييرات البيانات والإجراءات الإدارية في المنشأة، الأحدث أولًا.</value></data>
+  <data name="AuditSearchHint" xml:space="preserve"><value>الاسم أو معرّف المستخدم</value></data>
+  <data name="Entity" xml:space="preserve"><value>نوع السجل</value></data>
+  <data name="Entity.AppUser" xml:space="preserve"><value>مستخدم</value></data>
+  <data name="Entity.Role" xml:space="preserve"><value>دور</value></data>
+  <data name="Entity.Permission" xml:space="preserve"><value>صلاحية</value></data>
+  <data name="Entity.Worker" xml:space="preserve"><value>عامل</value></data>
+  <data name="Entity.Employer" xml:space="preserve"><value>جهة عمل</value></data>
+  <data name="Entity.Site" xml:space="preserve"><value>موقع</value></data>
+  <data name="Entity.Building" xml:space="preserve"><value>مبنى</value></data>
+  <data name="Entity.Floor" xml:space="preserve"><value>طابق</value></data>
+  <data name="Entity.Room" xml:space="preserve"><value>غرفة</value></data>
+  <data name="Entity.Bed" xml:space="preserve"><value>سرير</value></data>
+  <data name="Entity.MaintenanceRequest" xml:space="preserve"><value>طلب صيانة</value></data>
+  <data name="Entity.Attachment" xml:space="preserve"><value>مرفق</value></data>
+  <data name="Entity.InventoryReport" xml:space="preserve"><value>عملية جرد</value></data>
+  <data name="Entity.InventoryReportLine" xml:space="preserve"><value>بند جرد</value></data>
+  <data name="Entity.PreventivePlan" xml:space="preserve"><value>خطة صيانة وقائية</value></data>
+  <data name="Entity.PreventiveOccurrence" xml:space="preserve"><value>زيارة وقائية</value></data>
 </root>

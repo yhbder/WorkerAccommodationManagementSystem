@@ -134,4 +134,58 @@ public sealed class AuditTests(ApiFactory factory)
         using var forbidden = await faisal.GetAsync($"api/admin/users/{faisalId}/audit");   // Camp Manager has no Users.View
         Assert.Equal(HttpStatusCode.Forbidden, forbidden.StatusCode);
     }
+
+    [Fact]
+    public async Task The_estate_wide_log_filters_by_action_entity_and_actor_and_respects_building_scope()
+    {
+        var admin = await factory.AsAsync(TestUsers.Admin);
+        var adminId = Guid.Parse((await admin.GetAsync<UserProfileDto>("api/me")).Id);
+        var faisal = await factory.AsAsync(TestUsers.Faisal);
+        var faisalId = Guid.Parse((await faisal.GetAsync<UserProfileDto>("api/me")).Id);
+
+        var all = await admin.GetAsync<PagedResult<AuditEntryDto>>($"api/admin/audit?{new AuditFilter { Take = 200 }.ToQuery()}");
+        Assert.True(all.TotalCount > 0);
+        Assert.True(all.Items[0].OccurredOnUtc >= all.Items[^1].OccurredOnUtc);
+
+        var logins = await admin.GetAsync<PagedResult<AuditEntryDto>>($"api/admin/audit?{new AuditFilter { Action = "Login", Take = 200 }.ToQuery()}");
+        Assert.NotEmpty(logins.Items);
+        Assert.All(logins.Items, a => Assert.Equal("Login", a.Action));
+
+        var users = await admin.GetAsync<PagedResult<AuditEntryDto>>($"api/admin/audit?{new AuditFilter { EntityType = "AppUser", Action = "Created", Take = 200 }.ToQuery()}");
+        Assert.NotEmpty(users.Items);
+        Assert.All(users.Items, a => { Assert.Equal("AppUser", a.EntityType); Assert.Equal("Created", a.Action); });
+
+        var byName = await admin.GetAsync<PagedResult<AuditEntryDto>>($"api/admin/audit?{new AuditFilter { Search = "Faisal", Take = 200 }.ToQuery()}");
+        Assert.NotEmpty(byName.Items);
+        Assert.All(byName.Items, a => Assert.Equal(faisalId, a.ActorUserId));
+
+        var byId = await admin.GetAsync<PagedResult<AuditEntryDto>>($"api/admin/audit?{new AuditFilter { Search = adminId.ToString(), Take = 200 }.ToQuery()}");
+        Assert.NotEmpty(byId.Items);
+        Assert.All(byId.Items, a => Assert.True(a.ActorUserId == adminId || a.TargetUserId == adminId));
+
+        var since = DateTimeOffset.UtcNow.AddMinutes(1);
+        var none = await admin.GetAsync<PagedResult<AuditEntryDto>>($"api/admin/audit?{new AuditFilter { From = since }.ToQuery()}");
+        Assert.Equal(0, none.TotalCount);
+
+        // A scoped user administrator (B1 only) never sees the administrator's or the camp manager's entries.
+        var roleName = $"B1-Auditor-{Guid.NewGuid():N}"[..24];
+        using var role = await admin.PostAsync("api/admin/roles", new SaveRoleRequest(roleName, null, ["Users.View"]), Guid.NewGuid().ToString());
+        role.EnsureSuccessStatusCode();
+        var employee = $"L{Guid.NewGuid():N}"[..12];
+        using var user = await admin.PostAsync("api/admin/users",
+            new CreateUserRequest(employee, $"{employee}@test.local", "Scoped Auditor", null, "Scoped-Audit-1", false, false, [roleName], ["B1"], null), Guid.NewGuid().ToString());
+        user.EnsureSuccessStatusCode();
+        var scoped = factory.CreateClient();
+        var login = await scoped.LoginAsync(new TestUser(employee, "", "", "Scoped-Audit-1", [], []));
+        scoped.DefaultRequestHeaders.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", login.AccessToken);
+
+        var scopedLog = await scoped.GetAsync<PagedResult<AuditEntryDto>>($"api/admin/audit?{new AuditFilter { Take = 200 }.ToQuery()}");
+        Assert.NotEmpty(scopedLog.Items);                       // their own sign-in and creation are inside B1
+        Assert.DoesNotContain(scopedLog.Items, a => a.ActorUserId == adminId && a.TargetUserId != null && a.TargetUserId != adminId && a.Action == "Login");
+        Assert.DoesNotContain(scopedLog.Items, a => a.ActorUserId == faisalId || a.TargetUserId == faisalId);
+        Assert.DoesNotContain(scopedLog.Items, a => a.ActorUserId == null && a.TargetUserId == null);
+
+        using var noPermission = await faisal.GetAsync("api/admin/audit");
+        Assert.Equal(HttpStatusCode.Forbidden, noPermission.StatusCode);
+    }
 }

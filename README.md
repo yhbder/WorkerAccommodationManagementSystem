@@ -173,7 +173,10 @@ hashes are masked). `AuditLog` records the events a row diff cannot express: `Lo
 reason), `MfaChallenged`, `MfaFailed`, `Logout`, `RolesChanged`, `BuildingAccessChanged`.
 `GET api/admin/users/{id}/audit` (needs `Users.View`, honours building scope) returns a user's history,
 newest first: what they did and what was done to their account; filters `action`, `from`, `to`, `skip`, `take`.
-The web app shows it at the bottom of the user page.
+`GET api/admin/audit` is the estate-wide log with the same permission and the extra filters `entityType`,
+`entityId` and `search` (actor name or user id); a scoped administrator only sees entries about users inside
+their buildings. The web app shows the per-user history at the bottom of the user page and the full log under
+Administration > Audit log.
 
 ### Reports
 
