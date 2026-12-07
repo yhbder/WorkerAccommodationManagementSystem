@@ -249,4 +249,6 @@
   <data name="Param.unresolvedOnly" xml:space="preserve"><value>الفروقات غير المحلولة فقط</value></data>
   <data name="Param.employerCode" xml:space="preserve"><value>رمز صاحب العمل</value></data>
   <data name="Param.unassignedOnly" xml:space="preserve"><value>العمال بدون سرير فقط</value></data>
+  <data name="DateHint" xml:space="preserve"><value>اضغط لاختيار تاريخ</value></data>
+  <data name="DateHintOptional" xml:space="preserve"><value>اختياري · اضغط لاختيار تاريخ</value></data>
 </root>

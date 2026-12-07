@@ -68,7 +68,11 @@ else
                 else if (p.Type == "date")
                 {
                     <label class="form-label" for="@id">@ParamLabel(p)</label>
-                    <input id="@id" type="date" class="form-control form-control-lg" value="@Get(p.Name)" @onchange="e => Set(p.Name, e)" />
+                    @* Native date inputs ignore placeholder; the hint overlays the field while it is empty (see .date-field in app.css). *@
+                    <div class="date-field @(Get(p.Name) == "" ? "empty" : "")">
+                        <input id="@id" type="date" class="form-control form-control-lg" value="@Get(p.Name)" @onchange="e => Set(p.Name, e)" />
+                        <span class="date-hint" aria-hidden="true">@(p.Required ? L["DateHint"] : L["DateHintOptional"])</span>
+                    </div>
                 }
                 else
                 {

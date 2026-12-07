@@ -243,3 +243,13 @@ input, textarea, select, [contenteditable] { -webkit-user-select: text; user-sel
 #blazor-error-ui { color-scheme: light only; background: lightyellow; bottom: 0; box-shadow: 0 -1px 2px rgba(0,0,0,.2); box-sizing: border-box; display: none; left: 0; padding: .6rem 1.25rem .7rem; position: fixed; width: 100%; z-index: 1000; }
 #blazor-error-ui .dismiss { cursor: pointer; position: absolute; right: .75rem; top: .5rem; }
 .blazor-error-boundary { background: var(--bs-danger-bg-subtle); color: var(--bs-danger-text-emphasis); padding: 1rem; border-radius: .75rem; margin: 1rem; }
+
+/* Date fields: native <input type="date"> ignores placeholder, so a hint overlays the empty field.
+   Chromium's own "mm/dd/yyyy" segments are hidden while empty so the two never overlap. */
+.date-field { position: relative; }
+.date-field .date-hint {
+    display: none; position: absolute; inset-block: 0; inset-inline-start: 1rem; inset-inline-end: 3rem;
+    align-items: center; color: var(--bs-secondary-color); pointer-events: none; overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
+}
+.date-field.empty .date-hint { display: flex; }
+.date-field.empty input[type="date"]::-webkit-datetime-edit { color: transparent; }
