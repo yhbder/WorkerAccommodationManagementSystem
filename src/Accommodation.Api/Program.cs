@@ -146,6 +146,9 @@ app.MapPreventiveMaintenance();
 app.MapAttachments();
 app.MapDashboard();
 app.MapReports();
+app.MapAdminUsers();
+app.MapAdminRoles();
+app.MapWorkerAdmin();
 
 app.Run();
 
