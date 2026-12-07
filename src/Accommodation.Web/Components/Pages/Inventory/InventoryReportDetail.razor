@@ -1,0 +1,299 @@
+@page "/inventory/reports/{Id:guid}"
+@attribute [Authorize(Policy = "Inventory.View")]
+@inject AccommodationApiClient Api
+@inject ToastService Toasts
+@inject IStringLocalizer<SharedResource> L
+
+@* One inventory count: header facts, every counted bed (expected vs observed, discrepancy, photos) and, for
+   Inventory.Edit, a per-line action (Confirmed / Dismissed / RaiseMaintenance) posted in one Resolve call. *@
+<PageHeader Title="@(_r is null ? L["InventoryReport"] : $"{L["InventoryReport"]} · {(_r.RoomNumber is null ? _r.BuildingCode : $"{L["Room"]} {_r.RoomNumber}")}")"
+            Subtitle="@(_r is null ? null : $"{_r.BuildingCode} · {_r.BuildingName} · {_r.CountedBy}")"
+            BackHref="/inventory">
+    <Actions>
+        @if (_r is { } h)
+        {
+            <span class="chip @(h.Resolved ? "status-available" : "status-reserved") align-self-center">
+                <i class="bi @(h.Resolved ? "bi-check-circle" : "bi-exclamation-circle")" aria-hidden="true"></i> @(h.Resolved ? L["Resolved"] : L["Unresolved"])
+            </span>
+            @if (!h.Resolved && OpenLines > 0) { <span class="badge text-bg-danger align-self-center ltr">@OpenLines</span> }
+        }
+    </Actions>
+</PageHeader>
+
+@if (_result is null)
+{
+    <Loading />
+}
+else if (!_result.Ok)
+{
+    <ApiError Status="_result.Status" Message="@_result.Message" OnRetry="LoadAsync" />
+}
+else
+{
+    var r = _r!;
+    <div class="row g-3 mb-3">
+        <div class="col-lg-7">
+            <div class="card h-100">
+                <div class="card-body">
+                    <dl class="row mb-0 small">
+                        <dt class="col-sm-4">@L["Building"]</dt><dd class="col-sm-8"><a href="/inventory/@r.BuildingId"><span class="ltr">@r.BuildingCode</span> · @r.BuildingName</a></dd>
+                        <dt class="col-sm-4">@L["Room"]</dt><dd class="col-sm-8 ltr">@(r.RoomNumber ?? "—")</dd>
+                        <dt class="col-sm-4">@L["CountedBy"]</dt><dd class="col-sm-8">@r.CountedBy</dd>
+                        <dt class="col-sm-4">@L["CountedAt"]</dt><dd class="col-sm-8"><DateText Offset="r.CountedAt" Format="g" /></dd>
+                        <dt class="col-sm-4">@L["SnapshotAt"]</dt><dd class="col-sm-8"><DateText Offset="r.SnapshotAt" Format="g" /></dd>
+                        <dt class="col-sm-4">@L["BedsCounted"]</dt><dd class="col-sm-8 ltr">@r.BedsCounted</dd>
+                        <dt class="col-sm-4">@L["Discrepancies"]</dt>
+                        <dd class="col-sm-8">
+                            <span class="@(r.Discrepancies > 0 ? "text-danger fw-semibold" : "") ltr">@r.Discrepancies</span>
+                            @if (r.Discrepancies > 0) { <span class="text-body-secondary"> · @string.Format(L["OpenDiscrepancies"], OpenLines)</span> }
+                        </dd>
+                        @if (!string.IsNullOrWhiteSpace(r.Note)) { <dt class="col-sm-4">@L["Note"]</dt><dd class="col-sm-8">@r.Note</dd> }
+                    </dl>
+                </div>
+            </div>
+        </div>
+        <div class="col-lg-5">
+            <div class="card h-100">
+                <div class="card-header fw-semibold"><i class="bi bi-clipboard-check me-2" aria-hidden="true"></i>@L["Resolution"]</div>
+                <div class="card-body">
+                    @if (r.Discrepancies == 0)
+                    {
+                        <p class="mb-0 text-body-secondary"><i class="bi bi-check-circle text-success me-1" aria-hidden="true"></i>@L["NoDiscrepancies"]</p>
+                    }
+                    else
+                    {
+                        <dl class="row mb-0 small">
+                            <dt class="col-sm-4">@L["Status"]</dt>
+                            <dd class="col-sm-8">@(r.Resolved ? L["Resolved"] : string.Format(L["OpenDiscrepancies"], OpenLines))</dd>
+                            @if (r.ResolvedBy is not null) { <dt class="col-sm-4">@L["ResolvedBy"]</dt><dd class="col-sm-8">@r.ResolvedBy</dd> }
+                            @if (r.ResolvedAt is not null) { <dt class="col-sm-4">@L["ResolvedAt"]</dt><dd class="col-sm-8"><DateText Offset="r.ResolvedAt" Format="g" /></dd> }
+                            @if (!string.IsNullOrWhiteSpace(r.ResolutionNote)) { <dt class="col-sm-4">@L["ResolutionNote"]</dt><dd class="col-sm-8">@r.ResolutionNote</dd> }
+                        </dl>
+                        @if (r.Lines.Any(l => l.MaintenanceRequestId is not null))
+                        {
+                            <div class="small mt-2">
+                                <span class="text-body-secondary">@L["LinkedRequests"]:</span>
+                                @foreach (var l in r.Lines.Where(l => l.MaintenanceRequestId is not null))
+                                {
+                                    <a class="ltr ms-1" href="/maintenance/@l.MaintenanceRequestId"><i class="bi bi-tools me-1" aria-hidden="true"></i>@l.MaintenanceRequestNumber</a>
+                                }
+                            </div>
+                        }
+                    }
+                </div>
+            </div>
+        </div>
+    </div>
+
+    @if (r.Photos.Count > 0)
+    {
+        <div class="card mb-3">
+            <div class="card-header fw-semibold">@L["Photos"]</div>
+            <div class="card-body d-flex flex-wrap gap-2">
+                @foreach (var p in r.Photos)
+                {
+                    <a href="@Api.AbsoluteUrl(p.Url)" target="_blank" rel="noopener"><img src="@Api.AbsoluteUrl(p.Url)" alt="" class="rounded border" style="width: 120px; height: 120px; object-fit: cover;" /></a>
+                }
+            </div>
+        </div>
+    }
+
+    <AuthorizeView Policy="Inventory.Edit">
+        <Authorized>@LinesCard(!r.Resolved)</Authorized>
+        <NotAuthorized>@LinesCard(false)</NotAuthorized>
+    </AuthorizeView>
+}
+
+@code {
+    [Parameter] public Guid Id { get; set; }
+
+    private sealed class LineEdit
+    {
+        public string Action { get; set; } = "";
+        public string? Note { get; set; }
+    }
+
+    private ApiResult<InventoryReportDetailDto>? _result;
+    private InventoryReportDetailDto? _r => _result?.Value;
+    private readonly Dictionary<Guid, LineEdit> _edits = [];
+    private bool _discrepanciesOnly;
+    private string? _resolutionNote, _error;
+    private bool _busy;
+    private Guid _loadedFor;
+
+    private int OpenLines => _r?.Lines.Count(l => l.IsDiscrepancy && !l.Resolved) ?? 0;
+
+    private IEnumerable<InventoryReportLineDto> VisibleLines =>
+        _r is null ? [] : _discrepanciesOnly ? _r.Lines.Where(l => l.IsDiscrepancy) : _r.Lines;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (_loadedFor == Id) return;
+        _loadedFor = Id;
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        _result = null;
+        Apply(await Api.GetInventoryReportAsync(Id));
+    }
+
+    private void Apply(ApiResult<InventoryReportDetailDto> result)
+    {
+        _result = result;
+        _edits.Clear();
+        if (_r is { } r)
+        {
+            foreach (var l in r.Lines.Where(l => l.IsDiscrepancy && !l.Resolved)) _edits[l.Id] = new LineEdit();
+            _discrepanciesOnly = r.Discrepancies > 0;
+        }
+    }
+
+    private static string ActionCss(InventoryResolutionAction a) => a switch
+    {
+        InventoryResolutionAction.Confirmed => "status-available",
+        InventoryResolutionAction.RaiseMaintenance => "status-maintenance",
+        _ => "status-out-of-service"
+    };
+
+    private async Task ResolveAsync()
+    {
+        _error = null;
+        var lines = _edits.Where(kv => kv.Value.Action is not "")
+            .Select(kv => new ResolveInventoryLineRequest(kv.Key, Enum.Parse<InventoryResolutionAction>(kv.Value.Action), kv.Value.Note))
+            .ToList();
+        if (lines.Count == 0) { _error = L["NoActionsSelected"]; return; }
+
+        _busy = true;
+        var result = await Api.ResolveInventoryReportAsync(Id, new ResolveInventoryReportRequest(_resolutionNote, lines));
+        _busy = false;
+        if (!result.Ok) { _error = result.Message; return; }
+
+        Apply(result);
+        _resolutionNote = null;
+        Toasts.Success(result.Value!.Resolved ? L["CountResolved"] : string.Format(L["LinesResolved"], lines.Count));
+    }
+
+    private RenderFragment<bool> LinesCard => canEdit => __builder =>
+    {
+        var r = _r!;
+        <div class="card table-card">
+            <div class="card-header d-flex flex-wrap align-items-center gap-3">
+                <span class="fw-semibold"><i class="bi bi-list-ul me-2" aria-hidden="true"></i>@L["CountedBeds"] <span class="badge text-bg-secondary ltr">@r.Lines.Count</span></span>
+                @if (r.Discrepancies > 0)
+                {
+                    <div class="form-check form-switch mb-0 ms-auto">
+                        <input class="form-check-input" type="checkbox" role="switch" id="discOnly" @bind="_discrepanciesOnly" />
+                        <label class="form-check-label" for="discOnly">@L["DiscrepanciesOnly"]</label>
+                    </div>
+                }
+            </div>
+            @if (canEdit && r.Discrepancies > 0)
+            {
+                <p class="small text-body-secondary px-3 pt-2 mb-0">@L["ResolveHint"]</p>
+            }
+            <div class="table-responsive">
+                <table class="table table-hover align-middle mb-0">
+                    <thead>
+                        <tr>
+                            <th>@L["Room"]</th>
+                            <th>@L["Bed"]</th>
+                            <th>@L["Expected"]</th>
+                            <th>@L["Observed"]</th>
+                            <th>@L["Discrepancy"]</th>
+                            <th>@L["ObservedWorker"]</th>
+                            <th>@L["Note"]</th>
+                            <th>@L["Photos"]</th>
+                            <th style="min-width: 16rem;">@L["Resolution"]</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var l in VisibleLines)
+                        {
+                            var open = l.IsDiscrepancy && !l.Resolved;
+                            <tr class="@(open ? "table-warning" : "")">
+                                <td class="ltr">@l.RoomNumber</td>
+                                <td class="ltr fw-semibold">@l.BedCode</td>
+                                <td><StatusBadge Bed="l.ExpectedStatus" Small="true" /></td>
+                                <td>
+                                    @if (l.ObservedStatus == l.ExpectedStatus) { <StatusBadge Bed="l.ObservedStatus" Small="true" /> }
+                                    else { <span class="d-inline-flex align-items-center gap-1"><i class="bi bi-arrow-right flip-rtl text-danger" aria-hidden="true"></i><StatusBadge Bed="l.ObservedStatus" Small="true" /></span> }
+                                </td>
+                                <td>
+                                    @if (l.IsDiscrepancy) { <span class="text-danger fw-semibold">@L[$"DiscrepancyKind.{l.Discrepancy}"]</span> }
+                                    else { <span class="text-body-secondary">@L["DiscrepancyKind.None"]</span> }
+                                </td>
+                                <td class="ltr">@(l.ObservedWorkerEmployeeNumber ?? "—")</td>
+                                <td class="small">@(l.Note ?? "—")</td>
+                                <td>
+                                    @if (l.Photos.Count == 0) { <span class="text-body-secondary">—</span> }
+                                    else
+                                    {
+                                        <div class="d-flex flex-wrap gap-1">
+                                            @foreach (var p in l.Photos)
+                                            {
+                                                <a href="@Api.AbsoluteUrl(p.Url)" target="_blank" rel="noopener"><img src="@Api.AbsoluteUrl(p.Url)" alt="" class="rounded border" style="width: 48px; height: 48px; object-fit: cover;" /></a>
+                                            }
+                                        </div>
+                                    }
+                                </td>
+                                <td>
+                                    @if (!l.IsDiscrepancy)
+                                    {
+                                        <span class="text-body-secondary">—</span>
+                                    }
+                                    else if (l.Resolved)
+                                    {
+                                        <div class="d-flex flex-wrap gap-1 align-items-center">
+                                            <span class="chip chip-sm @ActionCss(l.Action!.Value)">@L[$"InventoryResolutionAction.{l.Action}"]</span>
+                                            @if (l.MaintenanceRequestNumber is not null)
+                                            {
+                                                <a class="ltr small" href="/maintenance/@l.MaintenanceRequestId"><i class="bi bi-tools me-1" aria-hidden="true"></i>@l.MaintenanceRequestNumber</a>
+                                            }
+                                        </div>
+                                        <div class="small text-body-secondary">@l.ResolvedBy · <DateText Offset="l.ResolvedAt" Format="g" /></div>
+                                        @if (!string.IsNullOrWhiteSpace(l.ActionNote)) { <div class="small">@l.ActionNote</div> }
+                                    }
+                                    else if (canEdit && _edits.TryGetValue(l.Id, out var e))
+                                    {
+                                        <select class="form-select form-select-sm mb-1" @bind="e.Action" aria-label="@L["Action"]" disabled="@_busy">
+                                            <option value="">@L["LeaveOpen"]</option>
+                                            @foreach (var a in Enum.GetValues<InventoryResolutionAction>()) { <option value="@a">@L[$"InventoryResolutionAction.{a}"]</option> }
+                                        </select>
+                                        @if (e.Action is not "")
+                                        {
+                                            <input class="form-control form-control-sm" placeholder="@(e.Action == nameof(InventoryResolutionAction.RaiseMaintenance) ? L["RequestDescription"] : L["Note"])" @bind="e.Note" disabled="@_busy" />
+                                        }
+                                    }
+                                    else
+                                    {
+                                        <span class="chip chip-sm status-reserved">@L["Unresolved"]</span>
+                                    }
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+            @if (canEdit && r.Discrepancies > 0)
+            {
+                <div class="card-footer bg-transparent">
+                    <div class="row g-2 align-items-end">
+                        <div class="col-md">
+                            <label class="form-label small mb-1" for="resNote">@L["ResolutionNote"] <span class="text-body-secondary">(@L["Optional"])</span></label>
+                            <textarea id="resNote" class="form-control" rows="2" @bind="_resolutionNote" disabled="@_busy"></textarea>
+                        </div>
+                        <div class="col-md-auto">
+                            <button type="button" class="btn btn-primary" @onclick="ResolveAsync" disabled="@_busy">
+                                @if (_busy) { <span class="spinner-border spinner-border-sm me-2"></span> } else { <i class="bi bi-check2-circle me-2" aria-hidden="true"></i> }
+                                @L["Resolve"] <span class="badge text-bg-light ltr">@_edits.Count(kv => kv.Value.Action is not "")</span>
+                            </button>
+                        </div>
+                    </div>
+                    @if (_error is not null) { <div class="alert alert-danger py-2 mt-2 mb-0">@_error</div> }
+                </div>
+            }
+        </div>
+    };
+}

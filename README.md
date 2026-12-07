@@ -125,12 +125,31 @@ dotnet ef database drop --project src/Accommodation.Api --force
 reseeded on every run) and test-only credentials defined in `ApiFactory.cs`, so it needs no user
 secrets. It covers sign-in and MFA, refresh rotation, JWT claims, building scope and permission
 403s, national-ID masking, the maintenance workflow with idempotent replay and bed availability,
-inventory submission, attachments, the dashboard formula and every report in every format.
-Stop a running API first: the test build has to copy the API binaries.
+inventory submission and resolution, attachments, the dashboard formula and every report in every format.
+Stop a running API first: the test build has to copy the API binaries. When an API instance must keep
+running, build and test into a scratch folder instead:
 
 ```bash
-dotnet test tests/Accommodation.Api.Tests
+dotnet test tests/Accommodation.Api.Tests --artifacts-path /tmp/cpc-artifacts
 ```
+
+The suite drops and recreates `CpcAccommodation_Tests`, so do not run it while another process uses that
+database. The launch profiles `test-db` (API on 7221 against `CpcAccommodation_Tests`) and `test-api` (web app
+on 7321 pointed at that API) let you drive the UI against the seeded test data and the test accounts without
+dev secrets for passwords (`.claude/launch.json` has matching `api-test` / `web-test` entries).
+
+### Inventory counts and their resolution
+
+A device submits a count with `POST api/inventory/reports` (one line per bed: expected vs observed status,
+`DiscrepancyKind`, the employee number found in the bed, note, photos). `GET api/inventory/reports` lists the
+counts in scope; `GET api/inventory/reports/{id}` returns the detail with every line, its photos and its
+resolution. The office closes discrepancies with `POST api/inventory/reports/{id}/resolve` (`Inventory.Edit`,
+idempotent, building scope): each line gets one `InventoryResolutionAction`: `Confirmed` applies the observed
+state to the bed (Occupied needs a registered worker who has no other bed, Available/Reserved release the
+current worker), `Dismissed` keeps the system as it is, `RaiseMaintenance` opens a Furniture request for the
+bed with the note as description and links it to the line. Lines can be resolved over several calls; the
+report becomes `Resolved` once every discrepancy line has an action. A `409` explains why a `Confirmed` line
+could not be applied (unknown worker, worker registered elsewhere, no occupant recorded).
 
 ### Migrations
 
@@ -152,8 +171,8 @@ warning). Migrations are applied automatically at start-up (`Database.MigrateAsy
 - `Data/Entities` Site → Building → Floor → Room → Bed, Employer, Worker, MaintenanceRequest +
   events, Attachment, InventoryReport + lines, users/roles/permissions/user-buildings, refresh
   tokens, processed idempotency keys. `Data/Migrations`, `Data/Seeding/DbSeeder.cs`.
-- `Endpoints/` one static class per area: Auth, Me, Inventory (buildings, snapshot, reports,
-  rooms by QR, workers with masked national ID), Maintenance (list/detail/create/status/technicians),
+- `Endpoints/` one static class per area: Auth, Me, Inventory (buildings, snapshot, reports with
+  detail and resolve, rooms by QR, workers with masked national ID), Maintenance (list/detail/create/status/technicians),
   Attachments (base64 upload → `/files/yyyy/MM/{id}.ext`), Dashboard (operational capacity =
   total beds − under maintenance − out of service).
 - `Infrastructure/` `IdempotencyFilter` (replays the stored 2xx response for a repeated
@@ -233,7 +252,10 @@ is `data-bs-theme` kept in `localStorage`; the Hijri (Umm al-Qura) secondary dat
 
 - `Components/Layout` `MainLayout` (app bar + responsive sidebar), `LoginLayout`, `NavMenu`.
 - `Components/Pages` `Home` (dashboard), `Inventory/` (buildings, building detail with the five bed
-  states), `Maintenance/` (list, detail with status workflow and photo upload, new request;
+  states, the inventory counts list with an unresolved-only switch, and `InventoryReportDetail` at
+  `/inventory/reports/{id}`: every counted bed with expected vs observed state, discrepancy, photos, and
+  for `Inventory.Edit` a per-line Confirm / Dismiss / Raise maintenance action posted in one Resolve call),
+  `Maintenance/` (list, detail with status workflow and photo upload, new request;
   `Preventive/` visits list and detail with checklist / start / complete / skip / raise-request, plans
   list and editor), `Workers/` (master data, bed assignment), `Reports/` (download PDF/XLSX/CSV),
   `Admin/` (users, roles & permission matrix, audit log).
