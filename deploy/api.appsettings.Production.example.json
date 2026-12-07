@@ -1,0 +1,47 @@
+{
+  "_comment": "Copy to the API's publish folder as appsettings.Production.json. No secrets here: ConnectionStrings:Default and Jwt:SigningKey come from environment variables (ConnectionStrings__Default, Jwt__SigningKey) or the host's secret store.",
+
+  "Logging": {
+    "LogLevel": {
+      "Default": "Information",
+      "Microsoft.AspNetCore": "Warning",
+      "Microsoft.EntityFrameworkCore.Database.Command": "Warning"
+    }
+  },
+
+  "AllowedHosts": "api.accommodation.example.local",
+
+  "Jwt": {
+    "Issuer": "Accommodation.Api",
+    "Audience": "Accommodation.Clients",
+    "AccessTokenMinutes": 60,
+    "RefreshTokenDays": 30,
+    "MfaTokenMinutes": 5
+  },
+
+  "Attachments": {
+    "RootPath": "D:\\CpcAccommodation\\attachments",
+    "RequestPath": "/files",
+    "MaxSizeMb": 10
+  },
+
+  "Database": {
+    "MigrateOnStartup": true
+  },
+
+  "Seed": {
+    "Enabled": false,
+    "DemoData": false,
+    "Users": [
+      {
+        "_comment": "First administrator. Set Seed:Enabled=true and Seed__Users__0__Password for the first start only, then turn Seed:Enabled off; the password is applied only when the user is first created.",
+        "EmployeeNumber": "EMP0001",
+        "Email": "admin@example.local",
+        "FullName": "System Administrator",
+        "Roles": [ "Administrator" ],
+        "AllBuildings": true,
+        "MfaRequired": true
+      }
+    ]
+  }
+}

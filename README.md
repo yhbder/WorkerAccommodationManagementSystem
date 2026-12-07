@@ -8,7 +8,8 @@ maintenance, access permissions and reporting from one platform.
 | Shared contracts (DTOs, enums, feature/permission catalog) | `src/Accommodation.Contracts` | scaffolded |
 | Mobile field app (.NET MAUI Blazor Hybrid, Bootstrap 5, **no DevExpress**) | `src/Accommodation.Mobile` | scaffolded |
 | Web API (ASP.NET Core minimal API, EF Core, SQL Server LocalDB, JWT) | `src/Accommodation.Api` | auth, inventory, maintenance, attachments, dashboard, reports, user/role/worker administration, seeder; integration tests in `tests/Accommodation.Api.Tests` |
-| Office web app (Blazor Web App, interactive Server, Bootstrap 5 + QuickGrid, **no DevExpress**) | `src/Accommodation.Web` | login + MFA, shell (EN/AR RTL, light/dark, Hijri), dashboard, inventory, maintenance, workers, reports, users, roles & permissions |
+| Office web app (Blazor Web App, interactive Server, Bootstrap 5 + QuickGrid, **no DevExpress**) | `src/Accommodation.Web` | login + MFA, shell (EN/AR RTL, light/dark, Hijri), dashboard, inventory, maintenance, workers, reports, users, roles & permissions, audit log |
+| Deployment | `deploy/` | publish script, production settings templates, health endpoints; see [Deployment](#deployment) |
 
 Both clients call the API; authorization and business rules are enforced on the backend.
 DevExpress packages, components, controls and reporting are excluded by requirement.
@@ -237,3 +238,62 @@ is `data-bs-theme` kept in `localStorage`; the Hijri (Umm al-Qura) secondary dat
 - `Services/Auth` session store, ticket/cookie endpoints, bearer handler, revalidating auth state.
 - `Services/Authorization` permission policies and `ClaimsPrincipal` helpers.
 - `Services/Api/AccommodationApiClient` every API route the web app calls.
+
+## Deployment
+
+Two ASP.NET Core sites, the API and the web app, plus a SQL Server database. Both apps are
+framework-dependent (`net11.0`) and run under IIS (in-process, `web.config` is generated on publish) or
+plain Kestrel behind a reverse proxy. Nothing secret is in the repo or in the published folders: secrets
+arrive as environment variables.
+
+### Publish
+
+```bash
+pwsh ./deploy/publish.ps1
+```
+
+Writes `artifacts/publish/api` and `artifacts/publish/web` (Release, `win-x64`; pass `-Runtime linux-x64`
+for Linux). Copy `deploy/api.appsettings.Production.example.json` and
+`deploy/web.appsettings.Production.example.json` next to each app as `appsettings.Production.json` and
+edit the host names and paths. Set `ASPNETCORE_ENVIRONMENT=Production` on both sites.
+
+### Environment variables
+
+| Site | Variable | Purpose |
+|---|---|---|
+| API | `ConnectionStrings__Default` | SQL Server connection string (a SQL login or the app pool's Windows account with `Trusted_Connection=True`). The account needs `db_owner` while `Database:MigrateOnStartup` is on. |
+| API | `Jwt__SigningKey` | HS256 key, at least 32 characters, random. Rotating it signs every mobile and web user out. |
+| API | `Attachments__RootPath` | Absolute folder for uploaded photos, outside the site folder so redeploys keep them. |
+| API | `Seed__Enabled`, `Seed__Users__0__Password` | First start only: creates the administrator listed under `Seed:Users` in `appsettings.Production.json`. Turn `Seed:Enabled` off afterwards and remove the variable; the password is applied only when the user is first created. |
+| API | `Database__MigrateOnStartup` | `true` (default) applies pending migrations at startup. Set `false` when several API instances start together or schema changes ship separately (`dotnet ef migrations script`); the API then refuses to start while migrations are pending. |
+| Web | `Api__BaseUrl` | The API's public HTTPS address with a trailing slash. Server to server; the browser never calls the API. |
+| Web | `DataProtection__KeysPath` | Folder for the data-protection key ring that protects the auth cookie. Required when more than one web node runs; otherwise cookies from one node are invalid on another. Restrict the folder to the app's account. |
+| Both | `ASPNETCORE_FORWARDEDHEADERS_ENABLED=true` | Only when a reverse proxy (Nginx, YARP, a load balancer) terminates TLS in front of Kestrel. Restores the client IP recorded in the audit trail and the HTTPS scheme. IIS in-process hosting does not need it. |
+| Both | `AllowedHosts` | Host names the site answers to; set in `appsettings.Production.json`. |
+
+### Health endpoints
+
+| Endpoint | Meaning |
+|---|---|
+| `GET /health` | Process is up. No dependencies checked. Use for liveness and the load balancer. |
+| `GET /health/ready` | API: the database accepts a connection. Web: the API answers `/health`. Use for readiness. |
+
+Both return plain text `Healthy` / `Unhealthy` with 200 / 503 and need no authentication.
+
+### What to know before going live
+
+- **Sticky sessions.** The web app is Blazor Server: each browser tab holds a SignalR circuit and the API
+  tokens for that sign-in live in the node's memory (`TokenSessionStore`). With more than one web node,
+  the load balancer must pin a client to a node (ARR affinity on IIS, `ip_hash`/cookie affinity on
+  Nginx). A node restart signs its users out; they sign in again. The API is stateless and scales freely.
+- **WebSockets.** Enable the WebSocket Protocol feature on IIS (Blazor Server falls back to long polling
+  without it, which is slower). Kestrel behind Nginx needs `proxy_http_version 1.1` and the
+  `Upgrade`/`Connection` headers forwarded.
+- **HTTPS everywhere.** Both apps redirect to HTTPS and the web app sends HSTS and `Secure` cookies
+  outside Development. The web app must reach the API over HTTPS with a certificate it trusts.
+- **Database schema.** Migrations are under `src/Accommodation.Api/Data/Migrations`. For a DBA-driven
+  rollout: `dotnet ef migrations script --idempotent --project src/Accommodation.Api -o schema.sql`.
+- **Swagger** is served only in Development. Demo data (`Seed:DemoData`) is for Development; the API logs a
+  warning if it is on anywhere else.
+- **Backups.** Two things to back up: the SQL database and the attachments folder. The web app's
+  key-ring folder is worth keeping too, otherwise every cookie is invalidated after a restore.
