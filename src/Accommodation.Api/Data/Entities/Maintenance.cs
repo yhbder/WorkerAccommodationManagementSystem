@@ -23,6 +23,8 @@ public sealed class MaintenanceRequest : AuditableEntity
     public Guid? TechnicianId { get; set; }
     public AppUser? Technician { get; set; }
     public decimal? Cost { get; set; }
+    public Guid? AssetId { get; set; }
+    public Asset? Asset { get; set; }
     public bool AffectsBedAvailability { get; set; }
     public DateTimeOffset? CompletedAt { get; set; }
     public List<MaintenanceEvent> Events { get; set; } = [];

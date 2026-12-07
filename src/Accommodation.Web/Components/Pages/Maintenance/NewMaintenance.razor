@@ -39,6 +39,14 @@
                         }
                     </select>
                 </div>
+                <div class="col-12">
+                    <label class="form-label" for="asset">@L["Asset"] <span class="text-body-secondary small">(@L["Optional"])</span></label>
+                    <select id="asset" class="form-select" @bind="_assetId" disabled="@(_assets.Count == 0)">
+                        <option value="">@L["NoAssetSelected"]</option>
+                        @foreach (var a in VisibleAssets) { <option value="@a.Id">@a.Tag · @a.Name@(a.RoomNumber is null ? "" : $" ({L["Room"]} {a.RoomNumber})")</option> }
+                    </select>
+                    <div class="form-text">@L["AssetPickerHint"]</div>
+                </div>
                 <div class="col-md-6">
                     <label class="form-label" for="cat">@L["Category"]</label>
                     <InputSelect id="cat" class="form-select" @bind-Value="Model.Category">
@@ -83,20 +91,55 @@
     private RequestModel Model { get; } = new();
     private List<BuildingDto> _buildings = [];
     private BuildingSnapshotDto? _snapshot;
-    private string _buildingId = "", _roomId = "", _bedId = "";
+    private string _buildingId = "", _roomId = "", _bedId = "", _assetId = "";
+    private List<AssetDto> _assets = [];
     private string? _error;
     private bool _busy;
     private PhotoUploader? _photos;
 
-    protected override async Task OnInitializedAsync() => _buildings = await Api.GetMyBuildingsAsync();
+    /// <summary>Opened from an asset page: the request is pre-placed on that asset.</summary>
+    [SupplyParameterFromQuery] public Guid? AssetId { get; set; }
 
-    private async Task OnBuildingChangedAsync(ChangeEventArgs e)
+    /// <summary>Assets of the building, narrowed to the chosen room (building-level assets stay visible).</summary>
+    private IEnumerable<AssetDto> VisibleAssets => Guid.TryParse(_roomId, out var rid) ? _assets.Where(a => a.RoomId == null || a.RoomId == rid) : _assets;
+
+    protected override async Task OnInitializedAsync()
     {
-        _buildingId = e.Value?.ToString() ?? ""; _roomId = ""; _bedId = ""; _snapshot = null;
+        _buildings = await Api.GetMyBuildingsAsync();
+        if (AssetId is { } assetId)
+        {
+            var r = await Api.GetAssetAsync(assetId);
+            if (r.Ok && r.Value!.Asset is { } a)
+            {
+                await SelectBuildingAsync(a.BuildingId.ToString());
+                _roomId = a.RoomId?.ToString() ?? ""; _bedId = a.BedId?.ToString() ?? ""; _assetId = a.Id.ToString();
+                Model.Category = a.Category switch
+                {
+                    AssetCategory.Electrical or AssetCategory.Appliance => MaintenanceCategory.Electrical,
+                    AssetCategory.Plumbing => MaintenanceCategory.Plumbing,
+                    AssetCategory.HVAC => MaintenanceCategory.HVAC,
+                    AssetCategory.Furniture => MaintenanceCategory.Furniture,
+                    _ => MaintenanceCategory.Other
+                };
+            }
+        }
+    }
+
+    private Task OnBuildingChangedAsync(ChangeEventArgs e) => SelectBuildingAsync(e.Value?.ToString() ?? "");
+
+    private async Task SelectBuildingAsync(string buildingId)
+    {
+        _buildingId = buildingId; _roomId = ""; _bedId = ""; _assetId = ""; _snapshot = null; _assets = [];
         if (Guid.TryParse(_buildingId, out var id))
         {
             var r = await Api.GetBuildingSnapshotAsync(id);
             if (r.Ok) _snapshot = r.Value; else _error = r.Message;
+            var code = _buildings.FirstOrDefault(b => b.Id == id)?.Code;
+            if (code is not null)
+            {
+                var assets = await Api.GetAssetsAsync(new AssetFilter { BuildingCode = code, Take = 500 });
+                if (assets.Ok) _assets = assets.Value!.Items.ToList();
+            }
         }
     }
 
@@ -108,7 +151,8 @@
             Guid.TryParse(_roomId, out var room) ? room : null,
             Guid.TryParse(_bedId, out var bed) ? bed : null,
             Model.Category, Model.Priority, Model.Description.Trim(), Model.AffectsBedAvailability && !string.IsNullOrEmpty(_bedId),
-            _photos is { Count: > 0 } ? _photos.Ids : null);
+            _photos is { Count: > 0 } ? _photos.Ids : null,
+            Guid.TryParse(_assetId, out var asset) ? asset : null);
         var r = await Api.CreateMaintenanceAsync(request);
         _busy = false;
         if (!r.Ok) { _error = r.Message; return; }

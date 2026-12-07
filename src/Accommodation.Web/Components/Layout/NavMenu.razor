@@ -10,6 +10,9 @@
         <NavLink class="nav-link" href="/maintenance" Match="NavLinkMatch.All"><i class="bi bi-tools"></i><span>@L["Maintenance"]</span></NavLink>
         <NavLink class="nav-link" href="/maintenance/preventive"><i class="bi bi-calendar-check"></i><span>@L["Preventive"]</span></NavLink>
     </AuthorizeView>
+    <AuthorizeView Policy="Assets.View">
+        <NavLink class="nav-link" href="/assets"><i class="bi bi-box-seam"></i><span>@L["Assets"]</span></NavLink>
+    </AuthorizeView>
     <AuthorizeView Policy="Workers.View">
         <NavLink class="nav-link" href="/workers"><i class="bi bi-people"></i><span>@L["Workers"]</span></NavLink>
     </AuthorizeView>

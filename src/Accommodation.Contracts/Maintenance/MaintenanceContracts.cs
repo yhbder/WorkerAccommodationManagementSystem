@@ -12,6 +12,9 @@ public sealed record MaintenanceRequestDto(
     string? RoomNumber,
     Guid? BedId,
     string? BedCode,
+    Guid? AssetId,
+    string? AssetTag,
+    string? AssetName,
     MaintenanceCategory Category,
     MaintenancePriority Priority,
     MaintenanceStatus Status,
@@ -55,7 +58,8 @@ public sealed record CreateMaintenanceRequest(
     MaintenancePriority Priority,
     string Description,
     bool AffectsBedAvailability,
-    IReadOnlyList<Guid>? AttachmentIds);
+    IReadOnlyList<Guid>? AttachmentIds,
+    Guid? AssetId = null);
 
 public sealed record ChangeMaintenanceStatusRequest(
     MaintenanceStatus Status,
@@ -71,6 +75,7 @@ public sealed class MaintenanceFilter
     public string? BuildingCode { get; set; }
     public bool? Overdue { get; set; }
     public string? Search { get; set; }
+    public Guid? AssetId { get; set; }
     public int Skip { get; set; }
     public int Take { get; set; } = 25;
     public string? SortBy { get; set; }
@@ -84,6 +89,7 @@ public sealed class MaintenanceFilter
         if (!string.IsNullOrWhiteSpace(BuildingCode)) parts.Add($"buildingCode={Uri.EscapeDataString(BuildingCode)}");
         if (Overdue is not null) parts.Add($"overdue={Overdue.Value.ToString().ToLowerInvariant()}");
         if (!string.IsNullOrWhiteSpace(Search)) parts.Add($"search={Uri.EscapeDataString(Search)}");
+        if (AssetId is not null) parts.Add($"assetId={AssetId}");
         parts.Add($"skip={Skip}");
         parts.Add($"take={Take}");
         if (!string.IsNullOrWhiteSpace(SortBy)) parts.Add($"sortBy={Uri.EscapeDataString(SortBy)}&sortDesc={SortDesc.ToString().ToLowerInvariant()}");

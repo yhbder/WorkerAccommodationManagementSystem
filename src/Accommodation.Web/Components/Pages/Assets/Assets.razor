@@ -1,0 +1,190 @@
+@page "/assets"
+@attribute [Authorize(Policy = "Assets.View")]
+@inject AccommodationApiClient Api
+@inject AuthenticationStateProvider AuthState
+@inject IStringLocalizer<SharedResource> L
+
+<PageHeader Title="@L["Assets"]" Subtitle="@L["AssetsSubtitle"]">
+    <Actions>
+        <AuthorizeView Policy="Assets.Edit">
+            <button type="button" class="btn btn-primary" @onclick="() => _editor!.OpenAsync(null)"><i class="bi bi-plus-lg me-1" aria-hidden="true"></i>@L["NewAsset"]</button>
+        </AuthorizeView>
+    </Actions>
+</PageHeader>
+
+<MaintenanceTabs />
+
+@if (_result is { Ok: true })
+{
+    var items = _result.Value!.Items;
+    <div class="row g-3 mb-3">
+        <div class="col-sm-6 col-xl-3"><Kpi Icon="bi-box-seam" Value="@_result.Value!.TotalCount.ToString()" Label="@L["Assets"]" /></div>
+        <div class="col-sm-6 col-xl-3"><Kpi Icon="bi-check-circle" IconClass="bg-success-subtle text-success" Value="@items.Count(a => a.Status == AssetStatus.InService).ToString()" Label="@L["AssetStatus.InService"]" Hint="@L["OnThisPage"]" /></div>
+        <div class="col-sm-6 col-xl-3"><Kpi Icon="bi-tools" IconClass="bg-warning-subtle text-warning-emphasis" Value="@items.Count(a => a.Status == AssetStatus.UnderMaintenance).ToString()" Label="@L["AssetStatus.UnderMaintenance"]" Hint="@L["OnThisPage"]" /></div>
+        <div class="col-sm-6 col-xl-3"><Kpi Icon="bi-cash-coin" Value="@items.Sum(a => a.RepairCost).ToString("N0", CultureInfo.CurrentCulture)" Label="@L["RepairCost"]" Hint="@L["OnThisPage"]" /></div>
+    </div>
+}
+
+<div class="card mb-3">
+    <div class="card-body filter-bar">
+        <div>
+            <label class="form-label small" for="asearch">@L["Search"]</label>
+            <input id="asearch" class="form-control" placeholder="@L["AssetSearchHint"]" @bind="_filter.Search" @bind:event="oninput" @bind:after="DebouncedLoadAsync" />
+        </div>
+        <div>
+            <label class="form-label small" for="abuilding">@L["Building"]</label>
+            <select id="abuilding" class="form-select" @bind="_filter.BuildingCode" @bind:after="LoadAsync">
+                <option value="">@L["AllBuildings"]</option>
+                @foreach (var b in _buildings) { <option value="@b.Code">@b.Code · @b.Name</option> }
+            </select>
+        </div>
+        <div>
+            <label class="form-label small" for="acat">@L["Category"]</label>
+            <select id="acat" class="form-select" @bind="_category" @bind:after="LoadAsync">
+                <option value="">@L["All"]</option>
+                @foreach (var c in Enum.GetValues<AssetCategory>()) { <option value="@c">@L[$"AssetCategory.{c}"]</option> }
+            </select>
+        </div>
+        <div>
+            <label class="form-label small" for="astatus">@L["Status"]</label>
+            <select id="astatus" class="form-select" @bind="_status" @bind:after="LoadAsync">
+                <option value="">@L["All"]</option>
+                @foreach (var s in Enum.GetValues<AssetStatus>()) { <option value="@s">@L[$"AssetStatus.{s}"]</option> }
+            </select>
+        </div>
+        <div class="form-check form-switch align-self-center pt-3">
+            <input class="form-check-input" type="checkbox" id="adisposed" @bind="_filter.IncludeDisposed" @bind:after="LoadAsync" />
+            <label class="form-check-label" for="adisposed">@L["IncludeDisposed"]</label>
+        </div>
+        <button type="button" class="btn btn-outline-secondary" @onclick="ClearAsync">@L["ClearFilters"]</button>
+    </div>
+</div>
+
+@if (_result is null)
+{
+    <Loading />
+}
+else if (!_result.Ok)
+{
+    <ApiError Status="_result.Status" Message="@_result.Message" OnRetry="LoadAsync" />
+}
+else if (_result.Value!.TotalCount == 0)
+{
+    <EmptyState Icon="bi-box-seam" Title="@L["NoAssets"]" Text="@L["NoAssetsHint"]" />
+}
+else
+{
+    var page = _result.Value!;
+    <div class="card table-card">
+        <div class="table-responsive">
+            <table class="table table-hover align-middle mb-0">
+                <thead>
+                    <tr>
+                        <th>@L["Asset"]</th>
+                        <th>@L["Category"]</th>
+                        <th>@L["Location"]</th>
+                        <th>@L["Status"]</th>
+                        <th>@L["Warranty"]</th>
+                        <th class="text-end">@L["Requests"]</th>
+                        <th class="text-end">@L["RepairCost"]</th>
+                        <th></th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var a in page.Items)
+                    {
+                        <tr>
+                            <td>
+                                <a class="fw-semibold text-decoration-none" href="/assets/@a.Id">@a.Name</a>
+                                <div class="small text-body-secondary ltr">@a.Tag@(a.SerialNumber is null ? "" : $" · {a.SerialNumber}")</div>
+                            </td>
+                            <td class="text-nowrap"><i class="bi @StatusCss.Icon(a.Category) me-1" aria-hidden="true"></i>@L[$"AssetCategory.{a.Category}"]</td>
+                            <td class="text-nowrap">
+                                <span class="ltr">@a.BuildingCode@(a.RoomNumber is null ? "" : $" / {a.RoomNumber}")@(a.BedCode is null ? "" : $" / {a.BedCode}")</span>
+                                <div class="small text-body-secondary">@a.BuildingName</div>
+                            </td>
+                            <td><StatusBadge Asset="a.Status" Small="true" /></td>
+                            <td class="small text-nowrap">
+                                @if (a.WarrantyEnd is { } w) { <span class="@(a.UnderWarranty ? "text-success" : "text-body-secondary")"><DateText Date="w" /></span> } else { <span class="text-body-secondary">—</span> }
+                            </td>
+                            <td class="text-end ltr">
+                                @a.TotalRequests
+                                @if (a.OpenRequests > 0) { <span class="badge text-bg-warning ms-1">@a.OpenRequests @L["Open"]</span> }
+                            </td>
+                            <td class="text-end ltr">@a.RepairCost.ToString("N2", CultureInfo.CurrentCulture)</td>
+                            <td class="text-end">
+                                <div class="btn-group btn-group-sm">
+                                    <a class="btn btn-outline-secondary" href="/assets/@a.Id" title="@L["Open"]"><i class="bi bi-box-arrow-up-right" aria-hidden="true"></i></a>
+                                    @if (_canEdit)
+                                    {
+                                        <button type="button" class="btn btn-outline-primary" @onclick="() => _editor!.OpenAsync(a)" title="@L["Edit"]"><i class="bi bi-pencil" aria-hidden="true"></i></button>
+                                    }
+                                </div>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+        <div class="paginator">
+            <span>@string.Format(L["Showing"], page.Items.Count, page.TotalCount)</span>
+            <div class="d-flex gap-1">
+                <button type="button" @onclick="() => PageAsync(-1)" disabled="@(_filter.Skip == 0)" aria-label="@L["Back"]"><i class="bi bi-chevron-left flip-rtl"></i></button>
+                <button type="button" @onclick="() => PageAsync(1)" disabled="@(_filter.Skip + _filter.Take >= page.TotalCount)" aria-label="@L["Open"]"><i class="bi bi-chevron-right flip-rtl"></i></button>
+            </div>
+        </div>
+    </div>
+}
+
+<AssetEditor @ref="_editor" Buildings="_buildings" OnSaved="LoadAsync" />
+
+@code {
+    private readonly AssetFilter _filter = new() { Take = 25 };
+    private ApiResult<PagedResult<AssetDto>>? _result;
+    private List<BuildingDto> _buildings = [];
+    private string _category = "", _status = "";
+    private bool _canEdit;
+    private AssetEditor? _editor;
+    private CancellationTokenSource? _debounce;
+
+    protected override async Task OnInitializedAsync()
+    {
+        var user = (await AuthState.GetAuthenticationStateAsync()).User;
+        _canEdit = user.Can(Features.Assets, PermissionAction.Edit);
+        _buildings = await Api.GetMyBuildingsAsync();
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        _filter.Skip = 0;
+        await QueryAsync();
+    }
+
+    private async Task QueryAsync()
+    {
+        _filter.Category = Enum.TryParse<AssetCategory>(_category, out var c) ? c : null;
+        _filter.Status = Enum.TryParse<AssetStatus>(_status, out var s) ? s : null;
+        _result = await Api.GetAssetsAsync(_filter);
+    }
+
+    private async Task DebouncedLoadAsync()
+    {
+        _debounce?.Cancel();
+        _debounce = new CancellationTokenSource();
+        try { await Task.Delay(300, _debounce.Token); } catch (TaskCanceledException) { return; }
+        await LoadAsync();
+    }
+
+    private async Task PageAsync(int direction)
+    {
+        _filter.Skip = Math.Max(0, _filter.Skip + direction * _filter.Take);
+        await QueryAsync();
+    }
+
+    private async Task ClearAsync()
+    {
+        _filter.Search = null; _filter.BuildingCode = null; _filter.IncludeDisposed = false; _category = ""; _status = "";
+        await LoadAsync();
+    }
+}

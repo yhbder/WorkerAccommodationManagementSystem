@@ -2,6 +2,7 @@ using Accommodation.Api.Auth;
 using Accommodation.Api.Data;
 using Accommodation.Api.Data.Entities;
 using Accommodation.Api.Infrastructure;
+using Accommodation.Contracts.Assets;
 using Accommodation.Contracts;
 using Accommodation.Contracts.Common;
 using Accommodation.Contracts.Maintenance;
@@ -34,12 +35,12 @@ public static class MaintenanceEndpoints
     private static IQueryable<MaintenanceRequest> Scoped(AppDbContext db, BuildingScope scope)
     {
         var q = db.MaintenanceRequests.AsNoTracking()
-            .Include(r => r.Building).Include(r => r.Room).Include(r => r.Bed).Include(r => r.Technician);
+            .Include(r => r.Building).Include(r => r.Room).Include(r => r.Bed).Include(r => r.Technician).Include(r => r.Asset);
         return scope.All ? q : q.Where(r => scope.Codes.Contains(r.Building.Code));
     }
 
     private static async Task<IResult> ListAsync(
-        bool? assignedToMe, MaintenanceStatus? status, string? buildingCode, bool? overdue, string? search,
+        bool? assignedToMe, MaintenanceStatus? status, string? buildingCode, bool? overdue, string? search, Guid? assetId,
         int? skip, int? take, string? sortBy, bool? sortDesc,
         HttpContext http, AppDbContext db, BuildingScope scope, TimeProvider clock, CancellationToken ct)
     {
@@ -47,13 +48,14 @@ public static class MaintenanceEndpoints
         var filter = new MaintenanceFilter
         {
             AssignedToMe = assignedToMe ?? false, Status = status, BuildingCode = buildingCode, Overdue = overdue,
-            Search = search, Skip = skip ?? 0, Take = take ?? 25, SortBy = sortBy, SortDesc = sortDesc ?? false
+            Search = search, AssetId = assetId, Skip = skip ?? 0, Take = take ?? 25, SortBy = sortBy, SortDesc = sortDesc ?? false
         };
         var now = clock.GetUtcNow();
         var q = Scoped(db, scope);
 
         if (filter.AssignedToMe) { var me = http.User.UserId(); q = q.Where(r => r.TechnicianId == me); }
         if (filter.Status is { } wantedStatus) q = q.Where(r => r.Status == wantedStatus);
+        if (filter.AssetId is { } wantedAsset) q = q.Where(r => r.AssetId == wantedAsset);
         if (!string.IsNullOrWhiteSpace(filter.BuildingCode))
         {
             if (!scope.Allows(filter.BuildingCode)) throw ApiProblemException.Forbidden("Building outside your scope");
@@ -68,7 +70,7 @@ public static class MaintenanceEndpoints
         if (!string.IsNullOrWhiteSpace(filter.Search))
         {
             var s = filter.Search.Trim();
-            q = q.Where(r => r.Number.Contains(s) || r.Description.Contains(s) || (r.Room != null && r.Room.Number.Contains(s)));
+            q = q.Where(r => r.Number.Contains(s) || r.Description.Contains(s) || (r.Room != null && r.Room.Number.Contains(s)) || (r.Asset != null && r.Asset.Tag.Contains(s)));
         }
 
         q = (filter.SortBy?.ToLowerInvariant(), filter.SortDesc) switch
@@ -127,11 +129,23 @@ public static class MaintenanceEndpoints
                 throw ApiProblemException.Validation(nameof(request.BedId), "Bed is not in the given room.");
             room ??= bed.Room;
         }
+        Asset? asset = null;
+        if (request.AssetId is { } assetId)
+        {
+            asset = await db.Assets.Include(a => a.Room).FirstOrDefaultAsync(a => a.Id == assetId && a.BuildingId == building.Id, ct)
+                    ?? throw ApiProblemException.Validation(nameof(request.AssetId), "Asset does not belong to the building.");
+            if (asset.Status == AssetStatus.Disposed)
+                throw ApiProblemException.Validation(nameof(request.AssetId), "A disposed asset cannot receive requests.");
+            if (room is not null && asset.RoomId is { } assetRoom && assetRoom != room.Id)
+                throw ApiProblemException.Validation(nameof(request.AssetId), "Asset is not in the given room.");
+            room ??= asset.Room;
+        }
 
         var now = clock.GetUtcNow();
         var userId = http.User.UserId();
         var mr = NewRequest(building, room, bed, request.Category, request.Priority, request.Description, request.AffectsBedAvailability,
             userId, http.User.DisplayName(), now, "Request created");
+        if (asset is not null) HoldAsset(mr, asset, userId, http.User.DisplayName(), now);
 
         db.MaintenanceRequests.Add(mr);
         await SaveWithNumberAsync(db, [mr], now, ct);
@@ -139,7 +153,7 @@ public static class MaintenanceEndpoints
         if (request.AttachmentIds is { Count: > 0 })
             await LinkAttachmentsAsync(db, request.AttachmentIds, mr.Id, userId, ct);
 
-        mr.Building = building; mr.Room = room; mr.Bed = bed;
+        mr.Building = building; mr.Room = room; mr.Bed = bed; mr.Asset = asset;
         var photos = await db.Attachments.AsNoTracking().Where(a => a.EntityType == AttachmentEntity && a.EntityId == mr.Id).ToListAsync(ct);
         return Results.Created($"/api/maintenance/{mr.Id}", mr.ToDto(photos, storage, now));
     }
@@ -157,7 +171,7 @@ public static class MaintenanceEndpoints
         }
 
         var mr = await db.MaintenanceRequests
-            .Include(r => r.Building).Include(r => r.Room).Include(r => r.Bed).Include(r => r.Technician).Include(r => r.Events)
+            .Include(r => r.Building).Include(r => r.Room).Include(r => r.Bed).Include(r => r.Technician).Include(r => r.Events).Include(r => r.Asset)
             .FirstOrDefaultAsync(r => r.Id == id, ct);
         if (mr is null) return Results.Problem(title: "Maintenance request not found", statusCode: 404);
         if (!scope.Allows(mr.Building.Code)) throw ApiProblemException.Forbidden("Building outside your scope");
@@ -209,6 +223,11 @@ public static class MaintenanceEndpoints
                 bed.Status = bed.WorkerId is null ? BedStatus.Available : BedStatus.Occupied;
                 bed.StatusChangedAt = now;
                 AddEvent(mr, now, userId, userName, null, $"Bed {bed.Code} back to {bed.Status}");
+            }
+            if (mr.Asset is { Status: AssetStatus.UnderMaintenance } asset && !await HasOtherOpenRequestsAsync(db, asset.Id, mr.Id, ct))
+            {
+                asset.Status = AssetStatus.InService;
+                AddEvent(mr, now, userId, userName, null, $"Asset {asset.Tag} back in service");
             }
         }
 
@@ -271,6 +290,19 @@ public static class MaintenanceEndpoints
         }
         return mr;
     }
+
+    /// <summary>Links a new request to an asset and, while the request is open, holds the asset as Under maintenance.</summary>
+    public static void HoldAsset(MaintenanceRequest mr, Asset asset, Guid userId, string userName, DateTimeOffset now)
+    {
+        mr.AssetId = asset.Id;
+        mr.Asset = asset;
+        if (asset.Status != AssetStatus.InService) return;
+        asset.Status = AssetStatus.UnderMaintenance;
+        mr.Events.Add(new MaintenanceEvent { Id = Guid.NewGuid(), At = now, ByUserId = userId, ByName = userName, Text = $"Asset {asset.Tag} set to Under maintenance" });
+    }
+
+    public static Task<bool> HasOtherOpenRequestsAsync(AppDbContext db, Guid assetId, Guid exceptRequestId, CancellationToken ct) =>
+        db.MaintenanceRequests.AnyAsync(r => r.AssetId == assetId && r.Id != exceptRequestId && r.Status != MaintenanceStatus.Completed && r.Status != MaintenanceStatus.Cancelled, ct);
 
     /// <summary>
     /// Numbers the new requests MR-yyyy-nnnn (consecutively) and saves every pending change; a collision under

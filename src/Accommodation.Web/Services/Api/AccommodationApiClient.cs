@@ -1,4 +1,5 @@
 using System.Net.Http.Json;
+using Accommodation.Contracts.Assets;
 using Accommodation.Contracts.Admin;
 using Accommodation.Contracts.Auth;
 using Accommodation.Contracts.Common;
@@ -176,6 +177,22 @@ public sealed class AccommodationApiClient(HttpClient http)
 
     public Task<ApiResult<EmployerDto>> UpdateEmployerAsync(Guid id, SaveEmployerRequest request, CancellationToken ct = default) =>
         SendAsync<SaveEmployerRequest, EmployerDto>(HttpMethod.Put, $"api/employers/{id}", request, null, ct);
+
+    // ---- Assets --------------------------------------------------------------------------------------------
+    public Task<ApiResult<PagedResult<AssetDto>>> GetAssetsAsync(AssetFilter filter, CancellationToken ct = default) =>
+        GetResultAsync<PagedResult<AssetDto>>($"api/assets?{filter.ToQuery()}", ct);
+
+    public Task<ApiResult<AssetDetailDto>> GetAssetAsync(Guid id, CancellationToken ct = default) =>
+        GetResultAsync<AssetDetailDto>($"api/assets/{id}", ct);
+
+    public Task<ApiResult<AssetDto>> CreateAssetAsync(SaveAssetRequest request, CancellationToken ct = default) =>
+        SendAsync<SaveAssetRequest, AssetDto>(HttpMethod.Post, "api/assets", request, Guid.NewGuid(), ct);
+
+    public Task<ApiResult<AssetDto>> UpdateAssetAsync(Guid id, SaveAssetRequest request, CancellationToken ct = default) =>
+        SendAsync<SaveAssetRequest, AssetDto>(HttpMethod.Put, $"api/assets/{id}", request, null, ct);
+
+    public Task<ApiResult<Unit>> DeleteAssetAsync(Guid id, CancellationToken ct = default) =>
+        SendAsync<Unit>(HttpMethod.Delete, $"api/assets/{id}", ct);
 
     // ---- Settings -------------------------------------------------------------------------------------
     public Task<ApiResult<SystemSettingsDto>> GetSettingsAsync(CancellationToken ct = default) =>

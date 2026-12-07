@@ -41,6 +41,7 @@ else
 
         <dl class="row small mb-3">
             <dt class="col-5 text-body-secondary">@L["Category"]</dt><dd class="col-7"><i class="bi @StatusCss.Icon(_req.Category) me-1"></i>@L[$"MaintenanceCategory.{_req.Category}"]</dd>
+            @if (_req.AssetTag is not null) { <dt class="col-5 text-body-secondary">@L["Asset"]</dt><dd class="col-7"><span class="ltr">@_req.AssetTag</span> · @_req.AssetName</dd> }
             <dt class="col-5 text-body-secondary">@L["Building"]</dt><dd class="col-7">@_req.BuildingName <span class="ltr text-body-secondary">(@_req.BuildingCode)</span></dd>
             @if (_req.RoomNumber is not null) { <dt class="col-5 text-body-secondary">@L["Room"]</dt><dd class="col-7 ltr">@_req.RoomNumber @(_req.BedCode is null ? "" : $"/ {_req.BedCode}")</dd> }
             <dt class="col-5 text-body-secondary">@L["Reported"]</dt><dd class="col-7">@_req.ReportedAt.LocalDateTime.ToString("g", CultureInfo.CurrentCulture)<HijriDate Value="_req.ReportedAt.LocalDateTime" /> @if (_req.ReportedBy is not null) { <span class="text-body-secondary">· @_req.ReportedBy</span> }</dd>

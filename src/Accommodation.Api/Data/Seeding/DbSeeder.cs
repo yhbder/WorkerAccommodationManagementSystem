@@ -2,6 +2,7 @@ using System.Security.Cryptography;
 using Accommodation.Api.Data.Entities;
 using Accommodation.Api.Endpoints;
 using Accommodation.Contracts;
+using Accommodation.Contracts.Assets;
 using Accommodation.Api.Infrastructure;
 using Accommodation.Contracts.Maintenance;
 using Accommodation.Contracts.Movements;
@@ -31,6 +32,7 @@ public sealed class DbSeeder(AppDbContext db, IOptions<SeedOptions> options, IPa
         await SeedRolesAsync(ct);
         await SeedSettingsAsync(ct);
         if (_opt.DemoData && !await db.Sites.AnyAsync(ct)) await SeedEstateAsync(ct);
+        if (_opt.DemoData && !await db.Assets.AnyAsync(ct)) await SeedAssetsAsync(ct);
         if (_opt.DemoData && !await db.EmployerContracts.AnyAsync(ct)) await SeedContractsAsync(ct);
         await SeedUsersAsync(ct);
         if (_opt.DemoData && !await db.MaintenanceRequests.AnyAsync(ct)) await SeedMaintenanceAsync(ct);
@@ -241,6 +243,64 @@ public sealed class DbSeeder(AppDbContext db, IOptions<SeedOptions> options, IPa
         };
     }
 
+    /// <summary>
+    /// A realistic register for the demo estate: a split AC per room, a water heater and a fire extinguisher per
+    /// floor (kept in the floor's first room), and a washing machine, fridge and distribution board per building.
+    /// A few are out of service or disposed so every state shows up in the UI.
+    /// </summary>
+    private async Task SeedAssetsAsync(CancellationToken ct)
+    {
+        var rng = new Random(13);
+        var today = DateOnly.FromDateTime(clock.GetUtcNow().UtcDateTime);
+        var rooms = await db.Rooms.Include(r => r.Building).Include(r => r.Floor).OrderBy(r => r.Building.Code).ThenBy(r => r.Number).ToListAsync(ct);
+        if (rooms.Count == 0) return;
+
+        var assets = new List<Asset>();
+        Asset Add(string tag, string name, AssetCategory category, Room? room, Building building, string? maker, string? model, decimal cost, int warrantyYears)
+        {
+            var bought = today.AddDays(-rng.Next(60, 5 * 365));
+            var a = new Asset
+            {
+                Id = Guid.NewGuid(), Tag = tag, Name = name, Category = category, BuildingId = building.Id, RoomId = room?.Id,
+                Manufacturer = maker, Model = model, SerialNumber = $"{(maker ?? "SN")[..2].ToUpperInvariant()}{rng.Next(100_000_000, 999_999_999)}",
+                PurchaseDate = bought, PurchaseCost = Math.Round(cost * (decimal)(0.85 + rng.NextDouble() * 0.3), 2), WarrantyEnd = bought.AddYears(warrantyYears),
+                Status = AssetStatus.InService
+            };
+            assets.Add(a);
+            return a;
+        }
+
+        foreach (var room in rooms)
+            Add($"{room.Building.Code}-AC-{room.Number}", $"Split AC unit, room {room.Number}", AssetCategory.HVAC, room, room.Building,
+                rng.Next(2) == 0 ? "Gree" : "LG", rng.Next(2) == 0 ? "GWC18" : "S4-W18", 1900m, 2);
+
+        foreach (var floorRooms in rooms.GroupBy(r => r.FloorId))
+        {
+            var first = floorRooms.OrderBy(r => r.Number).First();
+            Add($"{first.Building.Code}-WH-F{first.Floor.Number}", $"Water heater, {first.Floor.Name.ToLowerInvariant()}", AssetCategory.Plumbing, first, first.Building, "Ariston", "PRO1 R 80", 650m, 3);
+            Add($"{first.Building.Code}-FE-F{first.Floor.Number}", $"Fire extinguisher 6 kg, {first.Floor.Name.ToLowerInvariant()}", AssetCategory.Safety, first, first.Building, "Naffco", "ABC-6", 180m, 5);
+        }
+
+        foreach (var building in rooms.Select(r => r.Building).DistinctBy(b => b.Id))
+        {
+            var ground = rooms.First(r => r.BuildingId == building.Id);
+            Add($"{building.Code}-WM-01", "Washing machine, laundry", AssetCategory.Appliance, ground, building, "Samsung", "WA13", 1400m, 2);
+            Add($"{building.Code}-RF-01", "Refrigerator, common kitchen", AssetCategory.Appliance, ground, building, "Hitachi", "R-V540", 2100m, 2);
+            Add($"{building.Code}-DB-01", "Main distribution board", AssetCategory.Electrical, null, building, "Schneider", "Acti9", 5200m, 5);
+        }
+
+        // One AC unit per building is out of service, and one old unit in B1 was disposed of.
+        foreach (var b in assets.Where(a => a.Category == AssetCategory.HVAC).GroupBy(a => a.BuildingId))
+            b.Last().Status = AssetStatus.OutOfService;
+        var disposed = Add("B1-AC-OLD1", "Window AC unit (replaced)", AssetCategory.HVAC, null, rooms[0].Building, "Carrier", "51KWA", 900m, 1);
+        disposed.Status = AssetStatus.Disposed;
+        disposed.Notes = "Replaced by the split units in 2024; scrapped.";
+
+        db.Assets.AddRange(assets);
+        await db.SaveChangesAsync(ct);
+        log.LogInformation("Seeded {Count} demo assets", assets.Count);
+    }
+
     private async Task SeedMaintenanceAsync(CancellationToken ct)
     {
         var now = clock.GetUtcNow();
@@ -250,6 +310,7 @@ public sealed class DbSeeder(AppDbContext db, IOptions<SeedOptions> options, IPa
         var beds = await db.Beds.Include(b => b.Room).ThenInclude(r => r.Building).OrderBy(b => b.Room.Building.Code).ThenBy(b => b.Room.Number).ThenBy(b => b.Code).ToListAsync(ct);
         if (beds.Count == 0) return;
 
+        var assets = await db.Assets.Include(a => a.Room).ToListAsync(ct);
         var underMaintenance = beds.Where(b => b.Status == BedStatus.UnderMaintenance).Take(4).ToList();
         var others = beds.Where(b => b.Status != BedStatus.UnderMaintenance).ToList();
 
@@ -310,6 +371,18 @@ public sealed class DbSeeder(AppDbContext db, IOptions<SeedOptions> options, IPa
             }
             if (s.Status == MaintenanceStatus.Cancelled)
                 mr.Events.Add(new MaintenanceEvent { Id = Guid.NewGuid(), At = mr.CompletedAt!.Value, ByUserId = reporter?.Id, ByName = byName, Status = MaintenanceStatus.Cancelled, Text = "Duplicate request" });
+            // Faults on equipment point at the asset, which is held under maintenance while the request is open.
+            var asset = s.Cat switch
+            {
+                MaintenanceCategory.HVAC => assets.FirstOrDefault(a => a.Category == AssetCategory.HVAC && a.RoomId == bed.RoomId),
+                MaintenanceCategory.Plumbing when s.Text.Contains("heater") => assets.FirstOrDefault(a => a.Category == AssetCategory.Plumbing && a.Room != null && a.Room.FloorId == bed.Room.FloorId),
+                _ => null
+            };
+            if (asset is not null)
+            {
+                mr.AssetId = asset.Id;
+                if (mr.IsOpen && asset.Status == AssetStatus.InService) asset.Status = AssetStatus.UnderMaintenance;
+            }
             db.MaintenanceRequests.Add(mr);
         }
         await db.SaveChangesAsync(ct);

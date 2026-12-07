@@ -75,6 +75,18 @@ else
                                                 @foreach (var s in Enum.GetValues<MovementStatus>()) { <option value="@s">@L[$"MovementStatus.{s}"]</option> }
                                             </select>
                                             break;
+                                        case "AssetCategory":
+                                            <select id="p-@p.Name" class="form-select" @bind="_values[p.Name]">
+                                                <option value="">@L["All"]</option>
+                                                @foreach (var s in Enum.GetValues<AssetCategory>()) { <option value="@s">@L[$"AssetCategory.{s}"]</option> }
+                                            </select>
+                                            break;
+                                        case "AssetStatus":
+                                            <select id="p-@p.Name" class="form-select" @bind="_values[p.Name]">
+                                                <option value="">@L["All"]</option>
+                                                @foreach (var s in Enum.GetValues<AssetStatus>()) { <option value="@s">@L[$"AssetStatus.{s}"]</option> }
+                                            </select>
+                                            break;
                                         case "PreventiveOccurrenceStatus":
                                             <select id="p-@p.Name" class="form-select" @bind="_values[p.Name]">
                                                 <option value="">@L["All"]</option>

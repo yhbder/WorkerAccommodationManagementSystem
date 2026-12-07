@@ -43,6 +43,7 @@ public static class Mapping
     public static MaintenanceRequestDto ToDto(this MaintenanceRequest r, IEnumerable<Attachment> photos, AttachmentStorage storage, DateTimeOffset now) =>
         new(r.Id, r.Number, r.BuildingId, r.Building.Code, r.Building.Name,
             r.RoomId, r.Room?.Number, r.BedId, r.Bed?.Code,
+            r.AssetId, r.Asset?.Tag, r.Asset?.Name,
             r.Category, r.Priority, r.Status, r.Description,
             r.ReportedByName, r.ReportedAt, r.DueAt, IsOverdue(r, now),
             r.TechnicianId, r.Technician?.FullName, r.Cost, r.AffectsBedAvailability,

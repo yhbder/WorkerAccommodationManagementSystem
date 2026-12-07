@@ -32,7 +32,7 @@ public sealed class MaintenanceReportBuilder(AppDbContext db, BuildingScope scop
         var to = r.Date("to");
 
         var q = db.MaintenanceRequests.AsNoTracking()
-            .Include(x => x.Building).Include(x => x.Room).Include(x => x.Bed).Include(x => x.Technician)
+            .Include(x => x.Building).Include(x => x.Room).Include(x => x.Bed).Include(x => x.Technician).Include(x => x.Asset)
             .AsQueryable();
         if (!scope.All) q = q.Where(x => scope.Codes.Contains(x.Building.Code));
         if (code is not null)
@@ -76,15 +76,34 @@ public sealed class MaintenanceReportBuilder(AppDbContext db, BuildingScope scop
             Columns =
             [
                 new("Number", Width: 1.1), new("Building", Width: 0.8), new("Room", Width: 0.6), new("Bed", Width: 0.5),
-                new("Category", Width: 0.9), new("Priority", Width: 0.8), new("Status", Width: 0.9),
+                new("Asset", Width: 0.9), new("Category", Width: 0.9), new("Priority", Width: 0.8), new("Status", Width: 0.9),
                 new("Reported", Width: 1.2, Format: "yyyy-MM-dd HH:mm"), new("Due", Width: 1.2, Format: "yyyy-MM-dd HH:mm"), new("Overdue", ReportAlign.Center, 0.7),
                 new("Technician", Width: 1.1), new("Cost", ReportAlign.Right, 0.8, "#,##0.00"), new("Description", Width: 2.6)
             ]
         };
         foreach (var x in items)
-            section.Rows.Add([x.Number, x.Building.Code, x.Room?.Number, x.Bed?.Code, x.Category, x.Priority, x.Status,
+            section.Rows.Add([x.Number, x.Building.Code, x.Room?.Number, x.Bed?.Code, x.Asset?.Tag, x.Category, x.Priority, x.Status,
                 x.ReportedAt, x.DueAt, Endpoints.Mapping.IsOverdue(x, r.Now) ? "Yes" : "", x.Technician?.FullName, x.Cost, x.Description]);
         doc.Sections.Add(section);
+
+        // Where requests point at registered equipment, total the repair cost per asset.
+        var byAsset = items.Where(x => x.Asset is not null).GroupBy(x => x.AssetId!.Value)
+            .OrderByDescending(g => g.Sum(x => x.Cost ?? 0)).ThenBy(g => g.First().Asset!.Tag).ToList();
+        if (byAsset.Count > 0)
+        {
+            var costs = new ReportSection
+            {
+                Title = "Repair cost by asset",
+                Columns =
+                [
+                    new("Asset", Width: 1.1), new("Name", Width: 2.0), new("Building", Width: 0.8), new("Room", Width: 0.6),
+                    new("Requests", ReportAlign.Right, 0.8), new("Open", ReportAlign.Right, 0.6), new("Repair cost", ReportAlign.Right, 1.0, "#,##0.00")
+                ]
+            };
+            foreach (var g in byAsset)
+                costs.Rows.Add([g.First().Asset!.Tag, g.First().Asset!.Name, g.First().Building.Code, g.First().Room?.Number, g.Count(), g.Count(x => x.IsOpen), g.Sum(x => x.Cost ?? 0)]);
+            doc.Sections.Add(costs);
+        }
         return doc;
     }
 }

@@ -1,0 +1,139 @@
+@page "/assets/{Id:guid}"
+@attribute [Authorize(Policy = "Assets.View")]
+@inject AccommodationApiClient Api
+@inject NavigationManager Nav
+@inject ToastService Toasts
+@inject AuthenticationStateProvider AuthState
+@inject IStringLocalizer<SharedResource> L
+
+<PageHeader Title="@(_a is null ? L["Asset"] : _a.Name)" Subtitle="@(_a is null ? null : $"{_a.Tag} · {_a.BuildingCode} · {_a.BuildingName}{(_a.RoomNumber is null ? "" : $" · {L["Room"]} {_a.RoomNumber}")}{(_a.BedCode is null ? "" : $" · {L["Bed"]} {_a.BedCode}")}")" BackHref="/assets">
+    <Actions>
+        @if (_a is { } a)
+        {
+            <StatusBadge Asset="a.Status" />
+            <AuthorizeView Policy="Maintenance.Edit">
+                @if (a.Status != AssetStatus.Disposed)
+                {
+                    <a class="btn btn-outline-primary" href="/maintenance/new?assetId=@a.Id"><i class="bi bi-tools me-1" aria-hidden="true"></i>@L["ReportFault"]</a>
+                }
+            </AuthorizeView>
+            @if (_canEdit)
+            {
+                <button type="button" class="btn btn-primary" @onclick="() => _editor!.OpenAsync(a)"><i class="bi bi-pencil me-1" aria-hidden="true"></i>@L["Edit"]</button>
+            }
+            @if (_canDelete)
+            {
+                <button type="button" class="btn btn-outline-danger" @onclick="DeleteAsync" disabled="@(a.TotalRequests > 0)" title="@(a.TotalRequests > 0 ? L["AssetHasHistory"] : L["Delete"])"><i class="bi bi-trash me-1" aria-hidden="true"></i>@L["Delete"]</button>
+            }
+        }
+    </Actions>
+</PageHeader>
+
+@if (_result is null)
+{
+    <Loading />
+}
+else if (!_result.Ok)
+{
+    <ApiError Status="_result.Status" Message="@_result.Message" OnRetry="LoadAsync" />
+}
+else
+{
+    var a = _a!;
+    <div class="row g-3">
+        <div class="col-lg-5">
+            <div class="card mb-3">
+                <div class="card-body">
+                    <dl class="row mb-0 small">
+                        <dt class="col-sm-5">@L["AssetTag"]</dt><dd class="col-sm-7 ltr">@a.Tag</dd>
+                        <dt class="col-sm-5">@L["Category"]</dt><dd class="col-sm-7"><i class="bi @StatusCss.Icon(a.Category) me-1" aria-hidden="true"></i>@L[$"AssetCategory.{a.Category}"]</dd>
+                        <dt class="col-sm-5">@L["Location"]</dt><dd class="col-sm-7"><span class="ltr">@a.BuildingCode@(a.RoomNumber is null ? "" : $" / {a.RoomNumber}")@(a.BedCode is null ? "" : $" / {a.BedCode}")</span> · @a.BuildingName</dd>
+                        <dt class="col-sm-5">@L["Manufacturer"]</dt><dd class="col-sm-7">@(a.Manufacturer ?? "—") <span class="ltr">@a.Model</span></dd>
+                        <dt class="col-sm-5">@L["SerialNumber"]</dt><dd class="col-sm-7 ltr">@(a.SerialNumber ?? "—")</dd>
+                        <dt class="col-sm-5">@L["PurchaseDate"]</dt><dd class="col-sm-7"><DateText Date="a.PurchaseDate" Empty="—" /></dd>
+                        <dt class="col-sm-5">@L["PurchaseCost"]</dt><dd class="col-sm-7 ltr">@(a.PurchaseCost?.ToString("N2", CultureInfo.CurrentCulture) ?? "—")</dd>
+                        <dt class="col-sm-5">@L["WarrantyEnd"]</dt>
+                        <dd class="col-sm-7">
+                            <DateText Date="a.WarrantyEnd" Empty="—" />
+                            @if (a.WarrantyEnd is not null) { <span class="chip chip-sm ms-2 @(a.UnderWarranty ? "status-available" : "status-out-of-service")">@(a.UnderWarranty ? L["UnderWarranty"] : L["WarrantyExpired"])</span> }
+                        </dd>
+                        <dt class="col-sm-5">@L["RepairCost"]</dt><dd class="col-sm-7 ltr">@a.RepairCost.ToString("N2", CultureInfo.CurrentCulture)</dd>
+                        <dt class="col-sm-5">@L["Requests"]</dt><dd class="col-sm-7 ltr">@a.TotalRequests @(a.OpenRequests > 0 ? $"({a.OpenRequests} {L["Open"]})" : "")</dd>
+                        @if (a.Notes is not null) { <dt class="col-sm-5">@L["Notes"]</dt><dd class="col-sm-7">@a.Notes</dd> }
+                    </dl>
+                </div>
+            </div>
+        </div>
+        <div class="col-lg-7">
+            <div class="card">
+                <div class="card-header fw-semibold"><i class="bi bi-clock-history me-2" aria-hidden="true"></i>@L["RepairHistory"]</div>
+                @if (_result.Value!.Requests.Count == 0)
+                {
+                    <div class="card-body"><EmptyState Icon="bi-tools" Title="@L["NoRepairHistory"]" Text="@L["NoRepairHistoryHint"]" /></div>
+                }
+                else
+                {
+                    <div class="table-responsive">
+                        <table class="table table-hover align-middle mb-0">
+                            <thead><tr><th>@L["Request"]</th><th>@L["Category"]</th><th>@L["Status"]</th><th>@L["Reported"]</th><th>@L["Technician"]</th></tr></thead>
+                            <tbody>
+                                @foreach (var r in _result.Value!.Requests)
+                                {
+                                    <tr>
+                                        <td>
+                                            <a class="fw-semibold text-decoration-none ltr" href="/maintenance/@r.Id">@r.Number</a>
+                                            <div class="small text-body-secondary text-truncate" style="max-width: 28rem;">@r.Description</div>
+                                        </td>
+                                        <td class="text-nowrap"><i class="bi @StatusCss.Icon(r.Category) me-1" aria-hidden="true"></i>@L[$"MaintenanceCategory.{r.Category}"]</td>
+                                        <td>
+                                            <StatusBadge Maintenance="r.Status" Small="true" />
+                                            @if (r.IsOverdue) { <span class="badge text-bg-danger ms-1">@L["Overdue"]</span> }
+                                        </td>
+                                        <td class="text-nowrap small"><DateText Offset="r.ReportedAt" Format="g" /></td>
+                                        <td class="small">@(r.TechnicianName ?? L["Unassigned"])</td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                }
+            </div>
+        </div>
+    </div>
+}
+
+<AssetEditor @ref="_editor" Buildings="_buildings" OnSaved="LoadAsync" />
+<ConfirmDialog @ref="_confirm" />
+
+@code {
+    [Parameter] public Guid Id { get; set; }
+
+    private ApiResult<AssetDetailDto>? _result;
+    private AssetDto? _a => _result?.Value?.Asset;
+    private List<BuildingDto> _buildings = [];
+    private bool _canEdit, _canDelete;
+    private AssetEditor? _editor;
+    private ConfirmDialog? _confirm;
+
+    protected override async Task OnInitializedAsync()
+    {
+        var user = (await AuthState.GetAuthenticationStateAsync()).User;
+        _canEdit = user.Can(Features.Assets, PermissionAction.Edit);
+        _canDelete = user.Can(Features.Assets, PermissionAction.Delete);
+        _buildings = await Api.GetMyBuildingsAsync();
+    }
+
+    protected override Task OnParametersSetAsync() => LoadAsync();
+
+    private async Task LoadAsync() => _result = await Api.GetAssetAsync(Id);
+
+    private async Task DeleteAsync()
+    {
+        if (_a is not { } a || _confirm is null) return;
+        if (!await _confirm.ShowAsync(L["DeleteAsset"], string.Format(L["DeleteAssetConfirm"], a.Tag, a.Name), L["Delete"], danger: true)) return;
+        var r = await Api.DeleteAssetAsync(a.Id);
+        if (!r.Ok) { Toasts.Error(r.Message ?? L["Error.Generic"]); return; }
+        Toasts.Success(L["AssetDeleted"]);
+        Nav.NavigateTo("/assets");
+    }
+}

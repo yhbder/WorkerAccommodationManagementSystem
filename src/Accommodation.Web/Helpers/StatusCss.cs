@@ -1,4 +1,5 @@
 using Accommodation.Contracts;
+using Accommodation.Contracts.Assets;
 using Accommodation.Contracts.Employers;
 using Accommodation.Contracts.Maintenance;
 using Accommodation.Contracts.Movements;
@@ -88,6 +89,26 @@ public static class StatusCss
         ContractState.Expired => "status-maintenance",
         ContractState.Terminated => "status-out-of-service",
         _ => "status-out-of-service"
+    };
+
+    public static string For(AssetStatus s) => s switch
+    {
+        AssetStatus.InService => "status-available",
+        AssetStatus.UnderMaintenance => "status-maintenance",
+        AssetStatus.OutOfService => "status-reserved",
+        AssetStatus.Disposed => "status-out-of-service",
+        _ => "status-out-of-service"
+    };
+
+    public static string Icon(AssetCategory c) => c switch
+    {
+        AssetCategory.Furniture => "bi-lamp",
+        AssetCategory.Appliance => "bi-plug",
+        AssetCategory.Electrical => "bi-lightning-charge",
+        AssetCategory.Plumbing => "bi-droplet",
+        AssetCategory.HVAC => "bi-thermometer-half",
+        AssetCategory.Safety => "bi-fire",
+        _ => "bi-box-seam"
     };
 
     public static string For(MaintenancePriority p) => p switch

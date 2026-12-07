@@ -610,4 +610,51 @@
   <data name="Print" xml:space="preserve"><value>طباعة</value></data>
   <data name="ScanToReport" xml:space="preserve"><value>امسح للإبلاغ عن مشكلة في هذه الغرفة</value></data>
   <data name="OpenPublicForm" xml:space="preserve"><value>فتح نموذج الإبلاغ العام</value></data>
+  <data name="Assets" xml:space="preserve"><value>الأصول</value></data>
+  <data name="AssetsSubtitle" xml:space="preserve"><value>المعدات حسب المبنى والغرفة مع سجل الإصلاحات وتكلفتها</value></data>
+  <data name="NewAsset" xml:space="preserve"><value>أصل جديد</value></data>
+  <data name="EditAsset" xml:space="preserve"><value>تعديل الأصل</value></data>
+  <data name="AssetName" xml:space="preserve"><value>الاسم</value></data>
+  <data name="AssetCategory.Furniture" xml:space="preserve"><value>أثاث</value></data>
+  <data name="AssetCategory.Appliance" xml:space="preserve"><value>أجهزة</value></data>
+  <data name="AssetCategory.Electrical" xml:space="preserve"><value>كهرباء</value></data>
+  <data name="AssetCategory.Plumbing" xml:space="preserve"><value>سباكة</value></data>
+  <data name="AssetCategory.HVAC" xml:space="preserve"><value>تكييف</value></data>
+  <data name="AssetCategory.Safety" xml:space="preserve"><value>سلامة</value></data>
+  <data name="AssetCategory.Other" xml:space="preserve"><value>أخرى</value></data>
+  <data name="AssetStatus.InService" xml:space="preserve"><value>في الخدمة</value></data>
+  <data name="AssetStatus.UnderMaintenance" xml:space="preserve"><value>تحت الصيانة</value></data>
+  <data name="AssetStatus.OutOfService" xml:space="preserve"><value>خارج الخدمة</value></data>
+  <data name="AssetStatus.Disposed" xml:space="preserve"><value>مستبعد</value></data>
+  <data name="AssetStatusHint" xml:space="preserve"><value>تُحدَّد حالة "تحت الصيانة" تلقائياً ما دام هناك طلب مفتوح على هذا الأصل.</value></data>
+  <data name="SerialNumber" xml:space="preserve"><value>الرقم التسلسلي</value></data>
+  <data name="Manufacturer" xml:space="preserve"><value>الشركة المصنعة</value></data>
+  <data name="Model" xml:space="preserve"><value>الموديل</value></data>
+  <data name="PurchaseDate" xml:space="preserve"><value>تاريخ الشراء</value></data>
+  <data name="PurchaseCost" xml:space="preserve"><value>تكلفة الشراء</value></data>
+  <data name="WarrantyEnd" xml:space="preserve"><value>نهاية الضمان</value></data>
+  <data name="Warranty" xml:space="preserve"><value>الضمان</value></data>
+  <data name="UnderWarranty" xml:space="preserve"><value>ضمن الضمان</value></data>
+  <data name="WarrantyExpired" xml:space="preserve"><value>انتهى الضمان</value></data>
+  <data name="Location" xml:space="preserve"><value>الموقع</value></data>
+  <data name="Requests" xml:space="preserve"><value>الطلبات</value></data>
+  <data name="BuildingOnly" xml:space="preserve"><value>المبنى فقط</value></data>
+  <data name="NoAssets" xml:space="preserve"><value>لا توجد أصول</value></data>
+  <data name="NoAssetsHint" xml:space="preserve"><value>لا توجد معدات تطابق هذه الفلاتر. سجّل أصلاً لمتابعة إصلاحاته وتكاليفه.</value></data>
+  <data name="AssetSaved" xml:space="preserve"><value>تم حفظ الأصل</value></data>
+  <data name="DeleteAsset" xml:space="preserve"><value>حذف الأصل</value></data>
+  <data name="DeleteAssetConfirm" xml:space="preserve"><value>هل تريد حذف الأصل {0} ({1})؟ لا يمكن التراجع عن ذلك.</value></data>
+  <data name="AssetDeleted" xml:space="preserve"><value>تم حذف الأصل</value></data>
+  <data name="AssetHasHistory" xml:space="preserve"><value>لهذا الأصل سجل صيانة؛ غيّر حالته إلى "مستبعد" بدلاً من الحذف.</value></data>
+  <data name="RepairHistory" xml:space="preserve"><value>سجل الإصلاحات</value></data>
+  <data name="NoRepairHistory" xml:space="preserve"><value>لا توجد إصلاحات بعد</value></data>
+  <data name="NoRepairHistoryHint" xml:space="preserve"><value>ستظهر هنا طلبات الصيانة التصحيحية المرفوعة على هذا الأصل.</value></data>
+  <data name="RepairCost" xml:space="preserve"><value>تكلفة الإصلاح</value></data>
+  <data name="ReportFault" xml:space="preserve"><value>الإبلاغ عن عطل</value></data>
+  <data name="IncludeDisposed" xml:space="preserve"><value>تضمين المستبعدة</value></data>
+  <data name="AssetSearchHint" xml:space="preserve"><value>الرمز أو الاسم أو الرقم التسلسلي أو الشركة أو الموديل أو الغرفة</value></data>
+  <data name="NoAssetSelected" xml:space="preserve"><value>بدون أصل محدد</value></data>
+  <data name="AssetPickerHint" xml:space="preserve"><value>اختر المعدة التي يتعلق بها هذا الطلب؛ ستبقى تحت الصيانة حتى إغلاق الطلب.</value></data>
+  <data name="OnThisPage" xml:space="preserve"><value>في هذه الصفحة</value></data>
+  <data name="FieldRequired" xml:space="preserve"><value>هذا الحقل مطلوب</value></data>
 </root>

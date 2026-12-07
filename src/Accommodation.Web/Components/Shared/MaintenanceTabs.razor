@@ -5,4 +5,7 @@
     <li class="nav-item"><NavLink class="nav-link" href="/maintenance" Match="NavLinkMatch.All"><i class="bi bi-tools me-1" aria-hidden="true"></i>@L["CorrectiveRequests"]</NavLink></li>
     <li class="nav-item"><NavLink class="nav-link" href="/maintenance/preventive" Match="NavLinkMatch.All"><i class="bi bi-calendar-check me-1" aria-hidden="true"></i>@L["PreventiveVisits"]</NavLink></li>
     <li class="nav-item"><NavLink class="nav-link" href="/maintenance/preventive/plans"><i class="bi bi-list-check me-1" aria-hidden="true"></i>@L["PreventivePlans"]</NavLink></li>
+    <AuthorizeView Policy="Assets.View">
+        <li class="nav-item"><NavLink class="nav-link" href="/assets"><i class="bi bi-box-seam me-1" aria-hidden="true"></i>@L["Assets"]</NavLink></li>
+    </AuthorizeView>
 </ul>
