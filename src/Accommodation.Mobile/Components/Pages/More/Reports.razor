@@ -65,6 +65,14 @@ else
                         @foreach (var st in Enum.GetValues<MaintenanceStatus>()) { <option value="@st">@L[$"MaintenanceStatus.{st}"]</option> }
                     </select>
                 }
+                else if (p.Type == "PreventiveOccurrenceStatus")
+                {
+                    <label class="form-label" for="@id">@ParamLabel(p)</label>
+                    <select id="@id" class="form-select form-select-lg" value="@Get(p.Name)" @onchange="e => Set(p.Name, e)">
+                        <option value="">@L["All"]</option>
+                        @foreach (var st in Enum.GetValues<PreventiveOccurrenceStatus>()) { <option value="@st">@L[$"PreventiveStatus.{st}"]</option> }
+                    </select>
+                }
                 else if (p.Type == "date")
                 {
                     <label class="form-label" for="@id">@ParamLabel(p)</label>
@@ -172,6 +180,7 @@ else
     {
         "occupancy" => "bi-grid-3x3-gap",
         "maintenance" => "bi-tools",
+        "preventive-maintenance" => "bi-calendar-check",
         "inventory-discrepancies" => "bi-clipboard-check",
         "workers" => "bi-people",
         _ => "bi-file-earmark-text"

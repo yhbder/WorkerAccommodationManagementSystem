@@ -63,6 +63,12 @@ else
                                                 @foreach (var s in Enum.GetValues<MaintenanceStatus>()) { <option value="@s">@L[$"MaintenanceStatus.{s}"]</option> }
                                             </select>
                                             break;
+                                        case "PreventiveOccurrenceStatus":
+                                            <select id="p-@p.Name" class="form-select" @bind="_values[p.Name]">
+                                                <option value="">@L["All"]</option>
+                                                @foreach (var s in Enum.GetValues<PreventiveOccurrenceStatus>()) { <option value="@s">@L[$"PreventiveStatus.{s}"]</option> }
+                                            </select>
+                                            break;
                                         default:
                                             @if (p.Name == "buildingCode")
                                             {

@@ -297,4 +297,7 @@
   <data name="Op.PreventiveComplete" xml:space="preserve"><value>إنجاز زيارة وقائية</value></data>
   <data name="Op.PreventiveSkip" xml:space="preserve"><value>تجاوز زيارة وقائية</value></data>
   <data name="Op.PreventiveRaiseRequest" xml:space="preserve"><value>طلب من زيارة وقائية</value></data>
+  <data name="Report.preventive-maintenance" xml:space="preserve"><value>الصيانة الوقائية</value></data>
+  <data name="Report.preventive-maintenance.Hint" xml:space="preserve"><value>الخطط مع الاستحقاق التالي، والزيارات مع الحالة والتأخر وتقدم قائمة الفحص والفني والطلبات المرفوعة</value></data>
+  <data name="Param.technicianId" xml:space="preserve"><value>الفني</value></data>
 </root>

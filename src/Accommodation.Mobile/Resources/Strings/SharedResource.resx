@@ -297,4 +297,7 @@
   <data name="Op.PreventiveComplete" xml:space="preserve"><value>Complete preventive visit</value></data>
   <data name="Op.PreventiveSkip" xml:space="preserve"><value>Skip preventive visit</value></data>
   <data name="Op.PreventiveRaiseRequest" xml:space="preserve"><value>Request from preventive visit</value></data>
+  <data name="Report.preventive-maintenance" xml:space="preserve"><value>Preventive maintenance</value></data>
+  <data name="Report.preventive-maintenance.Hint" xml:space="preserve"><value>Plans with next due date, and visits with status, overdue flag, checklist progress, technician and raised requests</value></data>
+  <data name="Param.technicianId" xml:space="preserve"><value>Technician</value></data>
 </root>

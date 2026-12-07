@@ -9,7 +9,7 @@ public sealed class ReportTests(ApiFactory factory)
     public static TheoryData<string, string> ReportsAndFormats()
     {
         var data = new TheoryData<string, string>();
-        foreach (var name in new[] { "occupancy", "maintenance", "inventory-discrepancies", "workers" })
+        foreach (var name in new[] { "occupancy", "maintenance", "preventive-maintenance", "inventory-discrepancies", "workers" })
             foreach (var format in new[] { "pdf", "xlsx", "csv" })
                 data.Add(name, format);
         return data;
@@ -20,10 +20,39 @@ public sealed class ReportTests(ApiFactory factory)
     {
         var faisal = await factory.AsAsync(TestUsers.Faisal);
         var defs = await faisal.GetAsync<List<ReportDefinitionDto>>("api/reports");
-        Assert.Equal(["inventory-discrepancies", "maintenance", "occupancy", "workers"], defs.Select(d => d.Name).ToArray());
+        Assert.Equal(["inventory-discrepancies", "maintenance", "occupancy", "preventive-maintenance", "workers"], defs.Select(d => d.Name).ToArray());
         Assert.All(defs, d => Assert.Equal(["pdf", "xlsx", "csv"], d.Formats));
         Assert.Contains("Workers.View", defs.Single(d => d.Name == "workers").RequiredPermissions);
         Assert.Contains(defs.Single(d => d.Name == "maintenance").Parameters, p => p.Name == "status");
+        Assert.Contains(defs.Single(d => d.Name == "preventive-maintenance").Parameters, p => p is { Name: "status", Type: "PreventiveOccurrenceStatus" });
+    }
+
+    [Fact]
+    public async Task Preventive_report_lists_plans_and_filters_visits()
+    {
+        var faisal = await factory.AsAsync(TestUsers.Faisal);
+        using var all = await faisal.GetAsync("api/reports/preventive-maintenance?format=csv");
+        var csv = await all.Content.ReadAsStringAsync();
+        Assert.Contains("\nPlans\n", csv.Replace("\r", ""));
+        Assert.Contains("\nVisits\n", csv.Replace("\r", ""));
+        Assert.Contains("Split AC filter cleaning,B1,", csv);                       // seeded plan row
+        Assert.Contains("Active plans,", csv);
+
+        using var completed = await faisal.GetAsync("api/reports/preventive-maintenance?status=Completed&format=csv");
+        var visitRows = (await completed.Content.ReadAsStringAsync()).Replace("\r", "").Split("\nVisits\n")[1].Split('\n').Skip(1).Where(l => l.Length > 0).ToList();
+        Assert.NotEmpty(visitRows);
+        Assert.All(visitRows, r => Assert.Contains(",Completed,", r));
+
+        var sami = await factory.AsAsync(TestUsers.Sami);              // B1 only
+        using var b2 = await sami.GetAsync("api/reports/preventive-maintenance?buildingCode=B2&format=csv");
+        Assert.Equal(HttpStatusCode.Forbidden, b2.StatusCode);
+        using var scoped = await sami.GetAsync("api/reports/preventive-maintenance?format=csv");
+        var scopedCsv = await scoped.Content.ReadAsStringAsync();
+        Assert.Contains(",B1,", scopedCsv);
+        Assert.DoesNotContain(",B2,", scopedCsv);
+
+        using var badStatus = await faisal.GetAsync("api/reports/preventive-maintenance?status=Nope");
+        Assert.Equal(HttpStatusCode.BadRequest, badStatus.StatusCode);
     }
 
     [Theory]
