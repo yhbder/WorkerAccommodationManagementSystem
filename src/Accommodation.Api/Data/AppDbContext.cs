@@ -139,6 +139,7 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
             e.Property(x => x.CountedByName).HasMaxLength(200);
             e.Property(x => x.Note).HasMaxLength(2000);
             e.Property(x => x.ResolutionNote).HasMaxLength(2000);
+            e.Property(x => x.ResolvedByName).HasMaxLength(200);
             e.HasIndex(x => new { x.BuildingId, x.CountedAt });
             e.HasOne(x => x.Building).WithMany().HasForeignKey(x => x.BuildingId).OnDelete(DeleteBehavior.Restrict);
             e.HasOne(x => x.Room).WithMany().HasForeignKey(x => x.RoomId).OnDelete(DeleteBehavior.Restrict);
@@ -151,7 +152,12 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
             e.Property(x => x.Discrepancy).HasMaxLength(40);
             e.Property(x => x.ObservedWorkerEmployeeNumber).HasMaxLength(30);
             e.Property(x => x.Note).HasMaxLength(1000);
+            e.Property(x => x.ResolutionAction).HasMaxLength(30);
+            e.Property(x => x.ResolutionNote).HasMaxLength(1000);
+            e.Property(x => x.ResolvedByName).HasMaxLength(200);
             e.HasOne(x => x.Report).WithMany(x => x.Lines).HasForeignKey(x => x.ReportId);
+            e.HasOne(x => x.MaintenanceRequest).WithMany().HasForeignKey(x => x.MaintenanceRequestId).OnDelete(DeleteBehavior.SetNull);
+            e.Ignore(x => x.IsDiscrepancy);
         });
 
         b.Entity<AppUser>(e =>

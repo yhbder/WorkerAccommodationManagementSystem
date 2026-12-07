@@ -130,35 +130,11 @@ public static class MaintenanceEndpoints
 
         var now = clock.GetUtcNow();
         var userId = http.User.UserId();
-        var userName = http.User.DisplayName();
-
-        var mr = new MaintenanceRequest
-        {
-            Id = Guid.NewGuid(),
-            BuildingId = building.Id,
-            RoomId = room?.Id,
-            BedId = bed?.Id,
-            Category = request.Category,
-            Priority = request.Priority,
-            Status = MaintenanceStatus.New,
-            Description = request.Description.Trim(),
-            ReportedByUserId = userId,
-            ReportedByName = userName,
-            ReportedAt = now,
-            DueAt = now + SlaFor(request.Priority),
-            AffectsBedAvailability = request.AffectsBedAvailability
-        };
-        mr.Events.Add(new MaintenanceEvent { Id = Guid.NewGuid(), At = now, ByUserId = userId, ByName = userName, Status = MaintenanceStatus.New, Text = "Request created" });
-
-        if (request.AffectsBedAvailability && bed is not null && bed.Status is BedStatus.Available or BedStatus.Reserved)
-        {
-            bed.Status = BedStatus.UnderMaintenance;
-            bed.StatusChangedAt = now;
-            mr.Events.Add(new MaintenanceEvent { Id = Guid.NewGuid(), At = now, ByUserId = userId, ByName = userName, Text = $"Bed {bed.Code} set to Under maintenance" });
-        }
+        var mr = NewRequest(building, room, bed, request.Category, request.Priority, request.Description, request.AffectsBedAvailability,
+            userId, http.User.DisplayName(), now, "Request created");
 
         db.MaintenanceRequests.Add(mr);
-        await SaveWithNumberAsync(db, mr, now, ct);
+        await SaveWithNumberAsync(db, [mr], now, ct);
 
         if (request.AttachmentIds is { Count: > 0 })
             await LinkAttachmentsAsync(db, request.AttachmentIds, mr.Id, userId, ct);
@@ -261,16 +237,55 @@ public static class MaintenanceEndpoints
         _ => TimeSpan.FromDays(7)
     };
 
-    /// <summary>Numbers are MR-yyyy-nnnn; a collision under concurrent inserts is retried with the next number.</summary>
-    private static async Task SaveWithNumberAsync(AppDbContext db, MaintenanceRequest mr, DateTimeOffset now, CancellationToken ct)
+    /// <summary>
+    /// Builds a new corrective request with its "created" event and, when it affects availability, flags an
+    /// Available/Reserved bed as Under maintenance. Shared with the inventory resolution workflow; the caller
+    /// adds the request to the DbSet and saves through <see cref="SaveWithNumberAsync"/>.
+    /// </summary>
+    public static MaintenanceRequest NewRequest(Building building, Room? room, Bed? bed, MaintenanceCategory category, MaintenancePriority priority,
+        string description, bool affectsBedAvailability, Guid userId, string userName, DateTimeOffset now, string createdText)
     {
+        var mr = new MaintenanceRequest
+        {
+            Id = Guid.NewGuid(),
+            BuildingId = building.Id,
+            RoomId = room?.Id,
+            BedId = bed?.Id,
+            Category = category,
+            Priority = priority,
+            Status = MaintenanceStatus.New,
+            Description = description.Trim(),
+            ReportedByUserId = userId,
+            ReportedByName = userName,
+            ReportedAt = now,
+            DueAt = now + SlaFor(priority),
+            AffectsBedAvailability = affectsBedAvailability
+        };
+        mr.Events.Add(new MaintenanceEvent { Id = Guid.NewGuid(), At = now, ByUserId = userId, ByName = userName, Status = MaintenanceStatus.New, Text = createdText });
+
+        if (affectsBedAvailability && bed is not null && bed.Status is BedStatus.Available or BedStatus.Reserved)
+        {
+            bed.Status = BedStatus.UnderMaintenance;
+            bed.StatusChangedAt = now;
+            mr.Events.Add(new MaintenanceEvent { Id = Guid.NewGuid(), At = now, ByUserId = userId, ByName = userName, Text = $"Bed {bed.Code} set to Under maintenance" });
+        }
+        return mr;
+    }
+
+    /// <summary>
+    /// Numbers the new requests MR-yyyy-nnnn (consecutively) and saves every pending change; a collision under
+    /// concurrent inserts is retried with the next numbers. With no new request it is a plain save.
+    /// </summary>
+    public static async Task SaveWithNumberAsync(AppDbContext db, IReadOnlyList<MaintenanceRequest> requests, DateTimeOffset now, CancellationToken ct)
+    {
+        if (requests.Count == 0) { await db.SaveChangesAsync(ct); return; }
         var prefix = $"MR-{now.Year}-";
         for (var attempt = 0; attempt < 5; attempt++)
         {
             var last = await db.MaintenanceRequests.Where(r => r.Number.StartsWith(prefix))
                 .Select(r => r.Number).OrderByDescending(n => n).FirstOrDefaultAsync(ct);
             var next = last is null ? 1 : int.Parse(last[prefix.Length..]) + 1;
-            mr.Number = $"{prefix}{next:0000}";
+            foreach (var mr in requests) mr.Number = $"{prefix}{next++:0000}";
             try { await db.SaveChangesAsync(ct); return; }
             catch (DbUpdateException) when (attempt < 4) { /* number taken by a concurrent insert: retry */ }
         }
