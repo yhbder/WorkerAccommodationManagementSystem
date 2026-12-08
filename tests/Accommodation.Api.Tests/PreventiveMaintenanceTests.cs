@@ -3,6 +3,8 @@ using Accommodation.Contracts;
 using Accommodation.Contracts.Auth;
 using Accommodation.Contracts.Common;
 using Accommodation.Contracts.Maintenance;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace Accommodation.Api.Tests;
 
@@ -176,6 +178,32 @@ public sealed class PreventiveMaintenanceTests(ApiFactory factory)
             new RaiseRequestFromOccurrenceRequest(MaintenancePriority.Low, "duplicate", false, null, null, null));
         Assert.Equal(HttpStatusCode.Conflict, again.StatusCode);
         Assert.Equal("Request already raised", (await again.ReadProblemAsync()).Title);
+    }
+
+    [Fact]
+    public async Task A_request_raised_from_a_visit_is_numbered_from_the_counter_not_after_the_highest_number()
+    {
+        var ali = await factory.AsAsync(TestUsers.Ali);
+        var aliId = await TechnicianIdAsync(ali, TestUsers.Ali);
+        var plan = await CreatePlanAsync(ali, "B2", aliId);
+        var visit = Assert.Single((await OccurrencesOfAsync(ali, plan.Id)).Items);
+
+        // Ten numbers reserved and not yet written (an import in progress holds them): the next request must skip them.
+        var prefix = $"MR-{DateTime.UtcNow.Year}-";
+        int reserved;
+        using (var scope = factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<Accommodation.Api.Data.AppDbContext>();
+            reserved = await Accommodation.Api.Infrastructure.NumberSequences.NextAsync(db, prefix, 10,
+                async c => Accommodation.Api.Infrastructure.NumberSequences.Tail(
+                    await db.MaintenanceRequests.Where(r => r.Number.StartsWith(prefix)).MaxAsync(r => (string?)r.Number, c), prefix),
+                CancellationToken.None);
+        }
+
+        using var raise = await ali.PostAsync($"{Occurrences}/{visit.Id}/raise-request",
+            new RaiseRequestFromOccurrenceRequest(MaintenancePriority.Low, "Numbered after the reservation", false, null, null, null), Guid.NewGuid().ToString());
+        Assert.Equal(HttpStatusCode.Created, raise.StatusCode);
+        Assert.Equal($"{prefix}{reserved + 10:0000}", (await raise.ReadAsync<MaintenanceRequestDto>()).Number);
     }
 
     [Fact]

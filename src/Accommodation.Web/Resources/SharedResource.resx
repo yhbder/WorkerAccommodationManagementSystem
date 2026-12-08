@@ -92,6 +92,7 @@
   <data name="Dashboard.BedsUnderMaintenance" xml:space="preserve"><value>Beds under maintenance</value></data>
   <data name="Dashboard.OccupancyRate" xml:space="preserve"><value>Occupancy rate</value></data>
   <data name="Dashboard.ContractsNearingExpiry" xml:space="preserve"><value>Contracts nearing expiry</value></data>
+  <data name="Dashboard.WithinDays" xml:space="preserve"><value>Within {0} days</value></data>
   <data name="Dashboard.WorkersExpectedToCheckOut" xml:space="preserve"><value>Expected check-outs (30 days)</value></data>
   <data name="Dashboard.OpenMaintenanceRequests" xml:space="preserve"><value>Open maintenance requests</value></data>
   <data name="Dashboard.OverdueMaintenanceRequests" xml:space="preserve"><value>Overdue requests</value></data>
@@ -227,6 +228,10 @@
   <data name="Report.inventory-discrepancies.Hint" xml:space="preserve"><value>Inventory reports in a period with their discrepancy lines</value></data>
   <data name="Report.workers" xml:space="preserve"><value>Worker roster</value></data>
   <data name="Report.workers.Hint" xml:space="preserve"><value>Active workers with employer, building, room and bed</value></data>
+  <data name="Report.assets" xml:space="preserve"><value>Asset register</value></data>
+  <data name="Report.assets.Hint" xml:space="preserve"><value>Equipment per building and room with status, purchase cost, warranty and the cost of corrective maintenance</value></data>
+  <data name="Report.access-control-daily" xml:space="preserve"><value>Daily access grants and revokes</value></data>
+  <data name="Report.access-control-daily.Hint" xml:space="preserve"><value>Access-control commands raised on a day per building: grants and revokes with their state, for the security desk</value></data>
   <data name="Param.buildingCode" xml:space="preserve"><value>Building</value></data>
   <data name="Param.status" xml:space="preserve"><value>Status</value></data>
   <data name="Param.overdue" xml:space="preserve"><value>Overdue only</value></data>

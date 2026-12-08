@@ -26,3 +26,10 @@ public sealed record PublicIssueRequest(
 
 /// <summary>The receipt shown to the reporter.</summary>
 public sealed record PublicIssueReceiptDto(string Number, DateTimeOffset ReportedAt, string BuildingCode, string RoomNumber, int Photos);
+
+/// <summary>
+/// What the API accepts from the field app (configuration section "MobileApp"). The app compares its own
+/// version: below <see cref="MinimumVersion"/> it blocks with the update page, below <see cref="LatestVersion"/> it
+/// shows a banner. <see cref="DownloadUrl"/> is whatever route CPC chose (MDM portal, store page, installer address).
+/// </summary>
+public sealed record AppVersionDto(string MinimumVersion, string LatestVersion, string? DownloadUrl, string? Message);

@@ -21,6 +21,8 @@ public sealed record DashboardSummaryDto(
     int OverdueMaintenanceRequests,
     int OperationalCapacity,
     int ContractualGap,
-    IReadOnlyList<BuildingOccupancyDto> Buildings);
+    IReadOnlyList<BuildingOccupancyDto> Buildings,
+    /// <summary>The window behind ContractsNearingExpiry: Settings › Contract expiry warning (days).</summary>
+    int ContractExpiryWarningDays = 60);
 
 public sealed record BuildingOccupancyDto(string Code, string Name, int TotalBeds, int OccupiedBeds, decimal OccupancyRate);

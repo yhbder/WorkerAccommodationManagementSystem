@@ -94,6 +94,7 @@
   <data name="SwitchServerPendingLost" xml:space="preserve"><value>{0} pending change(s) not yet sent will be discarded.</value></data>
   <data name="SwitchServer" xml:space="preserve"><value>Switch server</value></data>
   <data name="ServerSwitched" xml:space="preserve"><value>Server changed to {0}.</value></data>
+  <data name="SwitchServerFailed" xml:space="preserve"><value>The server could not be changed. Close the app and try again.</value></data>
   <data name="AccessDenied" xml:space="preserve"><value>Access denied</value></data>
   <data name="AccessDeniedHint" xml:space="preserve"><value>You do not have permission to open this screen.</value></data>
   <data name="NotFound" xml:space="preserve"><value>Page not found</value></data>
@@ -336,4 +337,22 @@
   <data name="MovementStatus.Executed" xml:space="preserve"><value>Executed</value></data>
   <data name="MovementStatus.Cancelled" xml:space="preserve"><value>Cancelled</value></data>
   <data name="MovementStatus.Expired" xml:space="preserve"><value>Expired</value></data>
+
+  <!-- Crash and update (docs/mobile-distribution.md section 5) -->
+  <data name="UpdateRequired" xml:space="preserve"><value>Update required</value></data>
+  <data name="UpdateRequiredText" xml:space="preserve"><value>This version of the app is no longer supported. Install the latest version to continue.</value></data>
+  <data name="InstalledVersion" xml:space="preserve"><value>Installed version</value></data>
+  <data name="RequiredVersion" xml:space="preserve"><value>Required version</value></data>
+  <data name="UpdateNow" xml:space="preserve"><value>Update now</value></data>
+  <data name="UpdateNoLink" xml:space="preserve"><value>Ask IT support for the new version of the app.</value></data>
+  <data name="CheckAgain" xml:space="preserve"><value>Check again</value></data>
+  <data name="UpdateAvailable" xml:space="preserve"><value>Version {0} is available.</value></data>
+  <data name="Dismiss" xml:space="preserve"><value>Dismiss</value></data>
+  <data name="SomethingWentWrong" xml:space="preserve"><value>Something went wrong</value></data>
+  <data name="SomethingWentWrongHint" xml:space="preserve"><value>The error was recorded and will be sent to the server the next time the app starts.</value></data>
+  <data name="Diagnostics" xml:space="preserve"><value>Diagnostics (debug build)</value></data>
+  <data name="TestCrashBlazor" xml:space="preserve"><value>Provoke a screen error</value></data>
+  <data name="TestCrashProcess" xml:space="preserve"><value>Crash the app</value></data>
+  <data name="TestCrashHint" xml:space="preserve"><value>Writes a crash file that is uploaded on the next start.</value></data>
+  <data name="PendingCrashFiles" xml:space="preserve"><value>Pending crash files</value></data>
 </root>

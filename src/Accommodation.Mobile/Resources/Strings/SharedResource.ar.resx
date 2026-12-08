@@ -94,6 +94,7 @@
   <data name="SwitchServerPendingLost" xml:space="preserve"><value>سيتم تجاهل {0} من التغييرات التي لم تُرسل بعد.</value></data>
   <data name="SwitchServer" xml:space="preserve"><value>تبديل الخادم</value></data>
   <data name="ServerSwitched" xml:space="preserve"><value>تم تغيير الخادم إلى {0}.</value></data>
+  <data name="SwitchServerFailed" xml:space="preserve"><value>تعذّر تغيير الخادم. أغلق التطبيق وحاول مرة أخرى.</value></data>
   <data name="AccessDenied" xml:space="preserve"><value>غير مصرح</value></data>
   <data name="AccessDeniedHint" xml:space="preserve"><value>لا تملك صلاحية فتح هذه الشاشة.</value></data>
   <data name="NotFound" xml:space="preserve"><value>الصفحة غير موجودة</value></data>
@@ -336,4 +337,22 @@
   <data name="MovementStatus.Executed" xml:space="preserve"><value>منفَّذ</value></data>
   <data name="MovementStatus.Cancelled" xml:space="preserve"><value>ملغى</value></data>
   <data name="MovementStatus.Expired" xml:space="preserve"><value>منتهٍ</value></data>
+
+  <!-- Crash and update (docs/mobile-distribution.md section 5) -->
+  <data name="UpdateRequired" xml:space="preserve"><value>التحديث مطلوب</value></data>
+  <data name="UpdateRequiredText" xml:space="preserve"><value>هذا الإصدار من التطبيق لم يعد مدعومًا. ثبّت أحدث إصدار للمتابعة.</value></data>
+  <data name="InstalledVersion" xml:space="preserve"><value>الإصدار المثبّت</value></data>
+  <data name="RequiredVersion" xml:space="preserve"><value>الإصدار المطلوب</value></data>
+  <data name="UpdateNow" xml:space="preserve"><value>التحديث الآن</value></data>
+  <data name="UpdateNoLink" xml:space="preserve"><value>اطلب الإصدار الجديد من التطبيق من دعم تقنية المعلومات.</value></data>
+  <data name="CheckAgain" xml:space="preserve"><value>إعادة التحقق</value></data>
+  <data name="UpdateAvailable" xml:space="preserve"><value>الإصدار {0} متوفر.</value></data>
+  <data name="Dismiss" xml:space="preserve"><value>إغلاق</value></data>
+  <data name="SomethingWentWrong" xml:space="preserve"><value>حدث خطأ ما</value></data>
+  <data name="SomethingWentWrongHint" xml:space="preserve"><value>تم تسجيل الخطأ وسيُرسل إلى الخادم عند تشغيل التطبيق في المرة القادمة.</value></data>
+  <data name="Diagnostics" xml:space="preserve"><value>التشخيص (إصدار التطوير)</value></data>
+  <data name="TestCrashBlazor" xml:space="preserve"><value>إحداث خطأ في الشاشة</value></data>
+  <data name="TestCrashProcess" xml:space="preserve"><value>إيقاف التطبيق بخطأ</value></data>
+  <data name="TestCrashHint" xml:space="preserve"><value>يكتب ملف انهيار يُرسل عند التشغيل التالي.</value></data>
+  <data name="PendingCrashFiles" xml:space="preserve"><value>ملفات الانهيار المعلّقة</value></data>
 </root>

@@ -7,8 +7,8 @@ Android, iOS and Windows, keep the signing material out of the repo, and detect 
 adding a NuGet package. What CPC must still decide (device fleet, MDM, whether movements belong on mobile, how long
 the app must work offline) is listed in section 6 as options, not as choices made here.
 
-Status: 8 December 2026. The environment picker and the Windows Debug build/run are verified; no release package has
-been produced yet because no signing material exists (section 3).
+Status: 8 December 2026. The environment picker, the crash and update strategy (section 5) and the Windows Debug
+build/run are verified; no release package has been produced yet because no signing material exists (section 3).
 
 ---
 
@@ -196,49 +196,89 @@ None of these is chosen. Each row says what CPC must provide; the choice depends
 | **Unpackaged folder** | Zip from section 2.3 copied to the device | Nothing | Developer and pilot machines only |
 | **Microsoft Store** | Public listing (private line-of-business via Store for Business is retired) | Partner Center account | Not suited for an internal app |
 
-## 5. Crash and update strategy (no new packages)
+## 5. Crash and update strategy (no new packages) — as built
 
 Visual Studio App Center was retired in 2025 and no crash-reporting SDK is referenced by this project; the following uses
-only .NET, MAUI Essentials and the existing API.
+only .NET, MAUI Essentials and the existing API. Built on 8 December 2026 and verified on the Windows build against a
+local API (5.3).
 
 ### 5.1 Crash capture
 
-1. **Hook the unhandled paths** in `MauiProgram.CreateMauiApp` / `App`: `AppDomain.CurrentDomain.UnhandledException`,
-   `TaskScheduler.UnobservedTaskException`, and on Android `AndroidEnvironment.UnhandledExceptionRaiser`. Blazor render
-   errors are already contained by `blazor-error-ui` in `wwwroot/index.html`; wrapping `Routes` in an `<ErrorBoundary>`
-   that logs the exception gives them the same treatment.
-2. **Write a crash file** under `FileSystem.AppDataDirectory/crashes/<utc-timestamp>.txt` with: exception type, message,
-   stack trace, `AppInfo.Current.VersionString`/`BuildString`, `DeviceInfo` (platform, version, model), culture, the
-   environment name (never the token, never the user's credentials). Cap the folder at, say, the last 20 files.
-3. **Send on next start**: when online, `POST api/client-logs` (an authenticated endpoint to add; body = the file text,
-   size-limited to 64 KB; the API writes it through `ILogger` with the user's employee number so it lands in the server
-   log next to everything else) and delete the file on 2xx. Nothing is shown to the user. The endpoint is a few lines in
-   a new `Endpoints/ClientLogEndpoints.cs`; the DTO goes in `Accommodation.Contracts`.
-4. **Manual diagnostics**: a "Send diagnostics" row in More that shares the newest crash file and the pending-operation
-   list through `Share.Default.RequestAsync` (MAUI Essentials) — useful on the first devices before step 3 exists.
-5. **Free complements**: Play Console → Android vitals and Xcode Organizer → Crashes already collect native crashes for
-   store/TestFlight/Custom-App builds; Windows Event Viewer shows .NET crashes under Application → .NET Runtime.
+1. **Hooks** — `Services/Device/CrashReporter.cs`, installed from `MauiProgram.CreateMauiApp` right after
+   `builder.Build()`: `AppDomain.CurrentDomain.UnhandledException`, `TaskScheduler.UnobservedTaskException` (not marked
+   observed; the runtime's default behaviour is unchanged) and the platform handler — `AndroidEnvironment.UnhandledExceptionRaiser`
+   on Android, `ObjCRuntime.Runtime.MarshalManagedException` on iOS/Mac Catalyst, `Microsoft.UI.Xaml.Application.Current.UnhandledException`
+   on Windows. Blazor render and event-handler errors are contained by `Components/Shared/CrashBoundary.cs` (an
+   `ErrorBoundary` around `@Body` in `MainLayout`): the layout and tab bar stay, the user sees "Something went wrong" with
+   a Home button, and the exception is recorded like a crash.
+2. **Crash file** — `FileSystem.AppDataDirectory/crashes/<utc-timestamp>.json`, written synchronously because the process
+   may be dying: the environment name plus a `ClientLogRequest` (`Accommodation.Contracts/Diagnostics/ClientLogContracts.cs`)
+   with app version and build, platform, manufacturer and model, OS version, UTC time, the last route shown
+   (`CrashReporter.LastScreen`, kept current by `Routes.razor`) and the exception text prefixed with
+   `[source] culture=… env=…`, capped at 4000 characters. Never the token, never credentials. The folder keeps the newest 20 files.
+3. **Upload on the next start** — the first render of `MainLayout` calls `CrashReporter.UploadPendingAsync()` next to
+   `SyncQueue.FlushAsync()`: a no-op when offline or signed out; otherwise each file goes through the typed client
+   (`AccommodationApiClient.PostClientLogAsync` → `POST api/client-logs`, bearer and refresh as for every call) and is
+   deleted on 2xx (or on 400/413, which would never succeed); a transient failure stops the pass and leaves the rest for
+   the next start. A file written against another server is deleted, not posted, and a server switch deletes pending files
+   together with the caches. Nothing is shown to the user.
+4. **API side** — `Endpoints/ClientLogEndpoints.cs`: `POST api/client-logs` (any signed-in user) validates, caps every
+   field, stores a `ClientLog` row (migration `AddClientLogs`, table `ClientLogs`; no foreign key to users, so a deleted
+   account does not take the history with it) and writes the report through `ILogger` at **Error** level with the
+   employee number, so it lands in the server log next to the API's own errors. `GET api/admin/client-logs?take=`
+   (1–200, newest first, with user name and employee number) is for administrators only (the `*` permission claim). The
+   notification dispatcher's pass purges rows older than `ClientLog.RetentionDays` (90). Tests:
+   `tests/Accommodation.Api.Tests/ClientLogTests.cs`.
+5. **Debug builds only** — More → Diagnostics offers "Provoke a screen error" (Blazor path) and "Crash the app"
+   (background-thread exception → AppDomain hook → the process ends) and shows the number of pending crash files.
+   Compiled out in Release. The "Send diagnostics" share-sheet row of the original design was not built: the upload covers it.
+6. **Free complements** (unchanged): Play Console → Android vitals and Xcode Organizer → Crashes for native crashes of
+   store/TestFlight/Custom-App builds; Windows Event Viewer → Application → .NET Runtime.
 
 ### 5.2 Version check and forced update
 
-The API knows what it accepts; the app asks at start-up and after each sign-in.
+1. **API side** — `Infrastructure/MobileAppOptions.cs`, section `MobileApp` (`MinimumVersion`, `LatestVersion`,
+   `DownloadUrl`, optional `Message`; defaults `1.0` / `1.0` / no link), exposed anonymously as `GET api/public/app-version`
+   in `Endpoints/PublicEndpoints.cs` with the same per-address rate limit as the QR form and returning `AppVersionDto`
+   (`Accommodation.Contracts/Public/PublicContracts.cs`). The options are read through `IOptionsMonitor`, so editing
+   `appsettings.Production.json` takes effect without restarting the API; `deploy/api.appsettings.Production.example.json`
+   carries the section. `DownloadUrl` is one address (the MDM portal, a store page or an `.appinstaller` URL): nothing
+   store-specific is assumed while CPC's fleet decision is open, and per-platform addresses can be added later without
+   touching the app's flow.
+2. **App side** — `Services/Device/AppVersionService.cs`. `Routes.razor` runs `CheckAsync()` on its first render (the
+   environment is known by then) and again after a server switch; the request uses the plain auth client with a
+   5-second budget. `AppInfo.Current.Version` is compared with `System.Version` parses of the answer (`"1"` counts as
+   `1.0`). Below `MinimumVersion` → `Nav.NavigateTo("/update-required")`: `Components/Pages/Account/UpdateRequired.razor`
+   on `LoginLayout` (no tab bar; the language and server pickers stay reachable because the wrong server is one reason to
+   land there) shows the message (`MobileApp:Message` or the app's default string), the installed and required
+   versions, "Update now" (opens `DownloadUrl` through `Launcher.Default.OpenAsync`; without a URL an "ask IT support"
+   hint) and "Check again"; a `RegisterLocationChangingHandler` refuses navigation elsewhere while the state is
+   UpdateRequired. Below `LatestVersion` only → `Components/Shared/UpdateBanner.razor` under the offline banner in
+   `MainLayout` ("Version X is available", Update now, dismiss); dismissing hides it for the rest of the day (`Preferences`).
+3. **Fail open when offline** — an unreachable API (offline, timeout, not our API) falls back to the last answer stored
+   in Preferences for the same server, and to "unknown" on a fresh install; only an answer that says "too old" blocks.
+   The comparison is always made against the version installed now, so an app updated while offline is not blocked by a
+   stale stored answer.
+4. **Pair it with the server contract** (unchanged): when a release of the API removes or changes an endpoint the old
+   app uses, raise `MinimumVersion` in the same deployment so old devices are told to update instead of failing on 404s.
+5. **Delivery of the update itself** (unchanged) is the distribution route of section 4.
+6. **Strings** are in both `SharedResource.resx` files (`UpdateRequired`, `UpdateRequiredText`, `InstalledVersion`,
+   `RequiredVersion`, `UpdateNow`, `UpdateNoLink`, `CheckAgain`, `UpdateAvailable`, `Dismiss`, `SomethingWentWrong`,
+   `SomethingWentWrongHint`, `Diagnostics`, `TestCrashBlazor`, `TestCrashProcess`, `TestCrashHint`, `PendingCrashFiles`).
 
-1. **API side**: a `MobileApp` section in `appsettings.Production.json` (per environment), e.g.
-   `{ "MinimumVersion": "1.0", "LatestVersion": "1.0", "Message": "...", "DownloadUrl": { "android": "...", "ios": "...", "windows": "..." } }`,
-   exposed anonymously as `GET api/public/app-version` next to the QR endpoints in `Endpoints/PublicEndpoints.cs`
-   (same rate limit), returning an `AppVersionDto` added to `Accommodation.Contracts/Public/PublicContracts.cs`.
-   Changing the value is a configuration change on the API, no redeploy of the app.
-2. **App side**: `AppInfo.Current.Version` (from `ApplicationDisplayVersion`) is compared with `System.Version`.
-   Below `MinimumVersion` → navigate to a blocking page `/update-required` (its own layout like `LoginLayout`, no tab
-   bar) with the message and a button that opens `DownloadUrl` for the platform through `Launcher.Default.OpenAsync`
-   (the MDM portal, the Play/App Store page, or the `.appinstaller` URL). Below `LatestVersion` → a dismissible banner
-   on Home. Strings go in both `SharedResource.resx` files like every other message.
-3. **Fail open when offline**: the field app must work without a connection, so an unreachable API skips the check and
-   the last answer (kept in `Preferences`) is used; a *successful* answer that says "too old" is what blocks.
-4. **Pair it with the server contract**: when a release of the API removes or changes an endpoint the old app uses, raise
-   `MinimumVersion` in the same deployment so old devices are told to update instead of failing on 404s.
-5. **Delivery of the update itself** is the distribution route of section 4: MDM push (required app), managed Play
-   auto-update, TestFlight/Custom App update, Intune supersedence or App Installer polling on Windows.
+### 5.3 Verified on 8 December 2026 (Windows Debug build, a local API on a scratch database)
+
+- `MobileApp:MinimumVersion=2.0` → the app opens on `/update-required` with "Installed version 1.0.0.1 (1) / Required
+  version 2.0" and the default message; a Blazor-intercepted link to `/login` is refused; after the value is lowered to
+  `1.0` in the API's settings file (picked up without a restart), "Check again" returns to sign-in.
+- `MobileApp:LatestVersion=1.5` → after sign-in, Home shows "Version 1.5 is available / Update now"; dismissing removes it.
+- More → Diagnostics → "Provoke a screen error" → "Something went wrong" inside the layout and a `[Blazor]` crash file;
+  "Crash the app" → the process ends and an `[AppDomain]` crash file exists. On the next start both files were posted
+  (`202 Accepted`), deleted on the device, logged by the API at Error level with `EMP1001 (Ali Hassan)`, device model,
+  OS version and screen, and listed by `GET api/admin/client-logs`; a technician asking for the list gets 403.
+- API stopped → the app starts to Home from its cache; nothing blocks.
+- Not verified in this pass: the Android and iOS hooks (no device build), `Launcher` opening a real portal address,
+  and a stored "too old" answer blocking while offline.
 
 ## 6. What CPC must decide (open decision 6 — options, not choices)
 
@@ -268,7 +308,8 @@ Run on the first device of each platform before any wider roll-out; tick and dat
 8. **Token refresh**: leave the app signed in for longer than `Jwt:AccessTokenMinutes` (60) and use it again; no re-login.
 9. **Switch server** to Production (when it exists): confirmation sheet, sign-out, caches gone, sign-in page shows
    `Server: Production`; switch back for the pilot.
-10. **Crash and update**: force a crash on the staging device once the hooks of section 5.1 exist and confirm the log
-    arrives; set `MobileApp:MinimumVersion` above the installed version on staging and confirm the forced-update page.
+10. **Crash and update**: force a crash on the staging device (a Debug build has More → Diagnostics; a Release build
+    needs a real fault) and, after the next start, confirm the row in `GET api/admin/client-logs`; set
+    `MobileApp:MinimumVersion` above the installed version on staging and confirm the forced-update page (section 5).
 11. **Record**: device model and OS version, app version and build, environment, MDM enrolment status, who holds the
     signing material, the date — in the UAT log for phase 11.

@@ -1,0 +1,32 @@
+@implements IDisposable
+@inject AppVersionService Versions
+@inject IStringLocalizer<SharedResource> L
+
+@* "A newer version exists" (at or above the minimum, below MobileApp:LatestVersion). Dismissed for the rest of the day. *@
+@if (Versions.ShouldShowBanner && Versions.Answer is { } answer)
+{
+    <div class="offline-banner update-banner" role="status">
+        <i class="bi bi-arrow-up-circle" aria-hidden="true"></i>
+        <span>@string.Format(L["UpdateAvailable"], answer.LatestVersion)</span>
+        <span class="ms-auto d-flex align-items-center gap-2">
+            @if (Uri.TryCreate(answer.DownloadUrl, UriKind.Absolute, out var url))
+            {
+                <button type="button" class="btn btn-link btn-sm p-0 fw-semibold" @onclick="() => OpenAsync(url)">@L["UpdateNow"]</button>
+            }
+            <button type="button" class="btn btn-link btn-sm p-0" @onclick="Versions.DismissBanner" aria-label="@L["Dismiss"]"><i class="bi bi-x-lg" aria-hidden="true"></i></button>
+        </span>
+    </div>
+}
+
+@code {
+    protected override void OnInitialized() => Versions.Changed += OnChanged;
+
+    private void OnChanged() => _ = InvokeAsync(StateHasChanged);
+
+    private static async Task OpenAsync(Uri url)
+    {
+        try { await Launcher.Default.OpenAsync(url); } catch { }
+    }
+
+    public void Dispose() => Versions.Changed -= OnChanged;
+}

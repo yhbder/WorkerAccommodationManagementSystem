@@ -1,5 +1,6 @@
 using System.Data;
 using System.Net;
+using System.Net.Http.Json;
 using Accommodation.Api.Data;
 using Accommodation.Contracts;
 using Accommodation.Contracts.Employers;
@@ -119,5 +120,90 @@ public sealed class ConcurrencyTests(ApiFactory factory)
         // The next command on this context reuses the same physical connection from the pool.
         var level = await db.Database.SqlQueryRaw<short>("SELECT CAST(transaction_isolation_level AS smallint) AS [Value] FROM sys.dm_exec_sessions WHERE session_id = @@SPID").SingleAsync();
         Assert.Equal(2, level);   // 2 = READ COMMITTED
+    }
+
+    [Fact]
+    public async Task A_serializable_transaction_disposed_without_commit_or_rollback_also_leaves_read_committed()
+    {
+        // An exception inside `await using var tx` ends the transaction by disposal: neither the commit nor the
+        // rollback event fires, so the reset has to happen when EF closes the connection.
+        using var scope = factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var strategy = db.Database.CreateExecutionStrategy();
+        await strategy.ExecuteAsync(async () =>
+        {
+            await using var tx = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable);
+            _ = await db.SystemSettings.CountAsync();
+        });
+
+        var level = await db.Database.SqlQueryRaw<short>("SELECT CAST(transaction_isolation_level AS smallint) AS [Value] FROM sys.dm_exec_sessions WHERE session_id = @@SPID").SingleAsync();
+        Assert.Equal(2, level);
+    }
+
+    [Fact]
+    public async Task An_approval_that_waited_for_a_concurrent_check_in_sees_the_bed_taken()
+    {
+        // The approval reads the movement with its target bed, then waits for the bed's lock while another
+        // transaction checks someone else into that bed. Once the lock is granted it must judge the bed as
+        // committed (occupied), not as it read it before waiting (available), or the bed changes hands silently.
+        var admin = await factory.AsAsync(TestUsers.Admin);
+        var faisal = await factory.AsAsync(TestUsers.Faisal);
+        var original = await admin.GetAsync<Accommodation.Contracts.Settings.SystemSettingsDto>("api/settings");
+        var bed = (await NewBedsAsync(faisal, 1)).Single();
+        var employer = await NewEmployerAsync(faisal);
+        var requested = await NewWorkerAsync(faisal, employer);
+        var other = await NewWorkerAsync(faisal, employer);
+        await PutSettingsAsync(admin, original, approveCheckIns: true);
+        try
+        {
+            using var request = await CheckInAsync(faisal, requested.Id, bed.Id);
+            var pending = await request.ReadAsync<MovementDto>();
+            Assert.Equal(MovementStatus.Requested, pending.Status);
+
+            await using var competing = new Microsoft.Data.SqlClient.SqlConnection(ApiFactory.ConnectionString);
+            await competing.OpenAsync();
+            await using var tx = (Microsoft.Data.SqlClient.SqlTransaction)await competing.BeginTransactionAsync();
+            await using (var take = new Microsoft.Data.SqlClient.SqlCommand(
+                "UPDATE [Beds] SET [Status] = N'Occupied', [WorkerId] = @w WHERE [Id] = @b; SELECT @@SPID;", competing, tx))
+            {
+                take.Parameters.AddWithValue("@w", other.Id);
+                take.Parameters.AddWithValue("@b", bed.Id);
+                var spid = Convert.ToInt32(await take.ExecuteScalarAsync());
+
+                var approval = admin.PostAsync($"api/movements/{pending.Id}/approve", new DecideMovementRequest("ok"), Guid.NewGuid().ToString());
+                await WaitUntilBlockedByAsync(spid);
+                await tx.CommitAsync();
+
+                using var approved = await approval;
+                Assert.Equal(HttpStatusCode.Conflict, approved.StatusCode);
+            }
+
+            Assert.Equal(other.Id, (await faisal.SnapshotAsync((await faisal.BuildingAsync("B2")).Id)).Beds.Single(b => b.Id == bed.Id).WorkerId);
+            Assert.Null((await faisal.GetAsync<WorkerDto>($"api/workers/{requested.Id}")).BedId);
+            using var cancel = await faisal.PostAsync($"api/movements/{pending.Id}/cancel", new DecideMovementRequest("test"), Guid.NewGuid().ToString());
+        }
+        finally { await PutSettingsAsync(admin, original, original.ApproveCheckIns); }
+    }
+
+    private static async Task PutSettingsAsync(HttpClient admin, Accommodation.Contracts.Settings.SystemSettingsDto s, bool approveCheckIns)
+    {
+        using var resp = await admin.PutAsJsonAsync("api/settings", new Accommodation.Contracts.Settings.SaveSystemSettingsRequest(s.ApproveReservations, approveCheckIns,
+            s.ApproveTransfers, s.ApproveCheckOuts, s.ApproveMoveOuts, s.ReservationExpiryHours, s.OverContractPolicy, s.ContractExpiryWarningDays), ApiTestClient.Json);
+        Assert.Equal(HttpStatusCode.OK, resp.StatusCode);
+    }
+
+    /// <summary>Waits until some request is blocked by <paramref name="spid"/>'s locks (the approval waiting for the bed).</summary>
+    private static async Task WaitUntilBlockedByAsync(int spid)
+    {
+        await using var probe = new Microsoft.Data.SqlClient.SqlConnection(ApiFactory.ConnectionString);
+        await probe.OpenAsync();
+        await using var cmd = new Microsoft.Data.SqlClient.SqlCommand("SELECT COUNT(*) FROM sys.dm_exec_requests WHERE blocking_session_id = @spid", probe);
+        cmd.Parameters.AddWithValue("@spid", spid);
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        while (Convert.ToInt32(await cmd.ExecuteScalarAsync()) == 0)
+        {
+            Assert.True(watch.Elapsed < TimeSpan.FromSeconds(15), "The approval never waited for the bed lock.");
+            await Task.Delay(50);
+        }
     }
 }

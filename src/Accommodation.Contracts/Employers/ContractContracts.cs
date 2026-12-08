@@ -62,6 +62,8 @@ public sealed class ContractFilter
     public bool IncludeInactive { get; set; }
     /// <summary>Only contracts ending within this many days (and not yet expired).</summary>
     public int? ExpiringWithinDays { get; set; }
+    /// <summary>Only contracts ending within the configured warning window (Settings › Contract expiry warning days).</summary>
+    public bool ExpiringOnly { get; set; }
     public int Skip { get; set; }
     public int Take { get; set; } = 25;
 
@@ -71,6 +73,7 @@ public sealed class ContractFilter
         if (EmployerId is not null) parts.Add($"employerId={EmployerId}");
         if (IncludeInactive) parts.Add("includeInactive=true");
         if (ExpiringWithinDays is not null) parts.Add($"expiringWithinDays={ExpiringWithinDays}");
+        if (ExpiringOnly) parts.Add("expiringOnly=true");
         parts.Add($"skip={Skip}");
         parts.Add($"take={Take}");
         return string.Join('&', parts);

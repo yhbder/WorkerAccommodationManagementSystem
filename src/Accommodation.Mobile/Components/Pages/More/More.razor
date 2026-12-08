@@ -5,6 +5,7 @@
 @inject SyncQueue Sync
 @inject IPreferences Prefs
 @inject ApiEnvironmentService Env
+@inject CrashReporter Crashes
 @inject NavigationManager Nav
 @inject IStringLocalizer<SharedResource> L
 
@@ -65,6 +66,24 @@
     </div>
 </AuthorizeView>
 
+@if (IsDebugBuild)
+{
+    @* Debug builds only (compiled out in Release): provoke the two crash paths to check the crash file and its upload. *@
+    <div class="list-section">@L["Diagnostics"]</div>
+    <div class="list">
+        <ListItem OnClick="ThrowInBlazor" ShowChevron="false">
+            <Leading><span class="avatar"><i class="bi bi-bug"></i></span></Leading>
+            <Primary>@L["TestCrashBlazor"]</Primary>
+            <Secondary>@L["TestCrashHint"] · @L["PendingCrashFiles"]: @Crashes.PendingCount()</Secondary>
+        </ListItem>
+        <ListItem OnClick="CrashProcess" ShowChevron="false">
+            <Leading><span class="avatar"><i class="bi bi-exclamation-octagon"></i></span></Leading>
+            <Primary>@L["TestCrashProcess"]</Primary>
+            <Secondary>@L["TestCrashHint"]</Secondary>
+        </ListItem>
+    </div>
+}
+
 <div class="list-section">@L["PendingOperations"]</div>
 <div class="list">
     <ListItem Href="/more/sync">
@@ -119,4 +138,18 @@
         await Account.LogoutAsync();
         Nav.NavigateTo("/login", replace: true);
     }
+
+    // ---- Diagnostics (Debug builds only) -------------------------------------------------------
+#if DEBUG
+    private const bool IsDebugBuild = true;
+#else
+    private const bool IsDebugBuild = false;
+#endif
+
+    /// <summary>A Blazor event-handler exception: contained by the layout's CrashBoundary, recorded as a crash file.</summary>
+    private void ThrowInBlazor() => throw new InvalidOperationException("Test crash provoked from More > Diagnostics (Blazor event handler).");
+
+    /// <summary>A real process crash: an exception on a thread nobody observes reaches AppDomain.UnhandledException and ends the app.</summary>
+    private static void CrashProcess() =>
+        new Thread(() => throw new InvalidOperationException("Test crash provoked from More > Diagnostics (background thread).")) { IsBackground = true }.Start();
 }

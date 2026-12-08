@@ -1,7 +1,7 @@
 @inject ApiEnvironmentService Env
 @inject IAccountService Account
 @inject AuthSession Session
-@inject SyncQueue Sync
+@inject LocalDb Db
 @inject ToastService Toasts
 @inject NavigationManager Nav
 @inject IStringLocalizer<SharedResource> L
@@ -60,7 +60,8 @@
     private async Task Choose(ApiEnvironment e)
     {
         if (e.Name == Env.Current.Name) { await OnOpenChangedAsync(false); return; }
-        try { _pending = await Sync.PendingCountAsync(); } catch { _pending = 0; }
+        // Every queue on the device is deleted, including one left by a user who has signed out since.
+        try { _pending = await Db.PendingOnDeviceAsync(); } catch { _pending = 0; }
         _target = e;
     }
 
@@ -71,10 +72,17 @@
         try
         {
             // 1. Sign out against the *old* server (clients still point at it): revokes the refresh token, clears SecureStorage.
-            if (!string.IsNullOrEmpty(await Session.GetAccessTokenAsync())) await Account.LogoutAsync();
+            //    Keyed on the refresh token: that is what the server revokes, and it outlives an expired access token.
+            if (!string.IsNullOrEmpty(await Session.GetRefreshTokenAsync())) await Account.LogoutAsync();
             // 2. Wipe caches + queue, forget the building, persist the choice; every later request goes to the new server.
             await Env.SwitchAsync(_target.Name);
             Toasts.Success(string.Format(L["ServerSwitched"], L[$"Server.{_target.Name}"]));
+        }
+        catch (Exception)
+        {
+            // Signed out, but the cache could not be wiped (a file still open): stay on the old server rather than
+            // pointing the app at a new one with the old server's data, and say so instead of crashing the page.
+            Toasts.Error(L["SwitchServerFailed"]);
         }
         finally { _busy = false; }
         _target = null;

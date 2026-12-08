@@ -418,7 +418,9 @@ public static class PreventiveMaintenanceEndpoints
         db.MaintenanceRequests.Add(mr);
         o.MaintenanceRequestId = mr.Id;
         o.MaintenanceRequest = mr;
-        await SaveWithNumberAsync(db, mr, now, ct);
+        // The year's MR counter, like every other maintenance request: reading the highest number here and adding one
+        // would hand out a number the counter has already reserved for an import or a concurrent request.
+        await MaintenanceEndpoints.SaveWithNumberAsync(db, [mr], now, ct);
 
         if (request.AttachmentIds is { Count: > 0 })
         {
@@ -433,20 +435,6 @@ public static class PreventiveMaintenanceEndpoints
         return Results.Created($"/api/maintenance/{mr.Id}", mr.ToDto(photos, storage, now));
     }
 
-    /// <summary>Same numbering as MaintenanceEndpoints (MR-yyyy-nnnn); a collision under concurrent inserts is retried.</summary>
-    private static async Task SaveWithNumberAsync(AppDbContext db, MaintenanceRequest mr, DateTimeOffset now, CancellationToken ct)
-    {
-        var prefix = $"MR-{now.Year}-";
-        for (var attempt = 0; attempt < 5; attempt++)
-        {
-            var last = await db.MaintenanceRequests.Where(r => r.Number.StartsWith(prefix))
-                .Select(r => r.Number).OrderByDescending(n => n).FirstOrDefaultAsync(ct);
-            var next = last is null ? 1 : int.Parse(last[prefix.Length..]) + 1;
-            mr.Number = $"{prefix}{next:0000}";
-            try { await db.SaveChangesAsync(ct); return; }
-            catch (DbUpdateException) when (attempt < 4) { /* number taken by a concurrent insert: retry */ }
-        }
-    }
 
     // ---- Mapping --------------------------------------------------------------------------------
 

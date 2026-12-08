@@ -47,7 +47,7 @@
                 <div class="col-sm-6 col-xl-3"><Kpi Icon="bi-tools" IconClass="bg-warning-subtle text-warning-emphasis" Value="@N(d.BedsUnderMaintenance)" Label="@L["Dashboard.BedsUnderMaintenance"]" /></div>
                 <div class="col-sm-6 col-xl-3"><Kpi Icon="bi-wrench-adjustable" IconClass="bg-warning-subtle text-warning-emphasis" Value="@N(d.OpenMaintenanceRequests)" Label="@L["Dashboard.OpenMaintenanceRequests"]" Hint="@($"{L["Dashboard.OverdueMaintenanceRequests"]}: {N(d.OverdueMaintenanceRequests)}")" /></div>
                 <div class="col-sm-6 col-xl-3"><Kpi Icon="bi-box-arrow-right" IconClass="bg-secondary-subtle text-secondary-emphasis" Value="@N(d.WorkersExpectedToCheckOut)" Label="@L["Dashboard.WorkersExpectedToCheckOut"]" /></div>
-                <div class="col-sm-6 col-xl-3"><Kpi Icon="bi-file-earmark-text" IconClass="bg-danger-subtle text-danger-emphasis" Value="@N(d.ContractsNearingExpiry)" Label="@L["Dashboard.ContractsNearingExpiry"]" /></div>
+                <div class="col-sm-6 col-xl-3"><Kpi Icon="bi-file-earmark-text" IconClass="bg-danger-subtle text-danger-emphasis" Value="@N(d.ContractsNearingExpiry)" Label="@L["Dashboard.ContractsNearingExpiry"]" Hint="@string.Format(L["Dashboard.WithinDays"], d.ContractExpiryWarningDays)" /></div>
                 @if (string.IsNullOrEmpty(_buildingCode))
                 {
                     <div class="col-sm-6 col-xl-3"><Kpi Icon="bi-clipboard-check" Value="@N(d.ContractedBeds)" Label="@L["Dashboard.ContractedBeds"]" /></div>

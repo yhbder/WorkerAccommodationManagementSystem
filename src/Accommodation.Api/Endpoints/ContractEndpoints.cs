@@ -24,7 +24,7 @@ public static class ContractEndpoints
     {
         var g = app.MapGroup("api/contracts").WithTags("Contracts");
         g.MapGet("", ListAsync).RequireAuthorization(View)
-            .WithSummary("Paged contracts with the employer's contracted vs. used beds; filters: employerId, includeInactive, expiringWithinDays, skip/take.");
+            .WithSummary("Paged contracts with the employer's contracted vs. used beds; filters: employerId, includeInactive, expiringWithinDays or expiringOnly (the configured warning window), skip/take.");
         g.MapGet("expiring", ExpiringAsync).RequireAuthorization(View)
             .WithSummary("Contracts ending within N days (default: the configured warning window), each with the workers it affects.");
         g.MapGet("{id:guid}", GetAsync).RequireAuthorization(View);
@@ -42,13 +42,16 @@ public static class ContractEndpoints
     private static IQueryable<EmployerContract> Loaded(AppDbContext db) =>
         db.EmployerContracts.AsNoTracking().Include(c => c.Employer).Include(c => c.Buildings).ThenInclude(b => b.Building);
 
-    private static async Task<IResult> ListAsync(Guid? employerId, bool? includeInactive, int? expiringWithinDays, int? skip, int? take,
+    private static async Task<IResult> ListAsync(Guid? employerId, bool? includeInactive, int? expiringWithinDays, bool? expiringOnly, int? skip, int? take,
         AppDbContext db, ContractService contracts, TimeProvider clock, CancellationToken ct)
     {
         var today = DateOnly.FromDateTime(clock.GetUtcNow().UtcDateTime);
         var q = Loaded(db);
         if (employerId is { } eid) q = q.Where(c => c.EmployerId == eid);
         if (includeInactive != true) q = q.Where(c => c.IsActive && c.EndDate >= today);
+        // expiringOnly=true means "within the configured warning window", the same window as the Expiring state
+        // and the dashboard tile, so the office never sees a different number than the badge.
+        if (expiringOnly == true && expiringWithinDays is null) expiringWithinDays = (await contracts.SettingsAsync(ct)).ContractExpiryWarningDays;
         if (expiringWithinDays is { } days)
         {
             var limit = today.AddDays(days);

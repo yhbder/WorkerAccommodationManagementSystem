@@ -78,7 +78,9 @@ builder.Services.AddOptions<JwtBearerOptions>(JwtBearerDefaults.AuthenticationSc
             ClockSkew = TimeSpan.FromSeconds(30)
         };
     });
-builder.Services.AddAuthorization();
+builder.Services.AddAuthorization(o =>
+    // Administrators only (the Administrator role carries the "*" permission claim): the field app's crash reports.
+    o.AddPolicy(ClientLogEndpoints.AdminPolicy, p => p.RequireAuthenticatedUser().RequireClaim(AppClaimTypes.Permission, AppClaimTypes.Wildcard)));
 builder.Services.AddSingleton<IAuthorizationPolicyProvider, PermissionPolicyProvider>();
 builder.Services.AddSingleton<IAuthorizationHandler, PermissionHandler>();
 
@@ -87,6 +89,8 @@ builder.Services.AddOptions<AttachmentOptions>().BindConfiguration(AttachmentOpt
 
 // --- Public QR form: anonymous, rate limited per client address ------------------------------
 builder.Services.AddOptions<PublicFormOptions>().BindConfiguration(PublicFormOptions.Section);
+// --- Field app version gate (GET api/public/app-version, same rate limit) and crash reports (POST api/client-logs) ---
+builder.Services.AddOptions<MobileAppOptions>().BindConfiguration(MobileAppOptions.Section);
 builder.Services.AddRateLimiter(o =>
 {
     o.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
@@ -259,6 +263,7 @@ app.MapMovements();
 app.MapContracts();
 app.MapSettings();
 app.MapPublic();
+app.MapClientLogs();
 
 app.Run();
 

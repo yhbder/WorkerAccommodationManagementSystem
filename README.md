@@ -1,5 +1,6 @@
 | API | `Email__Password` | SMTP password for the relay in `Email` (host, port, user and sender live in `appsettings.Production.json`). MFA codes, password resets, notifications and scheduled reports all go through it; with no host configured, mails are only written to `Email:PickupDirectory`. |
 | API | `Notifications__WebBaseUrl` | Public address of the office web app, used in e-mail links such as the password-reset link. Can also sit in `appsettings.Production.json`. |
+| API | `MobileApp__MinimumVersion`, `MobileApp__LatestVersion`, `MobileApp__DownloadUrl`, `MobileApp__Message` | Field-app version gate served by `GET api/public/app-version` (see `docs/mobile-distribution.md` section 5): below `MinimumVersion` the app blocks with its update page, below `LatestVersion` it shows a banner. Usually set in `appsettings.Production.json` (picked up without a restart); raise `MinimumVersion` in the deployment that changes an endpoint the old app uses. |
 | API | `AccessControl__ApiKey` | Bearer key for the access-control vendor API, once the platform is confirmed and the mode is switched to API in Settings. |
 # Workers' Accommodation Management System
 

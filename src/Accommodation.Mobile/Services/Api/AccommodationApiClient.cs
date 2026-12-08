@@ -1,6 +1,7 @@
 using Accommodation.Contracts.Auth;
 using Accommodation.Contracts.Common;
 using Accommodation.Contracts.Dashboard;
+using Accommodation.Contracts.Diagnostics;
 using Accommodation.Contracts.Inventory;
 using Accommodation.Contracts.Maintenance;
 using Accommodation.Contracts.Reports;
@@ -121,6 +122,18 @@ public sealed class AccommodationApiClient(HttpClient http, ApiEnvironmentServic
         }
         catch (HttpRequestException) { return ApiResult<ReportFile>.Offline(); }
         catch (TaskCanceledException) when (!ct.IsCancellationRequested) { return ApiResult<ReportFile>.Offline(); }
+    }
+
+    // ---- Diagnostics (crash files written by CrashReporter, posted on the next start) ----
+    public async Task<ApiResult<object>> PostClientLogAsync(ClientLogRequest report, CancellationToken ct = default)
+    {
+        try
+        {
+            using var resp = await http.PostAsJsonAsync("api/client-logs", report, ApiJson.Options, ct);
+            return await ApiResult<object>.FromAsync(resp, ct);
+        }
+        catch (HttpRequestException) { return ApiResult<object>.Offline(); }
+        catch (TaskCanceledException) when (!ct.IsCancellationRequested) { return ApiResult<object>.Offline(); }
     }
 
     // ---- Helpers ------------------------------------------------------------------

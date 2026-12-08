@@ -40,10 +40,13 @@ public sealed class WorkersReportBuilder(AppDbContext db, BuildingScope scope) :
         if (unassignedOnly) q = q.Where(x => x.b == null);
 
         // Sorted here, not in SQL: the sort over the joined rows cost an 81 MB memory grant per report (8 MB used).
+        // Workers without a bed come last (the SQL sort keyed them "~", which the database collation put first, not
+        // last as intended); names compare culture-aware but independent of the server's regional settings.
         var rows = (await q.ToListAsync(ct))
-            .OrderBy(x => x.b?.Room.Building.Code ?? "~", StringComparer.OrdinalIgnoreCase)
+            .OrderBy(x => x.b is null)
+            .ThenBy(x => x.b?.Room.Building.Code ?? "", StringComparer.OrdinalIgnoreCase)
             .ThenBy(x => x.b?.Room.Number ?? "", StringComparer.OrdinalIgnoreCase)
-            .ThenBy(x => x.w.FullName, StringComparer.CurrentCultureIgnoreCase).ToList();
+            .ThenBy(x => x.w.FullName, StringComparer.InvariantCultureIgnoreCase).ToList();
 
         var doc = new ReportDocument
         {

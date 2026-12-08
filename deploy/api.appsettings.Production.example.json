@@ -65,6 +65,14 @@
     "MigrateOnStartup": true
   },
 
+  "MobileApp": {
+    "_comment": "Field-app version gate, read by GET api/public/app-version at every app start. Below MinimumVersion the app blocks with the update page; below LatestVersion it shows a dismissible banner. Raise MinimumVersion in the same deployment that removes or changes an endpoint the old app uses. DownloadUrl is wherever CPC distributes the app (MDM portal, store page, .appinstaller address); Message is optional and replaces the app's default text.",
+    "MinimumVersion": "1.0",
+    "LatestVersion": "1.0",
+    "DownloadUrl": "https://accommodation.example.local/app",
+    "Message": ""
+  },
+
   "Seed": {
     "Enabled": false,
     "DemoData": false,

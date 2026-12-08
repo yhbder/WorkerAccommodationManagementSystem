@@ -1,5 +1,6 @@
 using Accommodation.Api.Auth;
 using Accommodation.Api.Data;
+using Accommodation.Api.Infrastructure;
 using Accommodation.Contracts;
 using Accommodation.Contracts.Dashboard;
 using Microsoft.EntityFrameworkCore;
@@ -16,10 +17,11 @@ public static class DashboardEndpoints
         return app;
     }
 
-    private static async Task<IResult> SummaryAsync(string? buildingCode, string? siteCode, Guid? employerId, AppDbContext db, BuildingScope scope, TimeProvider clock, CancellationToken ct)
+    private static async Task<IResult> SummaryAsync(string? buildingCode, string? siteCode, Guid? employerId, AppDbContext db, BuildingScope scope, ContractService contracts, TimeProvider clock, CancellationToken ct)
     {
         var now = clock.GetUtcNow();
         var today = DateOnly.FromDateTime(now.UtcDateTime);
+        var expiryWindow = (await contracts.SettingsAsync(ct)).ContractExpiryWarningDays;
 
         var buildings = scope.Apply(db.Buildings.AsNoTracking().Where(b => b.IsActive));
         if (!string.IsNullOrWhiteSpace(buildingCode))
@@ -55,7 +57,7 @@ public static class DashboardEndpoints
         var employers = db.Employers.AsNoTracking().Where(e => !byEmployer || e.Id == employerId);
         var contracted = wholeEstate ? await employers.SumAsync(e => e.ContractedBeds, ct) : 0;
         var nearingExpiry = wholeEstate
-            ? await employers.CountAsync(e => e.ContractEnd != null && e.ContractEnd >= today && e.ContractEnd <= today.AddDays(60), ct)
+            ? await employers.CountAsync(e => e.ContractEnd != null && e.ContractEnd >= today && e.ContractEnd <= today.AddDays(expiryWindow), ct)
             : 0;
 
         var total = perBuilding.Sum(b => b.Total);
@@ -80,7 +82,8 @@ public static class DashboardEndpoints
             OperationalCapacity: operational,
             ContractualGap: wholeEstate ? contracted - occupied : 0,
             Buildings: perBuilding.Select(b => new BuildingOccupancyDto(b.Code, b.Name, b.Total, b.Occupied,
-                Rate(b.Occupied, b.Total - b.Maintenance - b.OutOfService))).ToList()));
+                Rate(b.Occupied, b.Total - b.Maintenance - b.OutOfService))).ToList(),
+            ContractExpiryWarningDays: expiryWindow));
     }
 
     private static decimal Rate(int occupied, int capacity) =>

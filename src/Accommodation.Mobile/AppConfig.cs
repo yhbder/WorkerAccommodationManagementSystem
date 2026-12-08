@@ -32,6 +32,10 @@ public static class AppConfig
     public const string PrefShowHijri = "show_hijri";
     public const string PrefLastBuilding = "last_building";
     public const string PrefApiEnvironment = "api_environment";
+    /// <summary>Last answer of GET api/public/app-version, per server (suffix ":{environment}"); used when the API is unreachable.</summary>
+    public const string PrefAppVersionAnswer = "app_version_answer";
+    /// <summary>Day (yyyy-MM-dd) the "new version available" banner was dismissed; it comes back the next day.</summary>
+    public const string PrefUpdateBannerDismissed = "update_banner_dismissed";
 
     private static string? BuildMetadata(string key) =>
         typeof(AppConfig).Assembly.GetCustomAttributes<AssemblyMetadataAttribute>()

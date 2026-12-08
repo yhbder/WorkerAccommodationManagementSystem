@@ -37,6 +37,7 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
     public DbSet<ProcessedIdempotencyKey> ProcessedIdempotencyKeys => Set<ProcessedIdempotencyKey>();
     public DbSet<AuditEntry> AuditEntries => Set<AuditEntry>();
     public DbSet<NumberSequence> NumberSequences => Set<NumberSequence>();
+    public DbSet<ClientLog> ClientLogs => Set<ClientLog>();
 
     protected override void OnModelCreating(ModelBuilder b)
     {
@@ -256,5 +257,6 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
         b.ConfigureAssets();
         b.ConfigureNotifications();
         b.ConfigureAccessControl();
+        b.ConfigureClientLogs();
     }
 }

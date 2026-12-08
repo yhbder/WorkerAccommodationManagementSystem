@@ -114,6 +114,10 @@ public sealed class PdfRenderer : IReportRenderer
                     var row = AddRow(table, s.Footer, s, bold: true);
                     row.Shading.Color = HeaderFill;
                 }
+                // Never a header row alone at the foot of a page: keep it with up to two following rows. MigraDoc
+                // indexes past the table's end (ArgumentOutOfRangeException) when KeepWith reaches beyond the last
+                // row, which a one-row section or a last chunk of one row does.
+                table.Rows[0].KeepWith = Math.Min(2, table.Rows.Count - 1);
             }
         }
 
@@ -152,7 +156,6 @@ public sealed class PdfRenderer : IReportRenderer
 
         var header = table.AddRow();
         header.HeadingFormat = true;
-        header.KeepWith = 2; // never a header row alone at the foot of a page
         header.Shading.Color = HeaderFill;
         header.Format.Font.Bold = true;
         for (var i = 0; i < s.Columns.Count; i++) AddCell(header.Cells[i], s.Columns[i].Header, s.Columns[i]);

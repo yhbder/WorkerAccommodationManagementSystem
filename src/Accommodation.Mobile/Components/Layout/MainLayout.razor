@@ -5,6 +5,8 @@
 @inject ThemeService Theme
 @inject ViewportService Viewport
 @inject SyncQueue Sync
+@inject CrashReporter Crashes
+@inject NavigationManager Nav
 
 <div class="app-shell">
     @* >= md: icon rail; >= lg: full sidebar (CSS decides) *@
@@ -14,8 +16,17 @@
 
     <div class="app-column">
         <OfflineBanner />
+        <UpdateBanner />
         <main class="app-content">
-            @Body
+            @* A page that throws is contained here (layout and tab bar stay) and recorded for the next start's upload. *@
+            <CrashBoundary @ref="_errors">
+                <ChildContent>@Body</ChildContent>
+                <ErrorContent>
+                    <EmptyState Icon="bi-bug" Title="@L["SomethingWentWrong"]" Text="@L["SomethingWentWrongHint"]">
+                        <button type="button" class="btn btn-primary" @onclick="RecoverAsync">@L["Home"]</button>
+                    </EmptyState>
+                </ErrorContent>
+            </CrashBoundary>
         </main>
     </div>
 
@@ -36,6 +47,8 @@
 </div>
 
 @code {
+    private CrashBoundary? _errors;
+
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
         if (!firstRender) return;
@@ -44,5 +57,13 @@
         await Theme.ApplyAsync();
         await Viewport.InitAsync();
         _ = Sync.FlushAsync();            // no-op when nobody is signed in
+        _ = Crashes.UploadPendingAsync(); // crash files from the previous run; no-op when signed out or offline
+    }
+
+    /// <summary>Leaves the broken page: reset the boundary first, then go Home so the next render has fresh content.</summary>
+    private void RecoverAsync()
+    {
+        _errors?.Recover();
+        Nav.NavigateTo("/", replace: true);
     }
 }

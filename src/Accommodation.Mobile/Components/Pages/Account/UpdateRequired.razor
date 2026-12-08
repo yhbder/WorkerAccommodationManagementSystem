@@ -1,0 +1,79 @@
+@page "/update-required"
+@layout LoginLayout
+@implements IDisposable
+@inject AppVersionService Versions
+@inject NavigationManager Nav
+@inject IStringLocalizer<SharedResource> L
+
+@* Blocking page: the API said this version is below MobileApp:MinimumVersion. Same standalone layout as sign-in
+   (no tab bar; the language and server pickers stay reachable, because the wrong server is one reason to land here).
+   Navigation away is refused while the state is UpdateRequired; "Check again" re-asks the API. *@
+<div class="text-center">
+    <i class="bi bi-cloud-arrow-down-fill text-primary" style="font-size:3rem" aria-hidden="true"></i>
+    <h1 class="h4 mt-3 mb-2">@L["UpdateRequired"]</h1>
+    <p class="text-body-secondary">@(string.IsNullOrWhiteSpace(Versions.Answer?.Message) ? L["UpdateRequiredText"] : Versions.Answer!.Message)</p>
+    <div class="small text-body-secondary mb-4">
+        <div>@L["InstalledVersion"]: <span class="ltr fw-semibold">@AppInfo.Current.VersionString (@AppInfo.Current.BuildString)</span></div>
+        <div>@L["RequiredVersion"]: <span class="ltr fw-semibold">@Versions.Answer?.MinimumVersion</span></div>
+    </div>
+    @if (!string.IsNullOrWhiteSpace(Versions.Answer?.DownloadUrl))
+    {
+        <button type="button" class="btn btn-primary btn-lg w-100" @onclick="OpenDownloadAsync">
+            <i class="bi bi-download me-2" aria-hidden="true"></i>@L["UpdateNow"]
+        </button>
+    }
+    else
+    {
+        <div class="alert alert-light small">@L["UpdateNoLink"]</div>
+    }
+    <button type="button" class="btn btn-link w-100 mt-2" @onclick="CheckAgainAsync" disabled="@_busy">
+        @if (_busy) { <span class="spinner-border spinner-border-sm me-2"></span> }
+        @L["CheckAgain"]
+    </button>
+</div>
+
+@code {
+    private IDisposable? _lock;
+    private bool _busy;
+
+    protected override void OnInitialized()
+    {
+        if (Versions.State != AppVersionState.UpdateRequired)
+        {
+            Nav.NavigateTo("/", replace: true);           // opened by hand or after a successful re-check: nothing to block
+            return;
+        }
+        Versions.Changed += OnVersionChanged;
+        // Tab bar is absent, but the Android back gesture and typed routes could still leave: refuse while blocked.
+        _lock = Nav.RegisterLocationChangingHandler(ctx =>
+        {
+            if (Versions.State == AppVersionState.UpdateRequired && !ctx.TargetLocation.Contains("update-required", StringComparison.OrdinalIgnoreCase))
+                ctx.PreventNavigation();
+            return ValueTask.CompletedTask;
+        });
+    }
+
+    private async Task OpenDownloadAsync()
+    {
+        if (Uri.TryCreate(Versions.Answer?.DownloadUrl, UriKind.Absolute, out var url))
+        {
+            try { await Launcher.Default.OpenAsync(url); } catch { /* no handler for the scheme: nothing else to do here */ }
+        }
+    }
+
+    private async Task CheckAgainAsync()
+    {
+        _busy = true;
+        try { await Versions.CheckAsync(); }
+        finally { _busy = false; }
+        if (Versions.State != AppVersionState.UpdateRequired) Nav.NavigateTo("/", replace: true);
+    }
+
+    private void OnVersionChanged() => _ = InvokeAsync(StateHasChanged);
+
+    public void Dispose()
+    {
+        Versions.Changed -= OnVersionChanged;
+        _lock?.Dispose();
+    }
+}

@@ -32,7 +32,20 @@ public static class PublicEndpoints
         var g = app.MapGroup("api/public").WithTags("Public QR form").AllowAnonymous().RequireRateLimiting(RateLimitPolicy);
         g.MapGet("rooms/{token}", RoomAsync).WithSummary("Confirms the room behind a QR token: building, room, floor and bed codes.");
         g.MapPost("rooms/{token}/issues", ReportAsync).WithSummary("Reports a fault in the room; returns the request number as a receipt.");
+        g.MapGet("app-version", AppVersion).WithTags("Public QR form", "Client logs")
+            .WithSummary("Minimum and latest field-app version and where to get it (section MobileApp). The app checks at start-up; anonymous, same rate limit.");
         return app;
+    }
+
+    /// <summary>Read through IOptionsMonitor so a changed appsettings file takes effect without restarting the API.</summary>
+    private static IResult AppVersion(Microsoft.Extensions.Options.IOptionsMonitor<MobileAppOptions> options)
+    {
+        var o = options.CurrentValue;
+        return Results.Ok(new AppVersionDto(
+            string.IsNullOrWhiteSpace(o.MinimumVersion) ? "1.0" : o.MinimumVersion.Trim(),
+            string.IsNullOrWhiteSpace(o.LatestVersion) ? "1.0" : o.LatestVersion.Trim(),
+            string.IsNullOrWhiteSpace(o.DownloadUrl) ? null : o.DownloadUrl.Trim(),
+            string.IsNullOrWhiteSpace(o.Message) ? null : o.Message.Trim()));
     }
 
     private static async Task<IResult> RoomAsync(string token, AppDbContext db, CancellationToken ct)

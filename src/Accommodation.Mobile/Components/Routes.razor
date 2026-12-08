@@ -1,5 +1,10 @@
-﻿@inject IJSRuntime JS
+﻿@implements IDisposable
+@inject IJSRuntime JS
 @inject BackButtonBridge Back
+@inject NavigationManager Nav
+@inject AppVersionService Versions
+@inject CrashReporter Crashes
+@inject ApiEnvironmentService Env
 
 @* Hybrid: always interactive, no render modes. Authentication state is cascaded via AddCascadingAuthenticationState(). *@
 <Router AppAssembly="typeof(MauiProgram).Assembly">
@@ -30,9 +35,18 @@
 </Router>
 
 @code {
+    protected override void OnInitialized()
+    {
+        Crashes.LastScreen = Nav.ToBaseRelativePath(Nav.Uri);
+        Nav.LocationChanged += OnLocationChanged;
+        Env.Changed += OnEnvChanged;              // another server may accept other versions: ask it
+    }
+
     protected override void OnAfterRender(bool firstRender)
     {
         if (!firstRender) return;
+        // Version gate: the environment is known (ApiEnvironmentService is built), the API may not be reachable (fail open).
+        _ = CheckVersionAsync();
         // System back (Android): let the WebView decide - overlay, then history, else leave the app.
         Back.Handler = async () =>
         {
@@ -43,5 +57,24 @@
             });
             return handled;
         };
+    }
+
+    private async Task CheckVersionAsync()
+    {
+        try
+        {
+            if (await Versions.CheckAsync() == AppVersionState.UpdateRequired)
+                await InvokeAsync(() => Nav.NavigateTo("/update-required", replace: true));
+        }
+        catch { /* never let the gate take the app down */ }
+    }
+
+    private void OnLocationChanged(object? sender, LocationChangedEventArgs e) => Crashes.LastScreen = Nav.ToBaseRelativePath(e.Location);
+    private void OnEnvChanged() => _ = CheckVersionAsync();
+
+    public void Dispose()
+    {
+        Nav.LocationChanged -= OnLocationChanged;
+        Env.Changed -= OnEnvChanged;
     }
 }

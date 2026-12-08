@@ -262,7 +262,7 @@ Pass / Fail: ________  Tester: ____________________  Date: ____________
 
 ---
 
-### T03 — Contract expiry alert (60 days) with affected workers
+### T03 — Contract expiry alert (configurable window, 60 days by default) with affected workers
 
 **Purpose.** Contracts ending within the warning window (60 days in the proposal's scenario) are flagged, counted on
 the dashboard, notified to contract viewers, and the housed workers affected are listed.
@@ -278,7 +278,7 @@ contract's **End date [تاريخ الانتهاء]** to today + 30 days (`/cont
    (hint "Contracts ending within this window are flagged as expiring."). Save if changed.
 2. As EMP3001 open `/contracts`. *Expected:* KPI **Expiring soon [تنتهي قريباً]** ≥ 1; the contract row shows the
    badge **Expiring soon** and the line "n days left" in orange under its period.
-3. Switch on **Expiring only [التي تنتهي قريباً فقط]**. *Expected:* only contracts with ≤ 60 days left remain.
+3. Switch on **Expiring only [التي تنتهي قريباً فقط]**. *Expected:* only contracts ending within the configured window (60 days by default) remain.
 4. Press the people icon (**Housed workers [العمال المسكَّنون]**) on the row.
    *Expected:* dialog "Housed workers · &lt;employer&gt;" with the sentence "n worker(s) of this employer hold a bed or
    a reservation and are affected by contract &lt;number&gt;." and a table Employee number / Full name / Bed /
@@ -294,9 +294,10 @@ contract's **End date [تاريخ الانتهاء]** to today + 30 days (`/cont
 7. Report: `/reports` → **Employer contracts [عقود جهات العمل]** → parameter **Expiring within (days)** = 60 →
    **Format** XLSX → **Download**. *Expected:* the same contracts, with period, state and contracted vs occupied.
 
-*Note for the tester:* the dashboard tile and the **Expiring only** switch count a fixed 60-day window; the
-setting in step 1 drives the contract state badge and the notification sweep. With the setting at 60 all three agree.
-If the business wants a different window, record a defect so the two are aligned.
+*Note for the tester:* the setting in step 1 drives everything that says "expiring": the contract state badge, the
+notification sweep, the **Expiring only** switch and the dashboard tile, whose hint reads "Within N days" with the
+configured N. Change the setting to 10, reload the dashboard and the Contracts page, and confirm the count and the
+filtered list shrink accordingly before setting it back.
 
 | Checkpoint | Pass / Fail | Notes |
 |---|---|---|
@@ -402,9 +403,9 @@ Structure template (section 1.3). Make sure the two buildings are inside the sco
 6. Report: `/reports` → **Movements [الحركات]** → **Type** Transfer → PDF → **Download**. *Expected:* MV2 with its
    request, approval and execution trail.
 
-*Known caveat:* the movement number shown under the command's Trigger is a link to `/movements/{id}`; the web app has
-no page at that address (it opens "Page not found"). Open the movement from `/movements` using **Search** with its
-number instead, and log the link as a defect.
+The movement number shown under the command's Trigger links to `/movements/{id}`, which opens the Movements page with
+that movement's detail dialog (request, decision and execution trail) already open; the links in movement
+notifications open the same page.
 
 | Checkpoint | Pass / Fail | Notes |
 |---|---|---|
@@ -1150,6 +1151,6 @@ Known items to log at the start of UAT (found while writing this runbook from th
 
 | ID | T-case / step | Severity | Description | Status |
 |---|---|---|---|---|
-| D-000a | T05 step 5, T04 step 6, T07 step 4 | S3 | Links to `/movements/{id}` (from the access-command list and from movement notifications) open "Page not found": the web app has only `/movements`; the movement must be found through Search | New |
-| D-000b | T03 note | S3 | The dashboard tile "Contracts nearing expiry" and the Contracts page switch "Expiring only" use a fixed 60-day window regardless of the **Contract expiry warning (days)** setting | New |
-| D-000c | T15 step 7 | S3 | The report "Daily access grants and revokes" (and "Asset register") has no Arabic name in the Reports list; the API title is shown in both languages | New |
+| D-000a | T05 step 5, T04 step 6, T07 step 4 | S3 | Links to `/movements/{id}` (from the access-command list and from movement notifications) opened "Page not found" | Fixed before UAT (8 Dec 2026): the route opens the Movements page with the movement's detail dialog |
+| D-000b | T03 note | S3 | The dashboard tile "Contracts nearing expiry" and the Contracts page switch "Expiring only" used a fixed 60-day window regardless of the **Contract expiry warning (days)** setting | Fixed before UAT (8 Dec 2026): both follow the setting; the tile shows "Within N days" |
+| D-000c | T15 step 7 | S3 | The reports "Daily access grants and revokes" and "Asset register" had no Arabic name in the Reports list | Fixed before UAT (8 Dec 2026): names and hints added in both languages |

@@ -323,6 +323,9 @@ public sealed class NotificationDispatcher(IServiceScopeFactory scopes, IOptions
         var reports = await scope.ServiceProvider.GetRequiredService<ReportScheduleRunner>().RunDueAsync(now, ct);
         var emailed = await notifications.SendPendingEmailsAsync(now, 50, ct);
         if (notified + emailed + reports > 0) log.LogInformation("Notifications: {Notified} created, {Emailed} e-mailed, {Reports} scheduled report(s) sent", notified, emailed, reports);
+        // Same pass keeps the field app's crash-report table bounded (rows older than ClientLog.RetentionDays); one indexed delete, cheap when empty.
+        var purged = await Endpoints.ClientLogEndpoints.PurgeAsync(scope.ServiceProvider.GetRequiredService<AppDbContext>(), now, ct);
+        if (purged > 0) log.LogInformation("Client logs: {Purged} report(s) older than {Days} days purged", purged, ClientLog.RetentionDays);
         return (notified, emailed, reports);
     }
 }

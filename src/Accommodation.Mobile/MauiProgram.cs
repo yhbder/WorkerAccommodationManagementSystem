@@ -90,7 +90,15 @@ public static class MauiProgram
         builder.Services.AddScoped<ThemeService>();
         builder.Services.AddScoped<ViewportService>();
 
-        return builder.Build();
+        // --- Crash capture and version gate (docs/mobile-distribution.md section 5) -------------
+        // CrashReporter writes a file per unhandled exception and posts pending files on the next signed-in start;
+        // AppVersionService asks api/public/app-version at start and after a server switch (Routes.razor).
+        builder.Services.AddSingleton<CrashReporter>();
+        builder.Services.AddSingleton<AppVersionService>();
+
+        var app = builder.Build();
+        app.Services.GetRequiredService<CrashReporter>().Install();
+        return app;
     }
 
     /// <summary>

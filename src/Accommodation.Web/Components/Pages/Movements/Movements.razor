@@ -1,4 +1,5 @@
 @page "/movements"
+@page "/movements/{Id:guid}"
 @attribute [Authorize(Policy = "Movements.View")]
 @inject AccommodationApiClient Api
 @inject IStringLocalizer<SharedResource> L
@@ -132,11 +133,24 @@ else
     private BulkMovementDialog? _bulk;
     private MovementDetail? _detail;
 
+    /// <summary>Set by the /movements/{id} route (notification and access-control links): opens that movement's detail over the list.</summary>
+    [Parameter] public Guid? Id { get; set; }
+    private Guid? _opened;
+
     protected override async Task OnInitializedAsync()
     {
         _buildings = await Api.GetMyBuildingsAsync();
         _employers = await Api.GetEmployersAsync();
         await LoadAsync();
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (Id is { } id && _opened != id && _detail is not null)
+        {
+            _opened = id;
+            await _detail.OpenAsync(id);
+        }
     }
 
     private async Task LoadAsync()

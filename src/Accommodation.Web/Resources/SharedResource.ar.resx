@@ -92,6 +92,7 @@
   <data name="Dashboard.BedsUnderMaintenance" xml:space="preserve"><value>أسرّة تحت الصيانة</value></data>
   <data name="Dashboard.OccupancyRate" xml:space="preserve"><value>نسبة الإشغال</value></data>
   <data name="Dashboard.ContractsNearingExpiry" xml:space="preserve"><value>عقود تقارب الانتهاء</value></data>
+  <data name="Dashboard.WithinDays" xml:space="preserve"><value>خلال {0} يوماً</value></data>
   <data name="Dashboard.WorkersExpectedToCheckOut" xml:space="preserve"><value>مغادرات متوقعة (30 يومًا)</value></data>
   <data name="Dashboard.OpenMaintenanceRequests" xml:space="preserve"><value>طلبات صيانة مفتوحة</value></data>
   <data name="Dashboard.OverdueMaintenanceRequests" xml:space="preserve"><value>طلبات متأخرة</value></data>
@@ -227,6 +228,10 @@
   <data name="Report.inventory-discrepancies.Hint" xml:space="preserve"><value>تقارير الجرد خلال فترة مع بنود الفروقات</value></data>
   <data name="Report.workers" xml:space="preserve"><value>سجل العمال</value></data>
   <data name="Report.workers.Hint" xml:space="preserve"><value>العمال النشطون مع جهة العمل والمبنى والغرفة والسرير</value></data>
+  <data name="Report.assets" xml:space="preserve"><value>سجل الأصول</value></data>
+  <data name="Report.assets.Hint" xml:space="preserve"><value>المعدات لكل مبنى وغرفة مع الحالة وتكلفة الشراء والضمان وتكلفة الصيانة التصحيحية</value></data>
+  <data name="Report.access-control-daily" xml:space="preserve"><value>منح وإلغاء صلاحيات الدخول اليومية</value></data>
+  <data name="Report.access-control-daily.Hint" xml:space="preserve"><value>أوامر التحكم بالدخول الصادرة في يوم محدد لكل مبنى: المنح والإلغاء وحالتها، لمكتب الأمن</value></data>
   <data name="Param.buildingCode" xml:space="preserve"><value>المبنى</value></data>
   <data name="Param.status" xml:space="preserve"><value>الحالة</value></data>
   <data name="Param.overdue" xml:space="preserve"><value>المتأخرة فقط</value></data>

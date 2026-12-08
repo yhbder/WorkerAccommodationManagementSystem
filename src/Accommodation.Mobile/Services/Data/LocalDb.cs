@@ -168,6 +168,23 @@ public sealed class LocalDb : IDisposable
     }
 
     /// <summary>
+    /// Unsent operations in every user's cache on this device, not only the signed-in user's: a user who signed
+    /// out keeps their queue until they sign in again, and <see cref="DeleteAllAsync"/> deletes it too.
+    /// </summary>
+    public async Task<int> PendingOnDeviceAsync()
+    {
+        var total = 0;
+        foreach (var f in Directory.EnumerateFiles(FileSystem.AppDataDirectory, "accommodation-*.db3"))
+        {
+            var c = new SQLiteAsyncConnection(f, SQLiteOpenFlags.ReadOnly);
+            try { total += await c.ExecuteScalarAsync<int>($"SELECT COUNT(*) FROM {nameof(PendingOperation)}"); }
+            catch (SQLiteException) { /* no queue table yet, or unreadable: nothing countable */ }
+            finally { await c.CloseAsync(); }
+        }
+        return total;
+    }
+
+    /// <summary>
     /// Closes the open connection and deletes every user's cache and pending operations on this device.
     /// Used when the app is pointed at another server: ids, snapshots and queued writes belong to the old one.
     /// </summary>

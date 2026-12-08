@@ -14,7 +14,8 @@ namespace Accommodation.Api.Tests;
 /// </summary>
 public sealed class ApiFactory : WebApplicationFactory<Program>
 {
-    public const string DatabaseName = "CpcAccommodation_Tests";
+    /// <summary>Overridable so two test runs on one machine (a review next to a feature branch) never share a database.</summary>
+    public static readonly string DatabaseName = Environment.GetEnvironmentVariable("ACCOMMODATION_TEST_DB") is { Length: > 0 } name ? name : "CpcAccommodation_Tests";
     public static readonly string ConnectionString =
         $"Server=(localdb)\\MSSQLLocalDB;Database={DatabaseName};Trusted_Connection=True;MultipleActiveResultSets=true;TrustServerCertificate=True";
 

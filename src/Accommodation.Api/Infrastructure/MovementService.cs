@@ -164,7 +164,13 @@ public sealed class MovementService(AppDbContext db, BuildingScope scope, Contra
             var candidates = await db.Beds.AsNoTracking()
                 .Where(b => b.Status == BedStatus.Reserved && b.ReservedUntil != null && b.ReservedUntil < now).Select(b => b.Id).ToListAsync(ct);
             if (candidates.Count == 0) return 0;
-            // A check-in may be consuming one of these reservations right now: lock the beds, then re-read them.
+            // A check-in may be consuming one of these reservations right now: lock, then re-read. The reservation
+            // movements are locked before the beds (the fixed order): a cancel holds its movement and then waits for
+            // the bed, so taking the bed first and the movement at save deadlocked expiry against a cancel.
+            var reservationIds = await db.Movements.AsNoTracking()
+                .Where(m => m.Type == MovementType.Reservation && m.Status == MovementStatus.Executed && m.ToBedId != null && candidates.Contains(m.ToBedId.Value))
+                .Select(m => m.Id).ToListAsync(ct);
+            await LockAsync("Movements", reservationIds, ct);
             await LockAsync("Beds", candidates, ct);
             var beds = await db.Beds.Where(b => candidates.Contains(b.Id) && b.Status == BedStatus.Reserved && b.ReservedUntil != null && b.ReservedUntil < now).ToListAsync(ct);
             if (beds.Count == 0) return 0;
@@ -258,7 +264,17 @@ public sealed class MovementService(AppDbContext db, BuildingScope scope, Contra
     private async Task<Context> LoadAndCheckAsync(Movement m, CancellationToken ct)
     {
         await LockWorkersAndBedsAsync([m.WorkerId], m.ToBedId is { } toBed ? [toBed] : [], ct);
-        var worker = await db.Workers.Include(w => w.Employer).FirstOrDefaultAsync(w => w.Id == m.WorkerId, ct)
+        // An approval loads the movement with its worker and beds before these locks; a movement that committed
+        // while we waited has changed them since, and the queries below would hand back those tracked (stale)
+        // instances unchanged. Re-read them now that the locks are held.
+        var stale = db.ChangeTracker.Entries().Where(e => e.State == EntityState.Unchanged && e.Entity switch
+        {
+            Worker w => w.Id == m.WorkerId,
+            Bed b => b.Id == m.ToBedId || b.Id == m.FromBedId || b.WorkerId == m.WorkerId || b.ReservedForWorkerId == m.WorkerId,
+            _ => false
+        }).ToList();
+        foreach (var entry in stale) await entry.ReloadAsync(ct);
+        var worker =await db.Workers.Include(w => w.Employer).FirstOrDefaultAsync(w => w.Id == m.WorkerId, ct)
                      ?? throw ApiProblemException.NotFound("Worker not found");
         var current = await db.Beds.Include(b => b.Room).ThenInclude(r => r.Building).FirstOrDefaultAsync(b => b.WorkerId == worker.Id, ct);
         Bed? target = null;

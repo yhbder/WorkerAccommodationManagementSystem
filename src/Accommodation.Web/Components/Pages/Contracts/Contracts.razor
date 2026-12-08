@@ -194,7 +194,7 @@ else
     {
         _filter.EmployerId = Guid.TryParse(_employerId, out var id) ? id : null;
         _filter.IncludeInactive = _includeInactive;
-        _filter.ExpiringWithinDays = _expiringOnly ? 60 : null;
+        _filter.ExpiringOnly = _expiringOnly;   // the API applies the configured warning window
         _result = await Api.GetContractsAsync(_filter);
     }
 

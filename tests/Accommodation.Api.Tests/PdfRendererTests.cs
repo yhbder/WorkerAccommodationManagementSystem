@@ -62,4 +62,24 @@ public sealed class PdfRendererTests
         Assert.Equal(1, PageCount(pdf));
         Assert.True(pdf.Length > 1000);
     }
+
+    /// <summary>
+    /// Chunk edges: a one-row table (the header keeps with two rows that are not there), a last chunk of one row,
+    /// and a footer that lands alone in the last chunk. Each must render, not throw.
+    /// </summary>
+    [Theory]
+    [InlineData(1, false)]
+    [InlineData(1, true)]
+    [InlineData(120, false)]
+    [InlineData(120, true)]
+    [InlineData(121, false)]
+    [InlineData(121, true)]
+    [InlineData(241, true)]
+    public void Tables_render_at_every_chunk_boundary(int rows, bool footer)
+    {
+        var doc = Roster(rows);
+        if (footer) doc.Sections[0].Footer = ["Total", rows, null, null, null, null, null, null, null, null];
+        var pdf = new PdfRenderer().Render(doc);
+        Assert.InRange(PageCount(pdf), 1, rows / 20 + 2);
+    }
 }

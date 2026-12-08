@@ -84,12 +84,13 @@ public sealed class ApiBaseAddressHandler(ApiEnvironmentService env) : Delegatin
     protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
     {
         var current = env.BaseAddress;
-        if (request.RequestUri is { IsAbsoluteUri: true } uri && !current.IsBaseOf(uri))
+        if (request.RequestUri is { IsAbsoluteUri: true } uri && !current.IsBaseOf(uri)
+            && env.All.Select(e => e.BaseAddress).FirstOrDefault(b => b.IsBaseOf(uri)) is { } old)
         {
-            // Built against another environment's base: keep the route, replace the base.
-            var old = env.All.Select(e => e.BaseAddress).FirstOrDefault(b => b.IsBaseOf(uri));
-            var relative = old is null ? uri.PathAndQuery.TrimStart('/') : old.MakeRelativeUri(uri).ToString();
-            request.RequestUri = new Uri(current, relative);
+            // Built against another environment's base: keep the route, replace the base. An absolute address on
+            // any other host was meant for that host and is left alone (rewriting it would send it, with the
+            // bearer token added further in, to the API instead).
+            request.RequestUri = new Uri(current, old.MakeRelativeUri(uri).ToString());
         }
         return base.SendAsync(request, ct);
     }

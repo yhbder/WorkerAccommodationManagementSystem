@@ -349,7 +349,7 @@ counts) are refused with 409.
 
 | Method | Route | Permission | Purpose |
 |---|---|---|---|
-| GET | `api/contracts` | `Contracts.View` | Contracts with contracted vs used beds (`employerId`, `includeInactive`, `expiringWithinDays`) |
+| GET | `api/contracts` | `Contracts.View` | Contracts with contracted vs used beds (`employerId`, `includeInactive`, `expiringWithinDays`, or `expiringOnly=true` for the configured warning window) |
 | GET | `api/contracts/expiring` | `Contracts.View` | Contracts ending within N days (default: configured window, 60) with the affected workers |
 | GET | `api/contracts/{id}` | `Contracts.View` | One contract |
 | POST *idem* / PUT | `api/contracts`, `api/contracts/{id}` | `Contracts.Edit` | Create / update |
@@ -381,6 +381,7 @@ counts) are refused with 409.
 | POST / GET | `api/attachments`, `api/attachments/{id}` | auth | Upload a photo (base64) / read metadata |
 | GET | `api/public/rooms/{token}` | anonymous, rate limited | Confirm the room behind a QR code |
 | POST | `api/public/rooms/{token}/issues` | anonymous, rate limited | Report a fault; returns the request number |
+| GET | `api/public/app-version` | anonymous, rate limited | Minimum and latest field-app version, download link and message (`MobileApp` section); the app blocks below the minimum and shows a banner below the latest |
 
 ### Preventive maintenance (`Endpoints/PreventiveMaintenanceEndpoints.cs`)
 
@@ -444,6 +445,8 @@ Reports (`src/Accommodation.Api/Reports/Builders/`): `occupancy`, `workers` (`Wo
 | PUT | `api/admin/users/{id}/roles`, `/buildings`, `/active`, `/password` | `Users.Edit` | Roles (Administrator needs `*`), building access (inside caller's scope), suspend/activate, reset password |
 | GET | `api/admin/users/{id}/audit` | `Users.View` | A user's audit history |
 | GET | `api/admin/audit` | `Users.View` | Estate-wide audit log (scoped) |
+| POST | `api/client-logs` | any signed-in user | Field-app crash report (`Endpoints/ClientLogEndpoints.cs`; exception text capped at 4,000 characters), logged at Error and kept 90 days in `ClientLogs` |
+| GET | `api/admin/client-logs?take=` | Administrator | Newest crash reports with user, employee number, device and last screen (take 1–200) |
 | GET | `api/admin/permissions` | `Roles.View` | Permission catalogue |
 | GET / POST *idem* / PUT / DELETE | `api/admin/roles[/{id}]` | View / Edit / Edit / Delete | Custom roles; system roles keep their name, Administrator is read-only |
 | GET / PUT | `api/settings` | `Settings.View` / `Settings.Edit` | Approval switches, reservation expiry, over-contract policy, contract warning days, identity expiry warning days (1–365), access-control mode |
@@ -832,8 +835,8 @@ downloadable from the web pages `Admin/DataMigration.razor` (all datasets) and `
 | 8b — Estate setup and worker profiles | Site → bed maintenance through the API and the Estate page (capacity enforcement, history guards, bulk beds), bed recommendations in the bed picker, worker category / shift / ID expiry, identity-expiry alerts with a configurable window, private worker documents, lookup by ID digits and bed code, employer contacts, dashboard filters by site and employer; one migration (`20261208051047_AddEstateWorkerProfilesAndSecurity`) | **Delivered** (`EstateTests`, `WorkerProfileTests`) |
 | 9 — Production readiness | Real MFA: e-mailed one-time code, hashed, 10 min, 5 attempts (`Auth:MfaAcceptAnyCode` only in Development, warning elsewhere); password-reset mail and `/reset-password` page; refresh refused after account expiry; `Auth`, `Email`, `Notifications`, `AccessControl` sections in the production template; `README.md` covers `Email__Password`, `Notifications__WebBaseUrl`, `AccessControl__ApiKey`, the MFA requirement, a backup job, a restore drill and the test/production separation. Arabic in PDF reports: `Reports/Renderers/ArabicShaper.cs` shapes letters into presentation forms (lam-alef ligatures, diacritics kept) and reorders right-to-left runs for MigraDoc, which draws glyphs left to right; `PdfRenderer` applies it to every text and right-aligns Arabic cells (`ArabicShaperTests`). Sign-in hardening: an account locks for `Auth:LockoutMinutes` (15) after `Auth:LockoutAttempts` (5) wrong passwords (423 with a `locked` flag and `retryAfterSeconds`; the wrong-password answer itself stays 401 so accounts cannot be probed; audit `AccountLocked`; a good password or an administrator reset clears it), and `api/auth/login|mfa|forgot-password|reset-password` share a sliding-window limit of `Auth:RequestsPerMinute` (20) per client address (429, `Retry-After: 60`) — `LockoutTests`. Deployment rehearsed end to end on a developer machine with the published Release builds in the Production environment (migrations, first-administrator seed, mailed MFA, dashboard, PDF report, attachment, restart with seeding off); the steps are the "Rehearsal checklist" in `README.md`; the web key ring is DPAPI-protected on Windows (`DataProtection:ProtectKeysWithDpapi`). **Remaining:** production SMTP values filled in; real access-control vendor contract in `HttpAccessControlProvider`; font resolver for Linux hosting (Arial carries the Arabic glyphs on Windows) | **Mostly delivered** (`SecurityTests`, `ArabicShaperTests`, `LockoutTests`) |
 | 9b — Volume and concurrency checks | Realistic estate loaded through the import templates (25 buildings, 6,000 beds, 5,000 workers, 3,000 assets, 500 requests); every interactive call timed under 110 ms warm; the long PDF reports were quadratic in MigraDoc and are now chunked (section 11). 25 simultaneous users for five minutes: an isolation level leaking onto pooled connections, a whole-row building update under every maintenance and inventory write, and serializable deadlocks on the movement number index were found and fixed (isolation reset interceptor, plain idempotency insert, read-committed movements with ordered row locks, `NumberSequences` counters, in-memory report sorts, two list indexes); afterwards no failures, p95 under 350 ms for every interactive call and 303 requests/s in a burst (section 11.1) | **Delivered** (`PdfRendererTests`, `ConcurrencyTests`) |
-| 10 — Mobile distribution | Named API environments (Development / Staging / Production) with build-time hosts and a server picker on the sign-in page that signs out and wipes the device cache on switch; per-platform publish and signing commands, secret handling, MDM-versus-store options, crash and update strategy and a first-device checklist in `docs/mobile-distribution.md`. **Remaining:** signing material and real host names, CPC's platform/MDM decision, the app-version endpoint and crash upload | **In progress** (environments and picker delivered; no release package yet) |
-| 11 — UAT and go-live | `docs/uat-runbook.md`: staging setup, T01–T16 as scripted steps with expected results against the real routes and controls, bilingual/RTL/Hijri checklist, sign-off page and defect log (three known gaps pre-logged there: no `/movements/{id}` page behind the notification links, the 60-day contract-expiry window hard-coded on the dashboard tile and the Contracts switch, two report titles without Arabic strings). **Remaining:** run it on the staging site with the migrated trial data; training; cutover checklist (section 8.3); daily backups and tested restore; separate test and production environments | **Runbook delivered**; execution not started |
+| 10 — Mobile distribution | Named API environments (Development / Staging / Production) with build-time hosts and a server picker on the sign-in page that signs out and wipes the device cache on switch; crash capture (AppDomain, unobserved tasks, platform handlers, Blazor `ErrorBoundary`) to a crash file posted on the next start to `POST api/client-logs`, logged at Error and listed for administrators; version gate (`GET api/public/app-version`, `MobileApp` section) with a blocking update page and a daily banner, fail-open offline; per-platform publish and signing commands, secret handling, MDM-versus-store options and a first-device checklist in `docs/mobile-distribution.md`. **Remaining:** signing material and real host names, CPC's platform/MDM decision, Android/iOS verification of the crash hooks | **In progress** (environments, picker, crash and update strategy delivered and verified on Windows; no release package yet; `ClientLogTests`) |
+| 11 — UAT and go-live | `docs/uat-runbook.md`: staging setup, T01–T16 as scripted steps with expected results against the real routes and controls, bilingual/RTL/Hijri checklist, sign-off page and defect log. The three gaps writing it exposed are closed: `/movements/{id}` opens the Movements page with that movement's detail dialog (the target of notification and access-command links); the dashboard tile and the Contracts page's "Expiring only" switch follow the contract-expiry setting (`expiringOnly` on `api/contracts`, `ContractExpiryWarningDays` on the dashboard summary, `ContractExpiryWindowTests`); the asset register and daily access reports have Arabic names. **Remaining:** run it on the staging site with the migrated trial data; training; cutover checklist (section 8.3); daily backups and tested restore; separate test and production environments | **Runbook delivered**; execution not started |
 
 Items outside the initial release (billing/ZATCA, spare parts, employer portal, HR integration, more access-control
 platforms, inspection rounds) are not scheduled.
@@ -961,7 +964,7 @@ and 14 s at p95. The samples showed three distinct causes, all in code:
    transaction open: the level set by a serializable transaction stays on the SQL Server session, and the pooled
    connection carried it into later requests, where ordinary reads took range locks and waited on writers.
    Fixed by `Infrastructure/IsolationResetInterceptor.cs`, which puts the session back to `READ COMMITTED` when any
-   transaction that raised the level ends.
+   transaction that raised the level ends, including one disposed without a commit or rollback.
 2. **Every maintenance request and inventory count rewrote its building's row.** `IdempotencyFilter` stored the
    processed key with `SaveChanges` on the request's `DbContext`; the handlers had hung an untracked `Building`
    instance on the entity they returned, so change detection saved it as a modified row (every column) under an
@@ -1018,3 +1021,22 @@ retained): about 3–4 MB per additional open tab, so 100 office tabs need rough
 while using 0.2 % CPU. A production SQL Server must have memory of its own (at least 4 GB `max server memory`
 for this estate, more if the big reports are run concurrently) and must not share a host with the build or test
 tooling; the figures above come from the run after the compiler servers were shut down and the pool had grown back.
+
+**Review before UAT (same day).** A second read of the two commits above, with its own tests, found and fixed six
+more defects: an approval that had waited for a concurrent check-in still saw the bed as free, because the worker
+and beds loaded before the locks were not re-read after them (now re-read; `ConcurrencyTests` holds the bed in a
+SQL transaction until the approval blocks on it); reservation expiry locked beds before movements, the opposite
+order to a cancel (now movements first); the isolation reset missed transactions that end by disposal without a
+commit or rollback and used the request's cancellation token (now marked per connection, also run when EF closes
+or disposes the connection, never cancelled, never throws); `PdfRenderer` threw on a section or last chunk of one
+row (`KeepWith` capped to the rows present; `PdfRendererTests` covers 1, 120, 121 and 241 rows with and without a
+footer); requests raised from preventive visits still numbered themselves from the highest number instead of the
+counter (now `SaveWithNumberAsync`); and the idempotency key was stored with the request's cancellation token, so a
+client timeout after a committed write could let the sync queue run it twice (now stored uncancellable). Two
+behaviours were made explicit rather than changed: the worker roster lists workers without a bed last (the old SQL
+sort put them first under the server collation), and the mobile `ApiBaseAddressHandler` only re-targets addresses
+built against a known environment. Known and accepted for now: an Excel import holds the number counter for its
+whole transaction, so check-ins and new maintenance requests wait until it ends (imports belong to the cutover and
+quiet hours; allocating the import's numbers on a separate connection would remove the wait at the cost of gaps);
+bed changes outside the movement workflow (estate edits, maintenance holds, inventory confirmation) take no row
+locks, as before.
