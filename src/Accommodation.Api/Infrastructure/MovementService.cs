@@ -13,8 +13,10 @@ namespace Accommodation.Api.Infrastructure;
 
 /// <summary>
 /// The movement workflow: request → (approval) → execution, plus reservation expiry. Every write runs in one
-/// serializable transaction so a bed is never double-booked and a worker never holds two beds (the filtered
-/// unique index on Bed.WorkerId backs that at the database). Deadlocks and number collisions are retried from scratch.
+/// read-committed transaction that first takes update locks, in a fixed order, on exactly the rows it must not race
+/// on (movement, employer, worker, beds), so a bed is never double-booked, a worker never holds two beds (the
+/// filtered unique index on Bed.WorkerId backs that at the database) and an employer's contract count is exact,
+/// while readers, under read-committed snapshot, never wait. Deadlocks and number collisions are retried from scratch.
 /// </summary>
 public sealed class MovementService(AppDbContext db, BuildingScope scope, ContractService contracts, IHttpContextAccessor accessor,
     NotificationService notifications, AccessControlService access, TimeProvider clock, ILogger<MovementService> log)
@@ -60,6 +62,8 @@ public sealed class MovementService(AppDbContext db, BuildingScope scope, Contra
         {
             var settings = await contracts.SettingsAsync(ct);
             var batch = Guid.NewGuid();
+            // The whole batch is locked up front in the fixed order; the per-item locks below then find their rows held.
+            await LockWorkersAndBedsAsync(r.Items.Select(i => i.WorkerId).ToList(), r.Items.Select(i => i.ToBedId), ct);
             var pendingAdds = new Dictionary<Guid, int>();
             var errors = new Dictionary<string, string[]>();
             var built = new List<(Movement Movement, Context Ctx)>();
@@ -125,11 +129,18 @@ public sealed class MovementService(AppDbContext db, BuildingScope scope, Contra
         InTransactionAsync(async now =>
         {
             ValidateText(note, "Note");
+            await LockAsync("Movements", [id], ct);
             var m = await db.Movements.Include(x => x.Worker).ThenInclude(w => w.Employer)
                 .Include(x => x.FromBed).ThenInclude(b => b!.Room).ThenInclude(r => r.Building)
                 .Include(x => x.ToBed).ThenInclude(b => b!.Room).ThenInclude(r => r.Building)
                 .FirstOrDefaultAsync(x => x.Id == id, ct) ?? throw ApiProblemException.NotFound("Movement not found");
             EnsureInScope(m);
+            if (m.ToBed is not null)
+            {
+                // Releasing a held bed races with a check-in into it: lock, then look at the bed as committed.
+                await LockWorkersAndBedsAsync([m.WorkerId], [m.ToBed.Id], ct);
+                await db.Entry(m.ToBed).ReloadAsync(ct);
+            }
             if (m.Status == MovementStatus.Requested)
             {
                 Decide(m, MovementStatus.Cancelled, note, now);
@@ -147,28 +158,33 @@ public sealed class MovementService(AppDbContext db, BuildingScope scope, Contra
         }, ct);
 
     /// <summary>Frees beds whose reservation ran out and marks their reservation movements Expired. Returns the count.</summary>
-    public async Task<int> ExpireReservationsAsync(DateTimeOffset now, CancellationToken ct)
-    {
-        var beds = await db.Beds.Where(b => b.Status == BedStatus.Reserved && b.ReservedUntil != null && b.ReservedUntil < now).ToListAsync(ct);
-        if (beds.Count == 0) return 0;
-        var bedIds = beds.Select(b => b.Id).ToList();
-        var reservations = await db.Movements.Include(m => m.Worker)
-            .Where(m => m.Type == MovementType.Reservation && m.Status == MovementStatus.Executed && m.ToBedId != null && bedIds.Contains(m.ToBedId.Value))
-            .ToListAsync(ct);
-        foreach (var bed in beds)
+    public Task<int> ExpireReservationsAsync(DateTimeOffset now, CancellationToken ct) =>
+        InTransactionAsync(async _ =>
         {
-            foreach (var m in reservations.Where(m => m.ToBedId == bed.Id && m.WorkerId == bed.ReservedForWorkerId))
+            var candidates = await db.Beds.AsNoTracking()
+                .Where(b => b.Status == BedStatus.Reserved && b.ReservedUntil != null && b.ReservedUntil < now).Select(b => b.Id).ToListAsync(ct);
+            if (candidates.Count == 0) return 0;
+            // A check-in may be consuming one of these reservations right now: lock the beds, then re-read them.
+            await LockAsync("Beds", candidates, ct);
+            var beds = await db.Beds.Where(b => candidates.Contains(b.Id) && b.Status == BedStatus.Reserved && b.ReservedUntil != null && b.ReservedUntil < now).ToListAsync(ct);
+            if (beds.Count == 0) return 0;
+            var bedIds = beds.Select(b => b.Id).ToList();
+            var reservations = await db.Movements.Include(m => m.Worker)
+                .Where(m => m.Type == MovementType.Reservation && m.Status == MovementStatus.Executed && m.ToBedId != null && bedIds.Contains(m.ToBedId.Value))
+                .ToListAsync(ct);
+            foreach (var bed in beds)
             {
-                m.Status = MovementStatus.Expired;
-                m.DecidedAt = now;
-                m.DecisionNote = "Reservation expired";
-                await notifications.ReservationExpiredAsync(m, ct);
+                foreach (var m in reservations.Where(m => m.ToBedId == bed.Id && m.WorkerId == bed.ReservedForWorkerId))
+                {
+                    m.Status = MovementStatus.Expired;
+                    m.DecidedAt = now;
+                    m.DecisionNote = "Reservation expired";
+                    await notifications.ReservationExpiredAsync(m, ct);
+                }
+                Release(bed, now);
             }
-            Release(bed, now);
-        }
-        await db.SaveChangesAsync(ct);
-        return beds.Count;
-    }
+            return beds.Count;
+        }, ct);
 
     // ---- Building a movement ---------------------------------------------------------------------
 
@@ -241,6 +257,7 @@ public sealed class MovementService(AppDbContext db, BuildingScope scope, Contra
     /// </summary>
     private async Task<Context> LoadAndCheckAsync(Movement m, CancellationToken ct)
     {
+        await LockWorkersAndBedsAsync([m.WorkerId], m.ToBedId is { } toBed ? [toBed] : [], ct);
         var worker = await db.Workers.Include(w => w.Employer).FirstOrDefaultAsync(w => w.Id == m.WorkerId, ct)
                      ?? throw ApiProblemException.NotFound("Worker not found");
         var current = await db.Beds.Include(b => b.Room).ThenInclude(r => r.Building).FirstOrDefaultAsync(b => b.WorkerId == worker.Id, ct);
@@ -381,6 +398,7 @@ public sealed class MovementService(AppDbContext db, BuildingScope scope, Contra
 
     private async Task<Movement> LoadForDecisionAsync(Guid id, CancellationToken ct)
     {
+        await LockAsync("Movements", [id], ct);   // two approvers, or an approver and a cancel, take turns
         var m = await db.Movements.Include(x => x.Worker).ThenInclude(w => w.Employer)
             .Include(x => x.FromBed).ThenInclude(b => b!.Room).ThenInclude(r => r.Building)
             .Include(x => x.ToBed).ThenInclude(b => b!.Room).ThenInclude(r => r.Building)
@@ -409,10 +427,12 @@ public sealed class MovementService(AppDbContext db, BuildingScope scope, Contra
     // ---- Plumbing --------------------------------------------------------------------------------
 
     /// <summary>
-    /// Runs the work in a serializable transaction and saves. The context uses SQL Server's retrying execution
-    /// strategy, so the transaction has to run inside it; on top of that, a deadlock (two requests racing for one
-    /// bed) or a movement-number collision rolls back, clears the tracker and retries from scratch, so the loser
-    /// re-reads the bed and gets the business conflict instead of a database error.
+    /// Runs the work in a read-committed transaction and saves. The context uses SQL Server's retrying execution
+    /// strategy, so the transaction has to run inside it; on top of that, a deadlock (two bulk batches locking in
+    /// different orders) or a number collision rolls back, clears the tracker and retries from scratch, so the
+    /// loser re-reads the bed and gets the business conflict instead of a database error. Serializable isolation
+    /// was used before: its range locks deadlocked concurrent check-ins on the number index and, leaking onto
+    /// pooled connections, stalled every reader for the deadlock-detection interval (seen in the load test).
     /// </summary>
     private Task<T> InTransactionAsync<T>(Func<DateTimeOffset, Task<T>> work, CancellationToken ct) =>
         db.Database.CreateExecutionStrategy().ExecuteAsync(async () =>
@@ -421,7 +441,7 @@ public sealed class MovementService(AppDbContext db, BuildingScope scope, Contra
             {
                 db.ChangeTracker.Clear();
                 var now = clock.GetUtcNow();
-                await using var tx = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, ct);
+                await using var tx = await db.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, ct);
                 try
                 {
                     var result = await work(now);
@@ -444,13 +464,37 @@ public sealed class MovementService(AppDbContext db, BuildingScope scope, Contra
         return sql is not null && sql.Errors.Cast<SqlError>().Any(e => e.Number is 1205 or 2601 or 2627);
     }
 
-    /// <summary>MV-yyyy-nnnn, continuing after the highest number of the year (read inside the serializable transaction).</summary>
+    /// <summary>MV-yyyy-nnnn from the year's counter row (<see cref="NumberSequences"/>), taken inside the transaction after the row locks.</summary>
     private async Task<string[]> NextNumberAsync(DateTimeOffset now, int count, CancellationToken ct)
     {
         var prefix = $"MV-{now.Year}-";
-        var last = await db.Movements.Where(m => m.Number.StartsWith(prefix)).MaxAsync(m => (string?)m.Number, ct);
-        var next = last is null ? 1 : int.Parse(last[prefix.Length..]) + 1;
-        return Enumerable.Range(next, count).Select(n => $"{prefix}{n:0000}").ToArray();
+        var first = await NumberSequences.NextAsync(db, prefix, count,
+            async c => NumberSequences.Tail(await db.Movements.Where(m => m.Number.StartsWith(prefix)).MaxAsync(m => (string?)m.Number, c), prefix), ct);
+        return NumberSequences.Format(prefix, first, count);
+    }
+
+    // ---- Row locks -------------------------------------------------------------------------------
+    // Readers run under read-committed snapshot and never wait on these; what a movement must not race on is
+    // locked with an update lock held to the end of the transaction, always in the same order (movement,
+    // employer, worker, beds) so two movements cannot deadlock on each other. A second movement for the same
+    // worker, bed or employer waits for the first to commit and then reads the committed state.
+
+    private async Task LockAsync(string table, IEnumerable<Guid> ids, CancellationToken ct)
+    {
+        var list = ids.Distinct().OrderBy(id => id).ToList();
+        if (list.Count == 0) return;
+        var placeholders = string.Join(", ", list.Select((_, i) => "{" + i + "}"));
+        await db.Database.ExecuteSqlRawAsync($"SELECT [Id] FROM [{table}] WITH (UPDLOCK, ROWLOCK, HOLDLOCK) WHERE [Id] IN ({placeholders})", list.Cast<object>(), ct);
+    }
+
+    /// <summary>Locks the workers' employers, the workers, their current beds and the target beds, in that order.</summary>
+    private async Task LockWorkersAndBedsAsync(IReadOnlyList<Guid> workerIds, IEnumerable<Guid> targetBedIds, CancellationToken ct)
+    {
+        var employerIds = await db.Workers.AsNoTracking().Where(w => workerIds.Contains(w.Id)).Select(w => w.EmployerId).ToListAsync(ct);
+        await LockAsync("Employers", employerIds, ct);
+        await LockAsync("Workers", workerIds, ct);
+        var currentBeds = await db.Beds.AsNoTracking().Where(b => b.WorkerId != null && workerIds.Contains(b.WorkerId.Value)).Select(b => b.Id).ToListAsync(ct);
+        await LockAsync("Beds", currentBeds.Concat(targetBedIds), ct);
     }
 
     public static string Location(Bed bed) => $"{bed.Room.Building.Code} / {bed.Room.Number} / {bed.Code}";

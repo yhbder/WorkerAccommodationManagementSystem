@@ -4,6 +4,7 @@
 @inject ThemeService Theme
 @inject SyncQueue Sync
 @inject IPreferences Prefs
+@inject ApiEnvironmentService Env
 @inject NavigationManager Nav
 @inject IStringLocalizer<SharedResource> L
 
@@ -45,6 +46,13 @@
     </div>
     <div class="form-text mb-2">@L["ShowHijriHint"] · @Hijri.Format(DateTime.Today)</div>
 </div>
+<div class="list">
+    <ListItem OnClick="() => _serverOpen = true">
+        <Leading><span class="avatar"><i class="bi bi-hdd-network"></i></span></Leading>
+        <Primary>@L["Server"]: @L[$"Server.{Env.Current.Name}"]</Primary>
+        <Secondary><span class="ltr">@Env.Current.Url</span></Secondary>
+    </ListItem>
+</div>
 
 <AuthorizeView Policy="Reports.Export">
     <div class="list-section">@L["Reports"]</div>
@@ -71,6 +79,8 @@
     <div class="text-center small text-body-secondary mt-3">@L["Version"] @AppInfo.Current.VersionString (@AppInfo.Current.BuildString)</div>
 </div>
 
+<ServerPicker @bind-Open="_serverOpen" />
+
 <BottomSheet @bind-Open="_confirmSignOut" Title="@L["SignOut"]">
     <p>@L["SignOutConfirm"]</p>
     <div class="d-grid gap-2" style="grid-template-columns: 1fr 1fr;">
@@ -81,7 +91,7 @@
 
 @code {
     private string _themeChoice = "system";
-    private bool _showHijri, _confirmSignOut;
+    private bool _showHijri, _confirmSignOut, _serverOpen;
     private int _pending;
 
     protected override async Task OnInitializedAsync()

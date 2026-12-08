@@ -167,5 +167,21 @@ public sealed class LocalDb : IDisposable
         }
     }
 
+    /// <summary>
+    /// Closes the open connection and deletes every user's cache and pending operations on this device.
+    /// Used when the app is pointed at another server: ids, snapshots and queued writes belong to the old one.
+    /// </summary>
+    public async Task DeleteAllAsync()
+    {
+        await _gate.WaitAsync();
+        try
+        {
+            if (_conn is not null) await _conn.CloseAsync();
+            _conn = null; _userId = null; _lastJwt = null;
+        }
+        finally { _gate.Release(); }
+        DeleteAllExcept(null);
+    }
+
     public void Dispose() => _session.Changed -= OnSessionChanged;
 }

@@ -1,4 +1,6 @@
 @inherits LayoutComponentBase
+@implements IDisposable
+@inject ApiEnvironmentService Env
 @inject IStringLocalizer<SharedResource> L
 
 @* Standalone surface: no tab bar, no app bar, no sidebar. Language can be changed before signing in. *@
@@ -15,5 +17,23 @@
         </div>
         @Body
     </main>
+    @* Which server this build signs in against, and the app version - testers and support need both at a glance. *@
+    <footer class="text-center small text-body-secondary py-3">
+        <button type="button" class="btn btn-link btn-sm p-0 text-body-secondary text-decoration-none" @onclick="() => _serverOpen = true" aria-label="@L["ChangeServer"]">
+            <i class="bi bi-hdd-network me-1" aria-hidden="true"></i>@L["Server"]: <span class="fw-semibold">@L[$"Server.{Env.Current.Name}"]</span>
+        </button>
+        <div>@L["Version"] <span class="ltr">@AppInfo.Current.VersionString (@AppInfo.Current.BuildString)</span></div>
+    </footer>
+    <ServerPicker @bind-Open="_serverOpen" />
     <ToastHost />
 </div>
+
+@code {
+    private bool _serverOpen;
+
+    protected override void OnInitialized() => Env.Changed += OnEnvChanged;
+
+    private void OnEnvChanged() => _ = InvokeAsync(StateHasChanged);
+
+    public void Dispose() => Env.Changed -= OnEnvChanged;
+}

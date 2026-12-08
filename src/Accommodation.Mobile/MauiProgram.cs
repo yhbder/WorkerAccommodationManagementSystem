@@ -39,23 +39,30 @@ public static class MauiProgram
         builder.Services.AddSingleton(Connectivity.Current);
 
         // --- Backend API ---------------------------------------------------
+        // Which server: Development / Staging / Production, chosen in Preferences (picker on the sign-in page),
+        // default from the build. Both clients take their base from ApiEnvironmentService at creation and
+        // ApiBaseAddressHandler re-targets every request when the choice changes afterwards.
+        builder.Services.AddSingleton<ApiEnvironmentService>();
+        builder.Services.AddTransient<ApiBaseAddressHandler>();
         builder.Services.AddSingleton<ITokenStore, SecureTokenStore>();
         builder.Services.AddSingleton<AuthSession>();
         builder.Services.AddTransient<AuthHeaderHandler>();
-        builder.Services.AddHttpClient<AccommodationApiClient>(c =>
+        builder.Services.AddHttpClient<AccommodationApiClient>((sp, c) =>
             {
-                c.BaseAddress = new Uri(AppConfig.ApiBaseUrl);
+                c.BaseAddress = sp.GetRequiredService<ApiEnvironmentService>().BaseAddress;
                 c.Timeout = TimeSpan.FromSeconds(30);
             })
             .ConfigurePrimaryHttpMessageHandler(CreatePrimaryHandler)
+            .AddHttpMessageHandler<ApiBaseAddressHandler>()
             .AddHttpMessageHandler<AuthHeaderHandler>();
         // Plain client used by the auth flow itself (login / refresh) - no bearer handler.
-        builder.Services.AddHttpClient(ApiAccountService.AuthClientName, c =>
+        builder.Services.AddHttpClient(ApiAccountService.AuthClientName, (sp, c) =>
             {
-                c.BaseAddress = new Uri(AppConfig.ApiBaseUrl);
+                c.BaseAddress = sp.GetRequiredService<ApiEnvironmentService>().BaseAddress;
                 c.Timeout = TimeSpan.FromSeconds(15);     // sign-in should fail fast when the API is unreachable
             })
-            .ConfigurePrimaryHttpMessageHandler(CreatePrimaryHandler);
+            .ConfigurePrimaryHttpMessageHandler(CreatePrimaryHandler)
+            .AddHttpMessageHandler<ApiBaseAddressHandler>();
 
         // --- Auth & authorization (no server middleware in Hybrid) ----------
         builder.Services.AddAuthorizationCore();
@@ -69,7 +76,7 @@ public static class MauiProgram
         builder.Services.AddLocalization();
         builder.Services.AddSingleton<CultureService>();
 
-        // --- Offline data ---------------------------------------------------
+        // --- Offline data (LocalDb is also what ApiEnvironmentService wipes on a server switch) ---
         builder.Services.AddSingleton<LocalDb>();
         builder.Services.AddSingleton<SyncQueue>();
         builder.Services.AddSingleton<InventoryStore>();

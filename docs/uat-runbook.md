@@ -1,0 +1,1155 @@
+# User Acceptance Test Runbook — T01 to T16
+
+Workers' Accommodation Management System, CPC Holding. Version 1.0, 8 December 2026.
+
+This runbook is what the CPC office and camp staff follow on the **staging** site to accept the system. Each
+section T01–T16 corresponds to a row of [docs/traceability-matrix.md](traceability-matrix.md); every step names the
+route, screen, button and field exactly as the application shows them in English, with the Arabic label in square
+brackets where the application has one. Companion documents: [technical-design.md](technical-design.md) (sections 4
+screen list, 5 roles, 6 approval workflows, 8.3 cutover checklist) and [README.md](../README.md) (setup, ports,
+deployment).
+
+Never run this runbook against production. Never write a password into this document, a screenshot or a defect
+record; refer to accounts by employee number and role.
+
+---
+
+## 1. Before you start
+
+### 1.1 Purpose
+
+The sixteen acceptance tests prove the functional requirements of the development prompt end to end on the staging
+site, with the trial-migration data loaded from the five Excel templates. Eight of them are the topics the prompt
+names explicitly: duplicate-ID import (T01), contract limits (T02), expired reservations (T04), QR maintenance (T09),
+preventive scheduling (T11), building-level authorization (T12), dashboard reconciliation (T13) and inventory
+discrepancies (T14). The remaining eight cover the transfer example, data integrity, approvals, bulk movements,
+bed availability under maintenance, access control and administration/security.
+
+Each test is written for one role; where a second user is needed (approvals, scope checks) the step says so.
+
+### 1.2 Staging setup
+
+Two ways to stand up the environment. Use A for the formal acceptance; B is for a quick dry run on one machine.
+
+**A. Staging servers (README › Deployment).**
+
+1. Publish: `pwsh ./deploy/publish.ps1` produces `artifacts/publish/api` and `artifacts/publish/web`.
+2. Copy `deploy/api.appsettings.Production.example.json` and `deploy/web.appsettings.Production.example.json` next to
+   each app as `appsettings.Production.json`; set `AllowedHosts`, `Api:BaseUrl`, `Notifications:WebBaseUrl` (the public
+   address of the web app, used in the password-reset link), the attachment folder and the key-ring path.
+3. For UAT keep **`Email:Host` empty**: every e-mail (MFA code, password-reset link, notification copies, scheduled
+   reports) is then written as a `.eml` file to `Email:PickupDirectory` (default `App_Data/mail` under the API's
+   content root). This is the "mail pickup folder" referred to throughout. Keep `Auth:MfaAcceptAnyCode` **off** so
+   T16 exercises the real one-time code. Keep `Seed:DemoData` off on staging.
+4. Start the API with `ASPNETCORE_ENVIRONMENT=Production`, `ConnectionStrings__Default` (a fresh staging database),
+   `Jwt__SigningKey`, and for the **first start only** `Seed__Enabled=true` plus `Seed__Users__0__Password` for the
+   first administrator listed under `Seed:Users` (handed over out of band, never recorded here). Check
+   `GET /health` and `GET /health/ready` answer `Healthy`, then restart with `Seed__Enabled=false`.
+5. Start the web app with `ASPNETCORE_ENVIRONMENT=Production`, `Api__BaseUrl` and `DataProtection__KeysPath`.
+6. Remember the web app is Blazor Server: restarting it signs every user out (they sign in again).
+
+**B. One developer machine (README › Web API › Run and › Tests).**
+
+| Component | Launch profile | Address | Database |
+|---|---|---|---|
+| API | `https` | `https://localhost:7201` (Swagger at `/swagger`) | `CpcAccommodation` (LocalDB) |
+| Web | `https` | `https://localhost:7301` | calls the API at 7201 |
+| API, test data | `test-db` | `https://localhost:7221` | `CpcAccommodation_Tests` |
+| Web, test data | `test-api` | `https://localhost:7321` | calls the API at 7221 |
+
+1. Prerequisites: .NET 11 SDK, SQL Server LocalDB, `dotnet dev-certs https --trust`.
+2. One-time secrets: `pwsh src/Accommodation.Api/setup-dev-secrets.ps1` generates the JWT key and the seeded test
+   users' passwords (printed once; hand them to the testers securely, do not store them in this runbook).
+3. `dotnet run --project src/Accommodation.Api --launch-profile https`, then
+   `dotnet run --project src/Accommodation.Web --launch-profile https`. The API applies migrations, seeds the roles,
+   the test users and, when the database is empty, the demo estate (site `MAIN`, buildings `B1` Al Noor Building and
+   `B2` Al Salam Building, 3 floors each, 20 rooms, 80 beds `A`–`D`, employers `ALR`, `DLT`, `GLF`, access groups
+   `ACC-B1`, `ACC-B2`, `ACC-PLANT`).
+4. In Development `Auth:MfaAcceptAnyCode` is **on** (any 6-digit code passes). T16 step 1 needs it off: set it to
+   `false` in `appsettings.Development.json` for that test and restart the API.
+5. The mail pickup folder is `src/Accommodation.Api/App_Data/mail`.
+
+**Mobile app.** Build with `dotnet build src/Accommodation.Mobile -t:Run -f net11.0-windows10.0.19041.0` (Windows) or
+`-f net11.0-android` (emulator; it reaches the host at `10.0.2.2`). The API address is in
+`src/Accommodation.Mobile/AppConfig.cs`; point it at the staging API for setup A.
+
+### 1.3 Loading the trial data (the five templates)
+
+Sign in as an administrator and open **Data migration [ترحيل البيانات]** at `/admin/migration` (Administration menu).
+The page shows five tabs in load order; load them in this order and nothing else:
+
+| Tab | Dataset [Arabic] | Sheets | Needs permission |
+|---|---|---|---|
+| 1 | Structure [الهيكل] | Structure | Settings.Edit |
+| 2 | Employers and contracts [جهات العمل والعقود] | Employers, Contracts | Contracts.Edit |
+| 3 | Workers [العمال] | Workers | Workers.Edit |
+| 4 | Assets [الأصول] | Assets | Assets.Edit |
+| 5 | Open maintenance requests [طلبات الصيانة المفتوحة] | Requests | Maintenance.Edit |
+
+For each tab: **Download template [تنزيل القالب]** → fill the sheets (the "How to fill" sheet lists every column;
+required columns have an orange header) → **Choose the .xlsx file [اختر ملف .xlsx]** → **Check file [تحقق من الملف]**
+(dry run: nothing is written) → read the banner, the six tiles (Rows, Created, Updated, Linked, Skipped, Error), the
+**Reconciliation by group [المطابقة حسب المجموعة]** table (In file / Created / Updated / Linked / Skipped / Error /
+Before / After, grouped by building, or by employer for contracts) and the **Row results [نتائج الصفوف]** table →
+only when the banner reads "The file is valid. Nothing was written; review the counts, then run the import." press
+**Run import [تشغيل الاستيراد]** and confirm. The Run import button stays disabled until the exact file that was
+checked passed with zero errors. Record the Before/After counts per building: they are the first reconciliation
+against the source system (technical design 8.3 step 4).
+
+Where this runbook quotes codes (`B1`, `ALR`, `ACC-B1` …) they are the demo estate's; substitute the staging codes
+from the loaded templates.
+
+### 1.4 Creating the test users
+
+Staging has no demo users. Create one user per role under **Users [المستخدمون]** at `/admin/users` → **New user
+[مستخدم جديد]** (`/admin/users/new`): Employee number, Email, Full name, Phone, Valid until, Password (the user
+changes it after first sign-in), **Requires MFA at sign-in [يتطلب المصادقة الثنائية عند الدخول]** (on for
+administrators), **E-mail me a copy of my notifications**, the **Roles [الأدوار]** checkboxes and **Building access
+[الوصول إلى المباني]** (**Access to all buildings** or selected buildings) → **Create [إنشاء]**. Mirror the seeded
+set below so the role column of each T-case applies unchanged. Hand each password over out of band.
+
+### 1.5 Roles and seeded users
+
+Source: `README.md` and technical design section 5. Permissions are `Feature.View/Edit/Delete/Export` plus
+`Workers.ViewSensitive`; building scope is per user, not per role.
+
+| Employee no. | Name | Role(s) | Building scope | May do (summary) |
+|---|---|---|---|---|
+| EMP0001 | System Administrator | Administrator | All buildings | Everything (`*`): users, roles, settings, migration, audit log, approvals, all data; MFA at sign-in |
+| EMP0002 | Test Administrator | Administrator | All buildings | Same as EMP0001; second administrator for approvals and the self-approval check; MFA at sign-in |
+| EMP3001 | Faisal Omar | Camp Manager | All buildings | View/Edit/Export on Dashboard, Inventory, Beds, Workers (incl. **View sensitive data**), Maintenance, Assets, Movements, Contracts, Access control; Reports View/Export. No Users, Roles, Settings, no Delete |
+| EMP2001 | Noor Khalid | Inventory Clerk | B1, B2 | Inventory View/Edit/Export, Beds View/Edit, Workers View (national ID masked), Maintenance View/Edit, Reports View/Export |
+| EMP1001 | Ali Hassan | Technician | B1, B2 | Dashboard/Inventory/Beds/Assets View, Maintenance View/Edit, Reports View/Export |
+| EMP1002 | Sami Noor | Technician | B1 only | As EMP1001 but scoped to one building |
+
+The mobile app accepts the same accounts (Inventory Clerk and Technician are the field roles).
+
+### 1.6 Conventions
+
+* Sign in on the web app at `/login` with **Email or employee number [البريد الإلكتروني أو الرقم الوظيفي]** and
+  **Password [كلمة المرور]**, then **Sign in [تسجيل الدخول]**. Administrators get the **Enter the 6-digit code we
+  e-mailed you** step; the code is in the newest `.eml` in the mail pickup folder (subject "Your CPC Accommodation
+  sign-in code"); type it and press **Verify [تحقق]**.
+* Sign out from the avatar menu (top right) → **Sign out [تسجيل الخروج]**.
+* "Toast" = the green/blue message in the corner. "Red alert" = the error box inside a dialog or page.
+* Record every checkpoint as **Pass**, **Fail** or **Blocked** in the pass/fail line of the T-case and in the sign-off
+  table (section 4). A Fail needs a row in the defect log (section 5) and a screenshot named `Txx-stepN-short-name.png`.
+* Run each T-case from a clean state: the preconditions say what to reset in **Settings [الإعدادات]**
+  (`/admin/settings`) afterwards.
+* Background jobs on the API: reservation expiry every **10 minutes**, notification sweep every **1 minute**,
+  preventive safety net every **1 hour**, access-control dispatcher every **1 minute** (daily part once a day, or on
+  demand with **Run now**). When a step says "wait", wait for that period.
+
+---
+
+## 2. Test cases
+
+### T01 — Duplicate-ID import
+
+**Purpose.** Workers are imported from the Excel template; a national ID / Iqama that appears twice in the file, or
+already exists in the system, is rejected; a row whose employee number already exists is linked to that worker and
+updated, not duplicated; a file with any error writes nothing.
+
+**Role / user.** Administrator EMP0001 (or Camp Manager EMP3001, who also holds Workers.Edit).
+
+**Preconditions.** Structure and employers loaded (section 1.3 tabs 1–2). Note the current worker count on
+**Workers [العمال]** (`/workers`, "Showing x of N"). Pick an existing worker and note their employee number and
+national ID (Camp Manager or Administrator sees the unmasked value).
+
+**Steps.**
+
+1. Open `/workers/import` (**Workers** → **Import from Excel [استيراد من إكسل]**). The page title is **Import workers
+   [استيراد العمال]**. Press **Download template [تنزيل القالب]** and open the file: sheet "Workers" with the
+   columns Employee number, Full name, Employer code, Nationality, National ID, Phone, Expected check-out, National ID
+   expiry, Category, Shift, Building code, Room number, Bed code.
+2. Fill three rows: (a) a new worker with a new employee number and a new national ID; (b) a second new employee
+   number with the **same** national ID as (a); (c) the existing employee number from the preconditions with its own
+   national ID and a changed Phone. Save as `.xlsx`.
+3. **Choose the .xlsx file** → **Check file [تحقق من الملف]**.
+   *Expected:* orange banner "1 row(s) have errors. Nothing was written; fix the file and check it again." Tiles:
+   Error = 1. In **Row results** with **Problems and notes only** on: row (b) status **Error [خطأ]** with the message
+   "This national ID appears twice in the file."; row (c) status **Linked [رُبط]**. **Reconciliation by group** shows
+   the building of row (a) with Created = 1 (unit "Housed workers" when a bed was given). **Run import** is disabled
+   (hover: "Check the file first; the import runs only for a file that passed without errors.").
+4. Remove row (b). Add row (d): a new employee number whose National ID equals the existing worker's national ID.
+   **Choose the .xlsx file** → **Check file**.
+   *Expected:* row (d) **Error** with "National ID already belongs to employee &lt;number&gt;."; nothing written.
+5. Leave row (d) in and try to run: *Expected:* **Run import** stays disabled; the worker count on `/workers` is
+   unchanged.
+6. Remove row (d) so only (a) and (c) remain. **Check file**. *Expected:* blue banner "The file is valid. Nothing was
+   written; review the counts, then run the import."; tiles Created = 1, Linked = 1, Error = 0.
+7. Press **Run import [تشغيل الاستيراد]**; the confirmation reads "This will create 1 record(s) and update or link 1.
+   Continue?" → **Run import**.
+   *Expected:* green banner "Import done: 1 created, 1 updated or linked." and the same toast. On `/workers` the count
+   is +1; searching the existing employee number shows the new Phone; the new worker shows the bed given in the file
+   (or **No bed**).
+8. Single-worker rule: on `/workers` press **New worker [عامل جديد]**, fill Employee number, Full name, Employer and
+   the **National ID / Iqama [الهوية / الإقامة]** of an existing worker → **Save**.
+   *Expected:* red alert in the dialog (HTTP 409, the national ID is already in use); no worker created.
+9. Audit: open **Audit log [سجل التدقيق العام]** (`/admin/audit`), **Record type** = Worker.
+   *Expected:* one **Created** entry for the new worker and one **Changed** entry for the linked worker with
+   Before/After showing the phone, actor = the importing user.
+
+| Checkpoint | Pass / Fail | Notes |
+|---|---|---|
+| 3 duplicate inside file rejected, linked row recognised | | |
+| 4 duplicate against database rejected | | |
+| 5–6 nothing written while errors exist | | |
+| 7 clean run: counts match the dry run | | |
+| 8 single-worker duplicate refused | | |
+| 9 audit entries | | |
+
+Pass / Fail: ________  Tester: ____________________  Date: ____________
+
+---
+
+### T02 — Contract limits (warn or block)
+
+**Purpose.** Contracted beds per employer are compared with occupancy; a reservation or check-in beyond the contract
+is either allowed as an exception (reason + approval) or refused, according to **Settings**.
+
+**Role / user.** Administrator EMP0001 (settings, contract edit); Camp Manager EMP3001 requests the movement; a second
+administrator EMP0002 approves.
+
+**Preconditions.** Employers and contracts loaded. On **Contracts [العقود]** (`/contracts`) pick an employer whose
+**Employer use** column is close to its contracted beds (demo: `GLF` has 16). Note its "occupied / contracted" and the
+**Gap**. Have at least one of that employer's workers without a bed (`/workers` → **Bed** column "No bed").
+
+**Steps.**
+
+1. As EMP0001 open **Settings [الإعدادات]** (`/admin/settings`). In **Contracts and reservations** set **When an
+   employer exceeds its contracted beds [عند تجاوز جهة العمل أسرّتها المتعاقد عليها]** to **Warn: allow as an
+   exception with a reason and approval** → **Save**. *Expected:* toast "Settings saved".
+2. On `/contracts` press the pencil (**Edit**) on the employer's contract; in **Edit contract [تعديل العقد]** set
+   **Contracted beds [الأسرّة المتعاقد عليها]** equal to the employer's current occupied beds → **Save**.
+   *Expected:* toast "Contract saved"; the row's **Gap** reads 0 and the KPI **Contractual gap** drops accordingly.
+3. Sign in as EMP3001. **Movements [الحركات]** (`/movements`) → **New movement [حركة جديدة]**. In **Worker** type the
+   name or employee number of the bed-less worker and pick them. **Type** = **Check-in [تسجيل دخول]**.
+   *Expected:* a yellow alert under the type: "&lt;employer&gt;: Contracted beds n · Occupied n · Reserved n · Free
+   contracted beds 0" and the text "The employer has no contracted bed left. The movement is allowed as an exception:
+   give a reason; it will need approval." A field **Exception reason [سبب الاستثناء]** appears. The **Check-in** button
+   is disabled until a bed is chosen and a reason is typed.
+4. Choose a bed under **Target bed [السرير المستهدف]** (one of the **Recommended beds**, or Building → Room → bed),
+   type an exception reason, press **Check-in**.
+   *Expected:* blue toast "&lt;MV number&gt; requested; waiting for approval". In the list the row shows status
+   **Awaiting approval [بانتظار الموافقة]** and the yellow triangle badge **Over contract [يتجاوز العقد]**. The bed on
+   the bed map (`/inventory/{id}`) is still **Available**.
+5. Open the row. *Expected:* badges **Over contract** and **Needs approval**; the **Exception reason** is shown; the
+   **Approve** button is disabled for EMP3001 with the hint "You requested this movement; another user has to approve
+   it."
+6. Sign in as EMP0002 (or EMP0001), open the same movement, optionally type a **Note**, press **Approve [موافقة]**.
+   *Expected:* toast "Movement approved and executed"; timeline shows Requested by / Approved · by / Executed; bed
+   **Occupied**; `/contracts` shows the employer's **Gap** negative in red.
+7. Block policy: as EMP0001 set the policy to **Block: refuse the movement** → **Save**. As EMP3001 repeat step 3 with
+   another bed-less worker of the same employer.
+   *Expected:* red alert "The employer has no contracted bed left and the policy blocks exceptions. Raise the
+   contracted beds first."; the **Check-in** button is disabled; no **Exception reason** field. (The API answers 409
+   "Employer has no contracted bed left" to any direct attempt.)
+8. Bulk path: **Bulk check-in / transfer [تسكين / نقل جماعي]** with a worker of that employer → **Check-in (1)**.
+   *Expected:* under Warn the dialog shows the per-worker error and the **Exception reason** field; under Block the
+   error names the employer's contracted beds and nothing is written.
+9. Reset: set the policy back to **Warn**, restore the contract's **Contracted beds**, and check the extra worker out
+   (`/movements` → **New movement** → **Check-out**).
+
+| Checkpoint | Pass / Fail | Notes |
+|---|---|---|
+| 3–4 warning, exception reason required, goes to approval | | |
+| 5–6 self-approval refused, second user approves, bed occupied | | |
+| 7 Block refuses the movement | | |
+| 8 bulk follows the same policy | | |
+
+Pass / Fail: ________  Tester: ____________________  Date: ____________
+
+---
+
+### T03 — Contract expiry alert (60 days) with affected workers
+
+**Purpose.** Contracts ending within the warning window (60 days in the proposal's scenario) are flagged, counted on
+the dashboard, notified to contract viewers, and the housed workers affected are listed.
+
+**Role / user.** Camp Manager EMP3001 (Contracts.View); Administrator EMP0001 for the setting.
+
+**Preconditions.** A contract ending within 60 days (demo: `DLT` ends in 45 days). If none, as EMP0001 edit one
+contract's **End date [تاريخ الانتهاء]** to today + 30 days (`/contracts` → pencil → **Save**).
+
+**Steps.**
+
+1. As EMP0001 check `/admin/settings` → **Contract expiry warning (days) [التنبيه قبل انتهاء العقد (أيام)]** = 60
+   (hint "Contracts ending within this window are flagged as expiring."). Save if changed.
+2. As EMP3001 open `/contracts`. *Expected:* KPI **Expiring soon [تنتهي قريباً]** ≥ 1; the contract row shows the
+   badge **Expiring soon** and the line "n days left" in orange under its period.
+3. Switch on **Expiring only [التي تنتهي قريباً فقط]**. *Expected:* only contracts with ≤ 60 days left remain.
+4. Press the people icon (**Housed workers [العمال المسكَّنون]**) on the row.
+   *Expected:* dialog "Housed workers · &lt;employer&gt;" with the sentence "n worker(s) of this employer hold a bed or
+   a reservation and are affected by contract &lt;number&gt;." and a table Employee number / Full name / Bed /
+   Checked in / Expected check-out. Compare n with the employer's occupied + reserved beds on the list row.
+5. Open the **Dashboard [لوحة المؤشرات]** (`/`) with **All buildings** selected.
+   *Expected:* the tile **Contracts nearing expiry [عقود تقارب الانتهاء]** equals the number of expiring contracts
+   counted in step 3.
+6. Notifications: wait one minute (notification sweep), open the bell or `/notifications`.
+   *Expected:* an entry "Contract &lt;number&gt; ends in n days" for every user with Contracts.View (EMP3001,
+   administrators), once per contract end date. If **E-mail me a copy of my notifications** is on in **My profile**
+   (`/profile`), a `.eml` with the same title is in the pickup folder and the entry shows the envelope icon
+   ("E-mail copy sent").
+7. Report: `/reports` → **Employer contracts [عقود جهات العمل]** → parameter **Expiring within (days)** = 60 →
+   **Format** XLSX → **Download**. *Expected:* the same contracts, with period, state and contracted vs occupied.
+
+*Note for the tester:* the dashboard tile and the **Expiring only** switch count a fixed 60-day window; the
+setting in step 1 drives the contract state badge and the notification sweep. With the setting at 60 all three agree.
+If the business wants a different window, record a defect so the two are aligned.
+
+| Checkpoint | Pass / Fail | Notes |
+|---|---|---|
+| 2–3 expiring contracts flagged and filterable | | |
+| 4 affected workers listed | | |
+| 5 dashboard count matches | | |
+| 6 notification (and e-mail copy) | | |
+| 7 report | | |
+
+Pass / Fail: ________  Tester: ____________________  Date: ____________
+
+---
+
+### T04 — Temporary reservation with automatic expiry
+
+**Purpose.** A reservation holds a bed for a worker who has not arrived; when **Reserved until** passes, the bed is
+freed automatically, the movement becomes Expired and the requester is notified.
+
+**Role / user.** Camp Manager EMP3001.
+
+**Preconditions.** In `/admin/settings` → **Approvals**, **Reservations** is unticked (otherwise an approval step is
+added, see T07). A worker without a bed exists. Note the API's reservation sweep runs every 10 minutes.
+
+**Steps.**
+
+1. `/movements` → **New movement**. Pick the bed-less worker. **Type** = **Reservation [حجز]** (hint "Holds a bed for
+   a worker who has not arrived yet; it expires automatically."). In **Reserved until [محجوز حتى]** enter a time about
+   5 minutes from now (leaving it empty uses **Reservation expiry (hours)** from Settings, default 48). Choose a bed
+   under **Target bed**. Press **Reservation**.
+   *Expected:* toast "&lt;MV&gt; executed"; the row shows type Reservation, status **Executed**, **To** = the bed's
+   location (e.g. `B1 / 105 / A`).
+2. Open `/inventory` → the building → the room card. *Expected:* the bed tile is **Reserved [محجوز]** and shows the
+   worker's name; the **Reserved** tile count at the top went up by one.
+3. Open the movement row. *Expected:* **Reserved until** shows the chosen time; the footer offers **Cancel
+   reservation [إلغاء الحجز]** (do not press it yet).
+4. Check the same worker in elsewhere: **New movement** → pick the worker (a reserved bed is not "their bed", so the
+   dialog still offers **Reservation / Check-in / Move-out**) → **Check-in** → choose a **different** bed → **Check-in**.
+   *Expected:* the check-in executes and the reservation is released: the bed from step 1 is **Available** again and
+   the reservation movement shows **Cancelled**. A second **Reservation** for a worker who already holds one is
+   refused with the alert "Worker already holds a reservation". Then check the worker out again (**New movement** →
+   **Check-out**) and repeat step 1 with a fresh 5-minute reservation for the expiry test.
+5. Wait until the **Reserved until** time has passed plus up to 10 minutes. Refresh `/movements`.
+   *Expected:* the reservation's status is **Expired [منتهٍ]**; opening it shows the decision line "Expired" with the
+   note "Reservation expired". On the bed map the bed is **Available** with no worker name.
+6. `/notifications` as EMP3001. *Expected:* "Reservation &lt;MV&gt; expired" with the body "The bed held for &lt;worker&gt;
+   at &lt;location&gt; was released; the worker did not check in by &lt;time&gt; UTC." (A "Reservation &lt;MV&gt; expires
+   soon" entry may have arrived before it.)
+7. Manual release: create one more reservation, open it, press **Cancel reservation**.
+   *Expected:* toast "Movement cancelled"; status **Cancelled**; bed **Available**.
+8. Settings: as EMP0001 set **Reservation expiry (hours)** to 1 → **Save**; create a reservation with **Reserved until**
+   empty; *Expected:* **Reserved until** = now + 1 h in the detail. Restore the value afterwards.
+
+| Checkpoint | Pass / Fail | Notes |
+|---|---|---|
+| 1–3 reservation executes and shows on the bed map | | |
+| 4 check-in elsewhere releases the hold | | |
+| 5–6 automatic expiry frees the bed and notifies | | |
+| 7 manual cancellation | | |
+| 8 default expiry from Settings | | |
+
+Pass / Fail: ________  Tester: ____________________  Date: ____________
+
+---
+
+### T05 — The proposal's transfer example (01 / 105 / A → 03 / 210 / C)
+
+**Purpose.** Transfer a worker from Building 01 / Room 105 / Bed A to Building 03 / Room 210 / Bed C. The original bed
+becomes Available, the destination Occupied, both locations remain in the worker's history, and access permissions are
+updated (revoke at 01, grant at 03).
+
+**Role / user.** Administrator EMP0001 for the estate setup; Camp Manager EMP3001 requests; EMP0002 approves if
+transfers need approval.
+
+**Preconditions.** Buildings coded `01` and `03` with the two rooms and beds. Create them under **Estate setup [إعداد
+المنشأة]** (`/inventory/estate`): **New building [مبنى جديد]** (Site, Code `01`, Name) → select it → **New floor [طابق
+جديد]** (Floor number 1) → **New room [غرفة جديدة]** (Room number `105`, Type, Capacity) → the **+** in the room row
+(**New bed [سرير جديد]**, Bed code `A`) → **Save**; repeat for `03` / `210` / `C`. Alternatively load them with the
+Structure template (section 1.3). Make sure the two buildings are inside the scope of the users involved
+(`/admin/users/{id}` → **Building access**). **Access control** mode is **Manual** in `/admin/settings`.
+
+**Steps.**
+
+1. As EMP3001: `/movements` → **New movement** → pick a bed-less worker → **Check-in** → **Target bed**: Building
+   `01`, Room `105`, bed `A` → tick **Key handed over** and **Access card handed over** → **Check-in**.
+   *Expected:* toast "&lt;MV1&gt; executed"; `/inventory/{01}` shows `105 / A` **Occupied** by the worker.
+2. **New movement** → pick the same worker (the header now reads "Current bed: 01 / 105 / A"). **Type** = **Transfer
+   [نقل]** (hint "The current bed is released and the new one occupied in one step."). **Target bed**: Building `03`,
+   Room `210`, bed `C`. **Reason** = "Proposal transfer example". Press **Transfer**.
+   *Expected:* if **Approvals › Transfers** is off: toast "&lt;MV2&gt; executed". If on: toast "&lt;MV2&gt; requested;
+   waiting for approval" → sign in as EMP0002, open MV2, press **Approve** (EMP3001's own **Approve** is disabled with
+   the hint "You requested this movement; another user has to approve it.") → toast "Movement approved and executed".
+3. Bed maps: `/inventory/{01}` → room `105`: bed `A` is **Available [متاح]**, no name. `/inventory/{03}` → room `210`:
+   bed `C` is **Occupied [مشغول]** with the worker's name and employer.
+4. History: `/workers` → search the worker → clock icon (**Accommodation history [سجل السكن]**).
+   *Expected:* two rows, newest first: **Transfer** with **From** `01 / 105 / A` and **To** `03 / 210 / C`, and
+   **Check-in** with **To** `01 / 105 / A`; both **Executed**; the header reads "Current bed: 03 / 210 / C".
+   The same trail is in `/movements` (open MV2 → **From/To**, Timeline) and in `GET api/workers/{id}/movements`.
+5. Access control: `/access-control` (**Commands [الأوامر]** tab).
+   *Expected:* for MV1 one **Grant [منح]** for group `ACC-01` (trigger **Check-in**); for MV2 one **Revoke [إلغاء]**
+   for `ACC-01` and one **Grant** for `ACC-03`, both with trigger **Transfer [نقل]** and MV2's number in the Trigger
+   column. Status **Pending [معلق]** in Manual mode (Confirmed in Vendor API mode). `/access-control/groups` lists
+   `ACC-01` and `ACC-03`, created automatically on first use.
+6. Report: `/reports` → **Movements [الحركات]** → **Type** Transfer → PDF → **Download**. *Expected:* MV2 with its
+   request, approval and execution trail.
+
+*Known caveat:* the movement number shown under the command's Trigger is a link to `/movements/{id}`; the web app has
+no page at that address (it opens "Page not found"). Open the movement from `/movements` using **Search** with its
+number instead, and log the link as a defect.
+
+| Checkpoint | Pass / Fail | Notes |
+|---|---|---|
+| 1 check-in to 01 / 105 / A | | |
+| 2 transfer (with approval if configured) | | |
+| 3 origin Available, destination Occupied | | |
+| 4 both locations in the worker's history | | |
+| 5 revoke at 01 and grant at 03 queued | | |
+| 6 movements report | | |
+
+Pass / Fail: ________  Tester: ____________________  Date: ____________
+
+---
+
+### T06 — Data integrity: no double booking, one bed per worker, one transaction
+
+**Purpose.** Concurrent requests cannot give the same bed to two workers or one worker two beds; a transfer either
+completes fully or not at all. The automated proof is
+`MovementTests.A_bed_is_never_double_booked_and_a_worker_never_holds_two_beds` (serializable transaction, filtered
+unique index on `Beds.WorkerId`); this manual case confirms the behaviour the office sees.
+
+**Role / user.** Camp Manager EMP3001 and Administrator EMP0002, each in their own browser window at the same time.
+
+**Preconditions.** One free bed X in a room; two bed-less workers W1 and W2; one housed worker W3.
+
+**Steps.**
+
+1. Both testers open `/movements` → **New movement**; EMP3001 picks W1, EMP0002 picks W2; both choose **Check-in** and
+   the same **Target bed** X; on a count of three both press **Check-in**.
+   *Expected:* exactly one toast "&lt;MV&gt; executed"; the other dialog shows a red alert (HTTP 409 conflict) and stays
+   open; nothing else changes. `/inventory/{id}` shows bed X **Occupied** by one worker only.
+2. Repeat with both testers picking the **same** worker W3 and two different free beds, type **Transfer**.
+   *Expected:* one transfer executes; the other fails with a 409 alert ("Worker's bed changed since the request" or
+   equivalent). `/workers` shows W3 in exactly one bed; the former bed is **Available**.
+3. Two beds for one worker through the UI: **New movement** → pick a housed worker. *Expected:* the **Type** list
+   offers only **Transfer / Check-out / Move-out**; **Check-in** and **Reservation** are not offered. (The API answers
+   409 "Worker already has a bed" to a forced check-in.)
+4. Bulk: **Bulk check-in / transfer** → select workers and a room where **Free beds in the room** is smaller than the
+   selection. *Expected:* the warning "More workers selected than free beds in this room." and the **Check-in (n)**
+   button disabled; nothing written.
+5. Atomic transfer: with **Approvals › Transfers** on, request a transfer, then (as another user) check a different
+   worker into the destination bed before approving. Approve.
+   *Expected:* approval fails with a 409 alert (the bed changed since the request); the requester's worker still
+   occupies the original bed; nothing half-applied on either bed map.
+6. Audit: `/admin/audit` → **Record type** = Bed → the successful movements appear as **Changed** entries with
+   Before/After for the bed's status and worker; the failed attempts left no Bed change.
+
+| Checkpoint | Pass / Fail | Notes |
+|---|---|---|
+| 1 one bed, two simultaneous check-ins: one wins | | |
+| 2 one worker, two simultaneous transfers: one wins | | |
+| 3 UI never offers a second bed | | |
+| 4 bulk refuses over-allocation | | |
+| 5 stale approval refused, nothing half-applied | | |
+| 6 audit shows only the executed changes | | |
+
+Pass / Fail: ________  Tester: ____________________  Date: ____________
+
+---
+
+### T07 — Configurable approvals, no self-approval, reasons, complete history
+
+**Purpose.** Approval is switched on per movement type; the requester cannot approve their own request; exceptions
+need a reason; the request → decision → execution trail is complete and notified.
+
+**Role / user.** Administrator EMP0001 (settings, approver); Camp Manager EMP3001 (requester); EMP0002 (second
+approver for the self-approval check).
+
+**Preconditions.** Housed worker W; `/admin/settings` → **Approvals [الموافقات]**: tick **Transfers [عمليات النقل]** and
+**Move-outs [المغادرات النهائية]** → **Save** (toast "Settings saved"). Read the side note: "Self-approval is never
+allowed: a movement is approved by someone other than the user who requested it."
+
+**Steps.**
+
+1. As EMP3001: **New movement** → W → **Transfer** → a free bed → **Reason** "Room change requested by supervisor" →
+   **Transfer**. *Expected:* blue toast "&lt;MV&gt; requested; waiting for approval"; status **Awaiting approval**;
+   the bed map is unchanged (both beds keep their state).
+2. `/movements` → the **Pending approvals [موافقات معلقة]** button shows the pending count; pressing it filters to
+   **Awaiting approval**.
+3. Open MV as EMP3001. *Expected:* badge **Needs approval [يتطلب موافقة]**; footer buttons **Cancel request**,
+   **Reject**, **Approve**; **Approve** is disabled and the hint reads "You requested this movement; another user has
+   to approve it."
+4. As EMP0001 open `/notifications`. *Expected:* "&lt;MV&gt; awaits approval" (link to the movement). EMP3001 did
+   **not** receive it.
+5. As EMP0001 open MV, type a **Note [ملاحظة القرار]**, press **Reject [رفض]**. *Expected:* toast "Movement
+   rejected"; status **Rejected [مرفوض]**; timeline shows Rejected · EMP0001 · time and the note. Bed map unchanged.
+   EMP3001's `/notifications` shows "&lt;MV&gt; rejected".
+6. Repeat step 1 (new MV2). As EMP0002 open MV2 → **Note** → **Approve [موافقة]**.
+   *Expected:* toast "Movement approved and executed"; status **Executed**; timeline: Requested by EMP3001 /
+   Approved · EMP0002 · note / Executed · EMP0002; beds moved. EMP3001 receives "&lt;MV2&gt; approved".
+7. Cancel by requester: EMP3001 requests MV3 and presses **Cancel request [إلغاء الطلب]** in its detail.
+   *Expected:* toast "Movement cancelled"; status **Cancelled**.
+8. From the Workers page: `/workers` → red person icon (**Deactivate**) on a housed worker → confirm.
+   *Expected (Move-outs ticked):* blue toast "The movement was recorded and is waiting for approval under
+   Movements."; the worker stays active and housed until an approver approves the **Move-out** in `/movements`.
+9. Exception reason: see T02 steps 3–4 — an over-contract exception always requires **Exception reason** and always
+   goes to approval even when the type's switch is off.
+10. Audit: `/admin/audit` → **Who** = EMP3001 shows the movement rows (Created); `/admin/users/{EMP0002}` →
+    **Audit history** shows the approval's Bed changes.
+11. Reset: untick **Transfers** and **Move-outs** in Settings.
+
+| Checkpoint | Pass / Fail | Notes |
+|---|---|---|
+| 1–2 ticked type waits for approval, pending count | | |
+| 3 requester cannot approve | | |
+| 4 approvers notified, requester not | | |
+| 5 reject with note, decision notified | | |
+| 6 approve by another user, full trail | | |
+| 7 requester cancels | | |
+| 8 worker deactivation follows the Move-out switch | | |
+| 10 audit | | |
+
+Pass / Fail: ________  Tester: ____________________  Date: ____________
+
+---
+
+### T08 — Bulk check-ins and transfers
+
+**Purpose.** Several workers are checked in (or transferred) into one room's free beds in one operation; everything is
+validated first and either all move in one transaction or all wait for approval together.
+
+**Role / user.** Camp Manager EMP3001.
+
+**Preconditions.** At least three bed-less workers of one employer with free contracted beds; a room with ≥ 3
+**Available** beds. **Approvals › Check-ins** off for steps 1–4.
+
+**Steps.**
+
+1. `/movements` → **Bulk check-in / transfer [تسكين / نقل جماعي]**. **Type** = **Check-in**; filter **Employer** and
+   **Search** if needed. The left card is titled **Workers without a bed [عمال بلا سرير]**; tick three workers (the
+   badge reads "3 selected").
+2. **Target room [الغرفة المستهدفة]**: choose **Building** (the list shows "n Available" per building) and **Room**
+   (rooms are listed per floor as "number · free/capacity Available"; full rooms are greyed out).
+   *Expected:* **Free beds in the room: n** and a table Worker / Bed showing the planned assignment in list order
+   (e.g. `B1 / 108 / A`, `B1 / 108 / B`, `B1 / 108 / C`). The hint reads "The selected workers take the room's free
+   beds in list order. All items are checked first; then everything moves in one transaction or waits for approval
+   together."
+3. Tick a fourth worker when the room has three free beds. *Expected:* "More workers selected than free beds in this
+   room." and the button **Check-in (4)** disabled. Untick one.
+4. **Reason** "Arrival batch 12/2026", leave **Key handed over** and **Access card handed over** on, press
+   **Check-in (3)**. *Expected:* toast "3 movement(s) executed"; three new rows in `/movements`, each opening with the
+   badge **Bulk check-in / transfer**; the room card shows the three beds **Occupied**; `/access-control` shows three
+   **Grant** commands.
+5. Validation is all-or-nothing: repeat with three workers where one belongs to an employer that has no free
+   contracted bed (see T02). *Expected:* red alert listing the failing worker by name with the message; the
+   **Exception reason** field appears; nothing was written (no new rows, beds unchanged). Add a reason and submit:
+   *Expected* "3 movement(s) requested; waiting for approval" — all three wait together (one notification to each
+   approver, "3 CheckIn movements await approval"), and each can be approved or rejected on its own in `/movements`.
+6. **Type** = **Transfer**: the left card is titled **Workers**, listing housed workers with their current bed; pick
+   two, choose another room, **Transfer (2)**. *Expected:* "2 movement(s) executed"; old beds **Available**, new
+   **Occupied**; **Revoke/Grant** commands when the building changed.
+7. Report: `/reports` → **Movements** → **From/To** today → XLSX. *Expected:* the bulk rows present with the shared
+   reason.
+
+| Checkpoint | Pass / Fail | Notes |
+|---|---|---|
+| 1–2 selection and planned assignment | | |
+| 3 over-selection blocked | | |
+| 4 bulk check-in executes in one go | | |
+| 5 one bad item: nothing written; with reason all wait together | | |
+| 6 bulk transfer | | |
+| 7 report | | |
+
+Pass / Fail: ________  Tester: ____________________  Date: ____________
+
+---
+
+### T09 — QR maintenance: room QR code opens a public report form
+
+**Purpose.** Each room has a QR label; scanning it opens a browser form that needs no account; the submitted report
+becomes a maintenance request the office sees.
+
+**Role / user.** Inventory Clerk EMP2001 or any Inventory.View user prints the labels; anyone with a phone (no account)
+reports; Camp Manager EMP3001 or Technician EMP1001 sees the request.
+
+**Preconditions.** Structure loaded (QR tokens are generated with the rooms).
+
+**Steps.**
+
+1. `/inventory` → open a building → **QR labels [ملصقات QR]** (`/inventory/{id}/qr-labels`). *Expected:* one card per
+   room with the QR, "&lt;building code&gt; · &lt;room number&gt;", the floor, the line "Scan to report a problem in this
+   room [امسح للإبلاغ عن مشكلة في هذه الغرفة]" and the link **Open the public report form**. Press **Print [طباعة]**:
+   the print preview hides the header and the links.
+2. Scan one label with a phone camera (or open the link). *Expected:* `/report/{token}` opens in the plain public
+   layout without a sign-in: title **Report a problem [الإبلاغ عن مشكلة]**, the building name (code) · **Room**
+   number · floor.
+3. Fill: **Category** (Electrical … Other), **What is wrong? [ما المشكلة؟]** (at least 5 characters), **Bed** (leave
+   **Whole room** or choose a bed), **Your name**, **Your phone** (both optional), up to 3 **Photos** → **Send report
+   [إرسال البلاغ]**.
+   *Expected:* screen "Thank you, your report was received [شكراً، تم استلام بلاغك]", "The maintenance team will handle
+   it. Keep this reference number." and a large request number `MR-yyyy-nnnn`, the location and time, photo count;
+   button **Report another problem**.
+4. Office: sign in as EMP3001, `/maintenance`. *Expected:* the new MR at the top, **Building** = that room, status
+   **New**, the description typed; opening it (`/maintenance/{id}`) shows **Reported by** = the name typed (or the
+   anonymous default), the photos and the timeline entry "Request created". Technician EMP1001 sees it once assigned.
+5. Validation: submit the form with an empty description. *Expected:* field error, nothing sent. Submit more than 10
+   reports within a minute from the same device. *Expected:* "Too many reports from this device; please wait a minute
+   and try again."
+6. Bad code: open `/report/not-a-real-token`. *Expected:* "This code is not recognised [هذا الرمز غير معروف]" with the
+   hint "Scan the QR code on the room door again, or ask the camp office."
+7. Mobile: as EMP1001 open **Scan [مسح]** (`/scan`) → **Scan room code** → scan the same label. *Expected:* card
+   "Scanned room" with room, building, floor and the buttons **Report an issue** (opens `/maintenance/new` pre-filled
+   with the room) and, for Inventory.Edit users, **Count beds in this room**. Offline, the scan resolves from the
+   cached building ("Room not found. Download the building data or connect to the network." when not cached).
+
+| Checkpoint | Pass / Fail | Notes |
+|---|---|---|
+| 1 labels render and print | | |
+| 2–3 anonymous form submits, receipt with MR number | | |
+| 4 request visible to the office | | |
+| 5 validation and rate limit | | |
+| 6 unknown token handled | | |
+| 7 mobile scan | | |
+
+Pass / Fail: ________  Tester: ____________________  Date: ____________
+
+---
+
+### T10 — Fault affecting a bed: Under maintenance and operational capacity
+
+**Purpose.** A corrective request flagged "affects bed availability" moves the bed to Under Maintenance and reduces
+operational capacity at once; completing or cancelling the request releases the bed.
+
+**Role / user.** Camp Manager EMP3001 (create, assign, complete) and Technician EMP1001 (status change, also on
+mobile).
+
+**Preconditions.** A room with an **Available** bed. Note on the Dashboard (`/`, filtered to that building) **Total
+beds**, **Operational capacity** (in the Total beds tile's hint), **Beds under maintenance** and **Available beds**.
+
+**Steps.**
+
+1. `/maintenance` → **New maintenance request [طلب صيانة جديد]** (`/maintenance/new`). Choose **Building**, **Room**,
+   **Bed**; **Category** Furniture; **Priority** High; **Description** "Bed frame broken"; switch on **Affects bed
+   availability [يؤثر على توفر السرير]** (enabled only once a bed is chosen; hint "The bed is moved to Under
+   maintenance and operational capacity is updated."); optionally add **Photos**; **Create**.
+   *Expected:* toast "Request created"; the detail page opens with status **New**, **Affects bed availability: Yes**.
+2. `/inventory/{id}` → the room. *Expected:* the bed tile is **Under maintenance [تحت الصيانة]**; the **Under
+   maintenance** tile count +1, **Available** −1.
+3. Dashboard `/` filtered to the building. *Expected:* **Beds under maintenance** +1, **Operational capacity** −1,
+   **Total beds** unchanged, **Available beds** −1, **Open maintenance requests** +1; the occupancy rate denominator is
+   the operational capacity.
+4. On `/maintenance/{id}` as EMP3001 in **Update status [تحديث الحالة]**: **Status** Assigned, **Technician** EMP1001,
+   **Update status**. *Expected:* toast "Status updated"; timeline "Assigned to …"; EMP1001's `/notifications` gets
+   "&lt;MR&gt; assigned to you".
+5. As EMP1001 (web or mobile `/maintenance/{id}` → pencil → **Update status**): **In progress** → save; then
+   **Completed** with **Repair cost** and a **Note** and a photo → save.
+   *Expected:* status **Completed**; the bed is **Available** again on the bed map; dashboard figures from the
+   preconditions are restored. On mobile when offline the toast reads "Status change saved offline" and the change is
+   sent from **Pending sync** later.
+6. Cancellation path: create a second request as in step 1, then **Update status** → **Cancelled**. *Expected:* the bed
+   is released immediately.
+7. Public form path: on `/report/{token}` choose a **Bed** and switch on **The bed cannot be used**. *Expected:* the
+   resulting MR shows **Affects bed availability: Yes** and the bed is **Under maintenance**.
+8. Report: `/reports` → **Bed occupancy [إشغال الأسرّة]** → PDF. *Expected:* the building row shows the under-maintenance
+   count and operational capacity matching the dashboard.
+
+| Checkpoint | Pass / Fail | Notes |
+|---|---|---|
+| 1–3 bed Under maintenance, capacity reduced | | |
+| 4 assignment and notification | | |
+| 5 completion releases the bed, figures restored | | |
+| 6 cancellation releases the bed | | |
+| 7 public form flag | | |
+| 8 occupancy report | | |
+
+Pass / Fail: ________  Tester: ____________________  Date: ____________
+
+---
+
+### T11 — Preventive maintenance scheduled automatically
+
+**Purpose.** A preventive plan creates its visits on schedule: the first on the start date, the next when a visit is
+completed or skipped (and an hourly safety net keeps exactly one open visit per active plan).
+
+**Role / user.** Camp Manager EMP3001 (plans); Technician EMP1001 (visits, also on mobile).
+
+**Preconditions.** Structure and, optionally, assets loaded.
+
+**Steps.**
+
+1. `/maintenance/preventive/plans` (**Maintenance** → pill **Preventive plans [خطط الصيانة الوقائية]**) → **New plan
+   [خطة جديدة]** (`/maintenance/preventive/plans/new`). Fill **Title** "AC filter cleaning", **Category** Air
+   conditioning, **Building**, **Room** (optional), **Asset tag** (optional), **Frequency [التكرار]** Monthly,
+   **Every [كل]** 1 (hint "1 = every period, 2 = every second period, and so on."), **Start date** = today,
+   **Technician** EMP1001, **Checklist [قائمة الفحص]** three lines (one check per line) → **Create**.
+   *Expected:* toast "Plan saved"; the plan row shows **Frequency** Monthly, **Next due** = today, **Technician**, and
+   under **Visits** "1 open · 0 completed".
+2. `/maintenance/preventive` (**Preventive visits [الزيارات الوقائية]**). *Expected:* one row for the plan with
+   **Status** **Scheduled [مجدولة]**, **Due** today, **Checklist** 0 / 3. The row was created by the system, not by a
+   user.
+3. As EMP1001 open the visit (`/maintenance/preventive/visits/{id}`; with **Assigned to me** on, the list shows it).
+   Press **Start visit [بدء الزيارة]** → toast "Visit started", status **In progress**, **Started** time. Tick the
+   three checklist items (progress "3 of 3 done"), type **Notes**, press **Complete visit [إنجاز الزيارة]**.
+   *Expected:* toast "Visit completed"; status **Completed**; **Completed** time and name; **Next due** shown one month
+   ahead.
+4. Back on `/maintenance/preventive` (switch **Open only** on). *Expected:* a new **Scheduled** visit for the same plan
+   due one month after the first; the plan row reads "1 open · 1 completed"; the link **Visits of this plan** lists
+   both.
+5. Skip path: open the new visit → **Skip visit [تجاوز الزيارة]** → **Reason for skipping** → **Skip visit**.
+   *Expected:* toast "Visit skipped"; status **Skipped**; another **Scheduled** visit appears for the following period.
+6. Raise a corrective request from a visit: open the open visit → **Raise a request [رفع طلب صيانة]** → **Bed**
+   (optional), **Priority**, **Description**, **Affects bed availability** → **Raise a request**.
+   *Expected:* toast "Request raised"; the visit shows **Linked request** `MR-…`; the request in `/maintenance` exists
+   once (pressing again shows no second request because the card disappears once linked).
+7. Overdue: as EMP3001 edit the plan (`/maintenance/preventive/plans/{id}`), set **Start date** to a week ago → **Save**
+   (toast "Plan saved"; saving reschedules the not-yet-started visit). *Expected:* the open visit now shows **Overdue**
+   in red; within a minute EMP1001's `/notifications` gets "Preventive visit overdue: AC filter cleaning".
+8. Deactivate: on the plan page press **Deactivate plan [إيقاف الخطة]** → confirm ("Deactivate this plan? Its history
+   is kept and the scheduled visit is removed."). *Expected:* toast "Plan deactivated"; the open visit is gone; history
+   kept under **Include inactive**.
+9. Mobile: as EMP1001 **Maintenance** → **Preventive** list → a visit (`/maintenance/preventive/{id}`) shows the
+   checklist and **Start / Complete / Skip**; offline, the action is queued ("Saved offline. It will be sent when you
+   are back online.") and listed in **Pending sync** as "Complete preventive visit".
+10. Report: `/reports` → **Preventive maintenance [الصيانة الوقائية]** → XLSX. *Expected:* the plan with next due and
+    the visits with status, overdue flag, checklist progress and the raised request.
+
+| Checkpoint | Pass / Fail | Notes |
+|---|---|---|
+| 1–2 first visit created automatically on the start date | | |
+| 3–4 completing schedules the next visit | | |
+| 5 skipping schedules the next visit | | |
+| 6 linked corrective request, once | | |
+| 7 overdue flag and notification | | |
+| 8 deactivation removes the open visit | | |
+| 9 mobile, incl. offline queue | | |
+| 10 report | | |
+
+Pass / Fail: ________  Tester: ____________________  Date: ____________
+
+---
+
+### T12 — Building-level authorization
+
+**Purpose.** Users see and change only the buildings assigned to them; a missing permission or an out-of-scope
+building is refused by the API, not just hidden by the UI.
+
+**Role / user.** Administrator EMP0001 assigns scope; Technician EMP1002 (B1 only), Inventory Clerk EMP2001 (B1, B2),
+Camp Manager EMP3001 (all buildings) are the subjects. Replace B1/B2 with two staging buildings.
+
+**Preconditions.** Note the GUID of a B2 page (`/inventory/{id}` opened as EMP3001).
+
+**Steps.**
+
+1. As EMP0001 open `/admin/users` → EMP1002 → card **Building access [الوصول إلى المباني]** (hint "Which buildings
+   this user can see and work in."): **Access to all buildings** off, only B1 ticked → **Save**.
+   *Expected:* toast "Building access updated"; the list column **Building access** shows the badge `B1`; the user's
+   **Audit history** at the bottom shows **Building access changed**.
+2. Sign in as EMP1002. *Expected:* the sidebar shows Dashboard, Inventory, Maintenance, Preventive, Assets, Reports
+   only (no Workers, Movements, Contracts, Access control, Administration). `/inventory` lists **B1** only; the
+   Dashboard **Building** selector offers only B1 and the per-building table has one row; `/maintenance` **Building**
+   filter offers only B1 and lists B1 requests only.
+3. Paste the B2 URL `/inventory/{B2 id}` as EMP1002. *Expected:* the page shows the API error **"Building outside your
+   scope"** (HTTP 403) instead of the bed map. The same for `/inventory/{B2 id}/qr-labels` and a B2 request
+   `/maintenance/{id}` (not found / forbidden; it is invisible in the list).
+4. Try `/admin/users` and `/movements` as EMP1002. *Expected:* **Access denied [غير مصرح]** — "You do not have
+   permission to open this screen." (the API refuses with 403 behind it).
+5. Change: as EMP1002 open a B1 request and **Update status**. *Expected:* allowed (Maintenance.Edit). Try a worker
+   change: `/workers` is not reachable (no Workers.View).
+6. Reports obey scope: as EMP1002 `/reports` → **Bed occupancy** → **Building** list offers only B1; a PDF with no
+   building filter contains B1 rows only.
+7. As EMP2001 (B1, B2) `/inventory` shows both buildings; as EMP3001 all buildings. Mobile as EMP1002: **Inventory**
+   lists B1 only; **More** shows "My buildings: B1".
+8. Scoped administration: as EMP0001 create a role "B1 user admin" (`/admin/roles/new`) with **Users** View + Edit
+   only; create a user with that role and building access B1 only. Sign in as that user → `/admin/users/new` →
+   **Building access**: *Expected:* the **Access to all buildings** switch is disabled and only B1 can be ticked; the
+   **Administrator** role checkbox is disabled (only administrators grant it); an attempt to grant B2 is refused by the
+   API.
+9. Restore EMP1002's scope if it was changed and remove the temporary role/user.
+
+| Checkpoint | Pass / Fail | Notes |
+|---|---|---|
+| 1 scope assigned, audited | | |
+| 2 lists filtered to scope | | |
+| 3 direct URL to another building refused (403 "Building outside your scope") | | |
+| 4 missing permission refused | | |
+| 6 reports filtered | | |
+| 7 other roles see their scope; mobile | | |
+| 8 scoped administrator cannot grant beyond own scope | | |
+
+Pass / Fail: ________  Tester: ____________________  Date: ____________
+
+---
+
+### T13 — Dashboard reconciliation (12 indicators, capacity formulas, filters)
+
+**Purpose.** The dashboard's figures reconcile with the bed inventory and the contracts: operational capacity = total
+beds − under maintenance − out of service; contractual gap = contracted − occupied per employer; filters by site,
+building and employer work; the occupancy report agrees with the dashboard. After the trial migration this is repeated
+for every building against the source system (technical design 8.3 step 4).
+
+**Role / user.** Camp Manager EMP3001 (all buildings).
+
+**Preconditions.** Trial data loaded. Nobody else is moving workers during the check.
+
+**Steps.**
+
+1. `/inventory/{id}` for one building. Note the five tiles at the top: **Available**, **Occupied**, **Reserved**,
+   **Under maintenance**, **Out of service**; their sum is the building's bed total (header "n Rooms · n Beds").
+2. Dashboard `/`, **Building** selector = that building. *Expected:* **Total beds** = the sum from step 1; **Occupied
+   beds**, **Available beds**, **Beds under maintenance** equal the tiles; the Total beds tile's hint **Operational
+   capacity** = total − under maintenance − out of service; the Occupied tile's hint (occupancy %) = occupied ÷
+   operational capacity; **Total buildings** = 1 with the room count in its hint. With a building selected the
+   **Contracted beds** and **Contractual gap** tiles are not shown (they are estate-level).
+3. Clear the filter (**All buildings**). *Expected:* **Total buildings**, **Total rooms** (hint), **Total beds** equal
+   the sums of `/inventory` cards; **Contracted beds** = **Contracted beds in force** on `/contracts`; **Contractual
+   gap** = contracted − occupied (the `/contracts` KPI **Contractual gap**, hint "Contracted − occupied"); **Contracts
+   nearing expiry** = `/contracts` **Expiring soon**; **Expected check-outs (30 days)** = `/reports` → **Expected
+   check-outs** with **Window (days)** 30; **Open maintenance requests** and **Overdue requests** (hint) = `/maintenance`
+   with **Status** not Completed/Cancelled and **Overdue only**.
+4. **Site** selector (shown when more than one site exists): pick a site. *Expected:* the **Building** list narrows to
+   that site's buildings and all tiles re-total.
+5. **Employer** selector: pick one employer. *Expected:* **Occupied beds** = that employer's housed workers (compare
+   with `/contracts` → people icon **Housed workers**, or `/reports` → **Worker roster** with **Employer code**);
+   **Contracted beds** and **Contractual gap** use that employer's contract alone (its row on `/contracts`).
+6. The **Occupancy by building** table: each row's **Beds**, **Occupied** and **Occupancy** bar; **Open** goes to the
+   bed map.
+7. `/reports` → **Bed occupancy [إشغال الأسرّة]** → **Format** XLSX → **Download**. *Expected:* per-building rows equal
+   the dashboard table; the per-floor rows sum to the building; operational capacity and occupancy rate columns
+   match. Repeat as PDF and check the Arabic rendering when the UI is Arabic (section 3).
+8. After the trial migration: repeat 1–3 and 7 for every building and write the differences from the source system
+   into the reconciliation sheet of the cutover checklist.
+
+| Checkpoint | Pass / Fail | Notes |
+|---|---|---|
+| 2 building figures equal the bed map; capacity formula | | |
+| 3 estate figures: contracted, gap, expiring, check-outs, requests | | |
+| 4 site filter | | |
+| 5 employer filter | | |
+| 7 occupancy report equals the dashboard | | |
+| 8 reconciliation per building after migration | | |
+
+Pass / Fail: ________  Tester: ____________________  Date: ____________
+
+---
+
+### T14 — Mobile inventory count and discrepancy resolution
+
+**Purpose.** The clerk counts a room bed by bed on the mobile app (also offline), submits the count through the sync
+queue, the office resolves each discrepancy, and the inventory-discrepancies report lists them.
+
+**Role / user.** Inventory Clerk EMP2001 on the mobile app; Camp Manager EMP3001 (or EMP2001, who also holds
+Inventory.Edit) on the web.
+
+**Preconditions.** The building was opened once on the device while online (it is cached in SQLite). Choose a room
+with occupied and free beds.
+
+**Steps.**
+
+1. Mobile: **Inventory [الجرد]** (`/inventory`) → building (`/inventory/buildings/{id}`) → floor
+   (`/inventory/floors/{id}`) → room (`/inventory/rooms/{id}`). *Expected:* the bed map with every bed colour-coded by
+   expected state and the legend of the five states plus **Counted**; the header "0 of n beds counted" and
+   **Capacity**.
+2. Tap a bed that is expected **Occupied** but is in fact empty. In the bottom sheet "Bed X": **Expected** chip,
+   **Observed** buttons (five states) → tap **Available**; **Discrepancy** → **Bed empty, expected occupied**; **Note**
+   → **Save**. *Expected:* the tile is marked counted with the discrepancy marker; the header count +1.
+3. Tap a bed expected **Available** that has someone in it: **Observed** = Occupied, **Discrepancy** = **Bed occupied,
+   expected empty**, **Employee number found in bed** = that worker's number → **Save**. Then press **All as expected
+   [الكل مطابق]** for the rest. *Expected:* "n of n beds counted".
+4. Switch the device to flight mode. *Expected:* the banner **Offline** appears with "Changes will sync when back
+   online". Add a room **Note** and press **Submit room [إرسال الغرفة]**. *Expected:* toast "Room count submitted";
+   back on the floor list the room shows the discrepancy count chip; the banner now reads "Pending: 1".
+5. **More** (`/more`) → **Pending sync** (`/more/sync`). *Expected:* one entry "Inventory report · &lt;summary&gt;" with
+   **Created** and **Attempts**. Restore the network and press the refresh icon (**Sync now**). *Expected:* the list
+   becomes "Everything is synced"; a retry of the same operation never creates a second count (Idempotency-Key).
+6. Stale baseline: on a device whose cached snapshot is older than 24 hours and offline, **Submit room** shows "The
+   data you are counting against is older than 24 hours. Connect to the network to refresh it before submitting."
+   (Simulate by setting the device clock forward, or note as not testable today.)
+7. Web: `/inventory` → table **Inventory counts [عمليات الجرد]** (switch **Unresolved only**). *Expected:* the new
+   count with **Counted at**, **Building**, **Room**, **Counted by** EMP2001, **Beds counted**, **Discrepancies** = 2
+   in red, status **Unresolved**.
+8. Open it (`/inventory/reports/{id}`). *Expected:* header facts (Counted by, Counted at, Snapshot taken, Beds
+   counted, Discrepancies "2 · 2 open"), the **Counted beds** table with **Expected**, **Observed**, **Discrepancy**,
+   **Worker found**, **Note**, **Photos**; **Discrepancies only** switch on by default; the **Resolution** column offers
+   per open line **Leave open / Confirm count: update the bed / Dismiss: the system is right / Raise a maintenance
+   request** with a **Note** (or **Request description**) field.
+9. Resolve line 1 (empty bed) with **Confirm count: update the bed**, line 2 (someone in the bed) with **Raise a
+   maintenance request** and a description, type a **Resolution note**, press **Resolve [معالجة]**.
+   *Expected:* toast "Count resolved"; both lines show their action chip, resolver and time; **Linked requests** lists
+   the new MR; the status chip turns **Resolved**. On the bed map the first bed is now **Available** (the worker is
+   released) and the MR exists in `/maintenance`. Confirming an occupied observation requires the found worker to be
+   registered and without another bed; otherwise a red alert explains (unknown worker, worker registered elsewhere).
+10. Leave a line on **Leave open** and resolve only the other. *Expected:* toast "1 line(s) resolved"; the count stays
+    **Unresolved** with "1 open" until the last line is actioned.
+11. Report: `/reports` → **Inventory discrepancies [فروقات الجرد]** → **From/To** today, **Unresolved discrepancies
+    only** off → PDF and XLSX. *Expected:* the count with its two lines, actions and linked request.
+
+| Checkpoint | Pass / Fail | Notes |
+|---|---|---|
+| 1–3 room counted bed by bed with discrepancy kinds | | |
+| 4–5 offline submit, pending sync, flush without duplicates | | |
+| 6 stale snapshot refused | | |
+| 7–8 office sees the count and lines | | |
+| 9 resolution updates the bed and raises a linked request | | |
+| 10 partial resolution keeps the report open | | |
+| 11 report | | |
+
+Pass / Fail: ________  Tester: ____________________  Date: ____________
+
+---
+
+### T15 — Access control: grant / revoke, command log, retries, reconciliation, daily report
+
+**Purpose.** Check-in grants, transfer revokes and grants, check-out and contract expiry revoke; every command is
+logged with retries; a daily reconciliation runs; when the vendor API is unavailable the security desk works a daily
+grant/revoke report and confirms each command by hand.
+
+**Role / user.** Administrator EMP0001 (settings, run); Camp Manager EMP3001 (movements, commands —
+AccessControl.Edit).
+
+**Preconditions.** `/admin/settings` → **Access control [التحكم في الدخول]** → **Mode [الوضع]** = **Manual [يدوي]**
+(hint "Commands wait as pending; the security desk works the daily grant/revoke report and confirms each one here.").
+The vendor client is a skeleton pending the platform decision, so **Vendor API** mode is exercised against the stub
+only.
+
+**Steps.**
+
+1. `/access-control`. *Expected:* pills **Commands [الأوامر]** / **Groups [المجموعات]**; KPIs **Mode** = Manual,
+   **Pending**, **Failed**, **Completed today** (hint "Last reconciliation …"). Filters Search / Status / Type /
+   Building / From.
+2. Groups: `/access-control/groups`. *Expected:* one group per building (`ACC-B1 … "doors"`) plus restricted ones
+   (`ACC-PLANT`, badge **Restricted**), columns Code, Name, Building (**Estate-wide** for none), **Platform id**,
+   Status, **Open commands**. **New group**: Code, Name, Building, Platform id, **Restricted**, **Active** → **Save** →
+   toast "Group saved".
+3. Check-in: as EMP3001 check a worker into building B1 (T05 step 1). *Expected:* a **Grant** for `ACC-B1`, Trigger
+   **Check-in** with the MV number, Status **Pending**.
+4. Transfer to B2 and later Check-out (T05 step 2 and a **Check-out**). *Expected:* **Revoke** `ACC-B1` + **Grant**
+   `ACC-B2` (trigger **Transfer**), then **Revoke** `ACC-B2` (trigger **Check-out**). A **Move-out** also revokes.
+5. Manual completion: on a Pending row press the tick (**Mark as done [تعليم كمنفذ]**). The dialog reads "Confirm that
+   the grant for &lt;worker&gt; in &lt;group&gt; was applied in the access-control platform."; add a **Note** → **Mark as
+   done**. *Expected:* toast "Command marked as done"; status **Done by hand [نُفذ يدوياً]** with your name and time;
+   **Completed today** +1.
+6. Cancel: the × on another Pending row → confirm "Cancel the command for … in …?" *Expected:* status **Cancelled**.
+7. Daily report (the manual-mode work list): `/reports` → **Daily access grants and revokes** (listed under its API
+   title) → **Format** PDF → **Download**. *Expected:* the pending grants and revokes of the day with worker, group and
+   trigger; the desk works from this list and confirms each line with step 5.
+8. Contract expiry revoke: as EMP0001 edit a contract (`/contracts` → pencil) whose employer has housed workers and set
+   **End date** to yesterday → **Save**. On `/access-control` press **Run now [تشغيل الآن]** (runs the dispatcher
+   including the daily expiry sweep and reconciliation). *Expected:* toast "Dispatcher ran: pending commands sent,
+   expiry sweep and reconciliation done"; one **Revoke** per housed worker of that employer with Trigger **Contract
+   expired [انتهاء العقد]**; the contract row shows **Expired**. Restore the end date afterwards.
+9. Reconciliation: after **Run now** the KPI hint shows "Last reconciliation &lt;time&gt;"; rows with Trigger
+   **Reconciliation [مطابقة]** appear only where the platform's view differed from the beds (none expected in Manual
+   mode with a consistent estate).
+10. Vendor API mode (stub): `/admin/settings` → **Mode** = **Vendor API [واجهة المورّد]** with **Vendor API base URL**
+    empty → **Save**. *Expected on `/access-control`:* the Mode KPI turns red with the hint "API mode but no base
+    URL". Enter a URL and save; create a check-in; wait one minute. *Expected:* the command is sent by the dispatcher
+    and ends **Confirmed** (stub) or **Pending/Failed** with "n attempt(s) so far" and the last error; the circular
+    arrow (**Retry**) re-queues it (toast "Command queued for sending"); retries back off 1 min, 5 min, 15 min, 1 h,
+    4 h. Switch back to **Manual**.
+11. Audit: `/admin/audit` → **Who** = EMP3001 shows the manual completions as changes to the command rows.
+
+| Checkpoint | Pass / Fail | Notes |
+|---|---|---|
+| 1–2 command log and groups | | |
+| 3–4 grant on check-in, revoke/grant on transfer, revoke on check-out | | |
+| 5–6 manual completion and cancellation | | |
+| 7 daily grant/revoke report | | |
+| 8 contract expiry revokes | | |
+| 9 reconciliation ran | | |
+| 10 API mode retries and status (stub) | | |
+
+Pass / Fail: ________  Tester: ____________________  Date: ____________
+
+---
+
+### T16 — Administration and security
+
+**Purpose.** Administrator MFA with a real e-mailed code; password reset by link; lockout and throttling; custom roles
+and multiple roles; suspension and expiry; identity data and documents restricted by role; audit of logins, data
+changes and movements.
+
+**Role / user.** Administrators EMP0001 and EMP0002; Camp Manager EMP3001 (sensitive viewer); Inventory Clerk EMP2001
+(non-sensitive viewer); a temporary user created in step 7.
+
+**Preconditions.** `Auth:MfaAcceptAnyCode` **off** on the API (section 1.2). Access to the mail pickup folder.
+
+**Steps.**
+
+1. **MFA.** `/login` as EMP0001 → **Sign in**. *Expected:* the screen "Enter the 6-digit code we e-mailed you". In the
+   pickup folder a new `.eml` "Your CPC Accommodation sign-in code" holds a 6-digit code. Type a wrong code →
+   **Verify** → "The code is incorrect or expired." Type the right one → the Dashboard opens. The code is valid
+   10 minutes and 5 attempts; **Back to sign in** restarts with a new code. `/admin/users/{EMP0001}` → **Audit
+   history** shows **MFA code requested**, **MFA code rejected**, **Signed in**.
+2. **Password reset.** Sign out. `/login` → **Forgot password?** (`/forgot-password`) → **Email** of EMP0002 → **Send
+   instructions**. *Expected:* "If that account exists, we sent instructions to its email address." (also for an
+   unknown address). The pickup folder has "Reset your CPC Accommodation password" with a link to
+   `{Notifications:WebBaseUrl}/reset-password?token=…`. Open it: **Set new password** screen with **New password**,
+   **Confirm password** → **Set the new password**. *Expected:* "Your password was changed. Sign in with the new one.";
+   any session EMP0002 had open is signed out; opening the same link again shows "This reset link is invalid or has
+   expired. Request a new one." Sign in with the new password (then set it back through `/admin/users/{EMP0002}` →
+   **Set new password** if required).
+3. **Lockout.** `/login` as EMP3001 with a wrong password five times. *Expected:* after the fifth attempt "Too many
+   wrong passwords: the account is locked for a short while. Try again later or ask your administrator to reset the
+   password." (15 minutes). As EMP0001 open `/admin/users/{EMP3001}` → card **Set new password [تعيين كلمة مرور
+   جديدة]** → type a new password → **Save** → toast "Password changed" → EMP3001 signs in at once. The user's **Audit
+   history** lists five **Sign-in failed** entries with the reason.
+4. **Throttling.** From one machine submit the sign-in form more than 20 times within a minute (a script against
+   `api/auth/login` is acceptable). *Expected:* "Too many attempts from this connection. Wait a minute and try again."
+5. **Custom role.** `/admin/roles` (**Roles & permissions [الأدوار والصلاحيات]**) → **New role** → **Name** "Contracts
+   officer", **Description**; in the matrix tick **Contracts** View/Edit/Print / export and **Reports** View/Print /
+   export (the **All** link ticks a column, the last column a whole row); leave **View sensitive data** off → **Create**.
+   *Expected:* toast "Role saved"; the role card shows "n Permissions" and "0 Users". System roles keep their name
+   ("System roles keep their name; their permissions can be adjusted."); **Administrator** opens read-only with "This
+   role grants every permission and cannot be edited." **Delete** appears only for non-system roles with no users.
+6. **Multiple roles.** `/admin/users/{EMP2001}` → **Roles** card: tick **Contracts officer** in addition to
+   **Inventory Clerk** → **Save** → toast "Roles updated"; **Audit history**: **Roles changed**. Sign in as EMP2001.
+   *Expected:* the sidebar now also shows **Contracts** and `/contracts` opens with **New contract** available; the
+   avatar menu lists both roles. Remove the extra role afterwards.
+7. **Suspension and expiry.** Create a temporary user T1 (section 1.4) with role Technician. As EMP0001 open its page →
+   **Deactivate user [إلغاء تنشيط المستخدم]** → confirm "Deactivate this user? They can no longer sign in and their
+   sessions end." *Expected:* toast "User deactivated"; T1's open browser session is signed out on its next action;
+   `/login` as T1 → "This account is suspended. Contact your administrator." **Activate user** restores it. Then set
+   **Valid until** to yesterday → **Save** → `/login` as T1 → "This account has expired. Contact your administrator.";
+   on the mobile app an expired account is signed out when its token refreshes.
+8. **Identity data by role.** Sign in as EMP2001 (no **View sensitive data**): `/workers`. *Expected:* the **National
+   ID / Iqama** column is masked and the filter bar shows "Masked: you do not hold Workers.ViewSensitive"; the
+   **Documents** button is absent; **Edit worker** shows the masked value with the same note; the **Worker roster**
+   report (`/reports`) is masked too. As EMP3001: full national IDs, the **Documents [المستندات]** icon opens the
+   dialog with **Upload a document** (PDF or image, 10 MB), **Download** and **Delete**; a document uploaded here is
+   served through the API only (its URL is not under `/files`).
+9. **Audit of logins, data changes and movements.** `/admin/audit` (**Audit log [سجل التدقيق العام]**). Filters
+   **Who**, **What** (Signed in, Sign-in failed, MFA code requested, MFA code rejected, Signed out, Created, Changed,
+   Deleted, Roles changed, Building access changed), **Record type**, **From/To**; columns When / Who / What / Details
+   / IP. *Expected:* the sign-ins and failures from steps 1–4 with IP; the role and user changes from 5–7 with
+   **Before/After** values and password hashes shown as `***`; the movements of T05/T07 as **Changed** entries on
+   **Bed** and **Created** entries on Movement rows; a scoped administrator sees only entries about users in their
+   buildings.
+10. **Sign-out.** Avatar → **Sign out**. *Expected:* `/login` again; the back button does not reopen a page; the
+    user's **Audit history** shows **Signed out**.
+
+| Checkpoint | Pass / Fail | Notes |
+|---|---|---|
+| 1 MFA with the e-mailed code | | |
+| 2 password reset by link, one-time, sessions closed | | |
+| 3 lockout after 5 wrong passwords, unlock by reset | | |
+| 4 per-address throttling | | |
+| 5 custom role and permission matrix | | |
+| 6 multiple roles, union of permissions | | |
+| 7 suspension and expiry block sign-in | | |
+| 8 national ID and documents restricted by role | | |
+| 9 audit log complete | | |
+| 10 sign-out audited | | |
+
+Pass / Fail: ________  Tester: ____________________  Date: ____________
+
+---
+
+## 3. Bilingual (Arabic / RTL) and Hijri checklist
+
+Run once, after the T-cases, with two testers: one reading Arabic. Switch the web app with the **English | العربية**
+buttons in the app bar (the page reloads with `dir="rtl"` and the RTL Bootstrap build); switch Hijri with the moon
+icon **Show Hijri dates [عرض التواريخ الهجرية]** next to it (a second line with the Umm al-Qura date appears under
+every date). On the mobile app: **More [المزيد]** → **Language [اللغة]**, **Appearance [المظهر]** (System / Light /
+Dark) and the switch **Show Hijri dates** (hint shows today's Hijri date).
+
+| # | Screen (route) | Check in Arabic | Pass / Fail | Notes |
+|---|---|---|---|---|
+| B1 | `/login`, `/forgot-password`, `/reset-password` | Labels, validation messages and error texts in Arabic; fields right-aligned; the identifier and password inputs stay left-to-right | | |
+| B2 | Shell (app bar, sidebar) | Sidebar on the right, chevrons mirrored, avatar menu items, notification bell dropdown | | |
+| B3 | `/` Dashboard | 12 indicator titles, numbers in the culture's digits, per-building table, selectors (All sites / All buildings / All employers) | | |
+| B4 | `/inventory`, `/inventory/{id}` | Five state names and legend colours; bed codes and `B1 / 105 / A` locations stay LTR; floor filter | | |
+| B5 | `/inventory/{id}/qr-labels` and `/report/{token}` | Label text and the public form fully Arabic; the form on a phone in RTL | | |
+| B6 | `/maintenance`, `/maintenance/{id}`, `/maintenance/new` | Status, priority, category names; timeline; Hijri line under Reported/Due | | |
+| B7 | `/maintenance/preventive`, plans, visit detail | Frequencies, checklist, Start/Complete/Skip | | |
+| B8 | `/workers` and dialogs (editor, history, documents) | Column headers; masked ID note; categories and shifts; dates with Hijri | | |
+| B9 | `/movements` and its three dialogs | Types, statuses, handover/inspection labels, over-contract warning text, self-approval hint | | |
+| B10 | `/contracts` | KPIs, "n days left", Housed workers dialog, dates with Hijri | | |
+| B11 | `/access-control`, `/access-control/groups` | Command types, triggers, statuses, "Mark as done" text | | |
+| B12 | `/reports` | Report names and parameter labels; download a PDF while in Arabic: Arabic text shaped and ordered correctly (not reversed or disconnected letters); XLSX/CSV carry Arabic unchanged | | |
+| B13 | `/admin/users`, `/admin/roles`, `/admin/audit`, `/admin/settings`, `/admin/migration` | Permission matrix action names; audit action names; settings hints; migration dataset names and row messages | | |
+| B14 | `/notifications`, `/profile` | Titles and bodies readable; "Mark all as read" | | |
+| B15 | Mobile: Home, Inventory, Room count, Maintenance, Scan, More | Bottom tabs mirrored; bottom sheets; offline banner text; Hijri under dates in request detail | | |
+| B16 | Dark theme (web moon/sun icon; mobile Appearance) | Legibility of state colours and badges in dark mode, both languages | | |
+
+Also confirm: switching language keeps you signed in and returns to the same page; the culture choice survives a new
+browser tab; Hijri off removes the secondary line everywhere.
+
+---
+
+## 4. Sign-off
+
+### 4.1 Results per test case
+
+| Test | Title | Result (Pass / Fail / Blocked) | Defects | Tester | Date |
+|---|---|---|---|---|---|
+| T01 | Duplicate-ID import | | | | |
+| T02 | Contract limits (warn / block) | | | | |
+| T03 | Contract expiry alert and affected workers | | | | |
+| T04 | Reservation with automatic expiry | | | | |
+| T05 | Transfer example 01/105/A → 03/210/C | | | | |
+| T06 | Data integrity under concurrency | | | | |
+| T07 | Configurable approvals, no self-approval | | | | |
+| T08 | Bulk check-ins and transfers | | | | |
+| T09 | QR maintenance, public form | | | | |
+| T10 | Bed under maintenance, operational capacity | | | | |
+| T11 | Preventive scheduling | | | | |
+| T12 | Building-level authorization | | | | |
+| T13 | Dashboard reconciliation | | | | |
+| T14 | Mobile inventory and discrepancies | | | | |
+| T15 | Access control | | | | |
+| T16 | Administration and security | | | | |
+| B | Bilingual / RTL / Hijri checklist | | | | |
+
+### 4.2 Trial migration reconciliation
+
+| Building | Beds (source) | Beds (system) | Occupied (source) | Occupied (system) | Open requests (source) | Open requests (system) | Difference explained? |
+|---|---|---|---|---|---|---|---|
+| | | | | | | | |
+
+Attach the per-building **Reconciliation by group** tables from `/admin/migration` and the `occupancy`, `workers`,
+`contracts` and `maintenance` report exports used for the comparison.
+
+### 4.3 Acceptance
+
+Environment: ☐ staging servers  ☐ developer machine (profiles ______ ) Build / commit: ______________________
+
+Open defects at sign-off (IDs, severities): ____________________________________________________________
+
+Acceptance decision: ☐ Accepted  ☐ Accepted with the listed defects to be fixed before go-live  ☐ Not accepted
+
+| Role | Name | Signature | Date |
+|---|---|---|---|
+| CPC Accommodation / camp management | | | |
+| CPC IT | | | |
+| Office users' representative | | | |
+| Camp field staff representative | | | |
+| Project manager (implementation) | | | |
+
+---
+
+## 5. Defect log
+
+Severity: **S1** blocks the test or loses data; **S2** wrong result, workaround exists; **S3** cosmetic, text or
+translation. Status: New → Confirmed → Fixed → Retested (Pass/Fail) → Closed.
+
+| ID | T-case / step | Severity | Description (what was done, what happened, what was expected) | Screenshot ref. | Reported by / date | Status |
+|---|---|---|---|---|---|---|
+| D-001 | | | | | | |
+| D-002 | | | | | | |
+| D-003 | | | | | | |
+
+Known items to log at the start of UAT (found while writing this runbook from the code):
+
+| ID | T-case / step | Severity | Description | Status |
+|---|---|---|---|---|
+| D-000a | T05 step 5, T04 step 6, T07 step 4 | S3 | Links to `/movements/{id}` (from the access-command list and from movement notifications) open "Page not found": the web app has only `/movements`; the movement must be found through Search | New |
+| D-000b | T03 note | S3 | The dashboard tile "Contracts nearing expiry" and the Contracts page switch "Expiring only" use a fixed 60-day window regardless of the **Contract expiry warning (days)** setting | New |
+| D-000c | T15 step 7 | S3 | The report "Daily access grants and revokes" (and "Asset register") has no Arabic name in the Reports list; the API title is shown in both languages | New |

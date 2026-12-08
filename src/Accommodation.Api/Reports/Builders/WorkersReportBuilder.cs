@@ -39,8 +39,11 @@ public sealed class WorkersReportBuilder(AppDbContext db, BuildingScope scope) :
         if (employer is not null) q = q.Where(x => x.w.Employer.Code == employer);
         if (unassignedOnly) q = q.Where(x => x.b == null);
 
-        var rows = await q.OrderBy(x => x.b != null ? x.b.Room.Building.Code : "~").ThenBy(x => x.b != null ? x.b.Room.Number : "")
-            .ThenBy(x => x.w.FullName).ToListAsync(ct);
+        // Sorted here, not in SQL: the sort over the joined rows cost an 81 MB memory grant per report (8 MB used).
+        var rows = (await q.ToListAsync(ct))
+            .OrderBy(x => x.b?.Room.Building.Code ?? "~", StringComparer.OrdinalIgnoreCase)
+            .ThenBy(x => x.b?.Room.Number ?? "", StringComparer.OrdinalIgnoreCase)
+            .ThenBy(x => x.w.FullName, StringComparer.CurrentCultureIgnoreCase).ToList();
 
         var doc = new ReportDocument
         {

@@ -16,7 +16,7 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261208063855_AddLoginLockout";
+    public override string LastMigrationId => "20261208084133_AddListSortIndexes";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -1203,6 +1203,8 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                 b.HasIndex("Number")
                     .IsUnique();
 
+                b.HasIndex("RequestedAt");
+
                 b.HasIndex("ToBedId");
 
                 b.HasIndex("Status", "RequestedAt");
@@ -1293,6 +1295,20 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                 b.HasIndex("UserId", "ReadAt", "CreatedAt");
 
                 b.ToTable("Notifications");
+            });
+
+        modelBuilder.Entity("Accommodation.Api.Data.Entities.NumberSequence", b =>
+            {
+                b.Property<string>("Prefix")
+                    .HasMaxLength(32)
+                    .HasColumnType("nvarchar(32)");
+
+                b.Property<int>("Next")
+                    .HasColumnType("int");
+
+                b.HasKey("Prefix");
+
+                b.ToTable("NumberSequences");
             });
 
         modelBuilder.Entity("Accommodation.Api.Data.Entities.Permission", b =>
@@ -2022,6 +2038,8 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                     .IsUnique();
 
                 b.HasIndex("EmployerId");
+
+                b.HasIndex("FullName");
 
                 b.HasIndex("NationalId");
 

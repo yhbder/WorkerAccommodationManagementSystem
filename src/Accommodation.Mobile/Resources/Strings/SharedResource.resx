@@ -82,6 +82,18 @@
   <data name="Login.ServerError" xml:space="preserve"><value>The server could not complete the sign-in. Try again.</value></data>
   <data name="Login.NoConnection" xml:space="preserve"><value>No connection to the server. Check your network.</value></data>
   <data name="Login.InvalidCode" xml:space="preserve"><value>The code is incorrect or expired.</value></data>
+
+  <!-- Server (environment) picker -->
+  <data name="Server" xml:space="preserve"><value>Server</value></data>
+  <data name="ChangeServer" xml:space="preserve"><value>Change server</value></data>
+  <data name="Server.Development" xml:space="preserve"><value>Development</value></data>
+  <data name="Server.Staging" xml:space="preserve"><value>Staging</value></data>
+  <data name="Server.Production" xml:space="preserve"><value>Production</value></data>
+  <data name="ServerPickerHint" xml:space="preserve"><value>For testers. The app signs in against the selected server.</value></data>
+  <data name="SwitchServerConfirm" xml:space="preserve"><value>Switching to {0} signs you out and deletes the data saved on this device. Continue?</value></data>
+  <data name="SwitchServerPendingLost" xml:space="preserve"><value>{0} pending change(s) not yet sent will be discarded.</value></data>
+  <data name="SwitchServer" xml:space="preserve"><value>Switch server</value></data>
+  <data name="ServerSwitched" xml:space="preserve"><value>Server changed to {0}.</value></data>
   <data name="AccessDenied" xml:space="preserve"><value>Access denied</value></data>
   <data name="AccessDeniedHint" xml:space="preserve"><value>You do not have permission to open this screen.</value></data>
   <data name="NotFound" xml:space="preserve"><value>Page not found</value></data>

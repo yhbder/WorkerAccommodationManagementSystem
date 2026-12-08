@@ -26,7 +26,12 @@ var builder = WebApplication.CreateBuilder(args);
 builder.Services.ConfigureHttpJsonOptions(o => o.SerializerOptions.Converters.Add(new JsonStringEnumConverter()));
 
 // --- Problem details (RFC 7807) for every non-success response ---------------------------------
-builder.Services.AddProblemDetails();
+builder.Services.AddProblemDetails(o =>
+{
+    // The integration tests see no server log, so a 500 there carries the exception in its body. Never elsewhere.
+    if (builder.Environment.IsEnvironment("Testing"))
+        o.CustomizeProblemDetails = ctx => { if (ctx.Exception is { } ex) ctx.ProblemDetails.Detail = ex.ToString(); };
+});
 builder.Services.AddExceptionHandler<ProblemExceptionHandler>();
 
 // --- Data ---------------------------------------------------------------------------------------
@@ -36,9 +41,10 @@ builder.Services.AddDbContext<AppDbContext>((sp, o) =>
     o.UseSqlServer(builder.Configuration.GetConnectionString("Default")
                    ?? throw new InvalidOperationException("ConnectionStrings:Default is missing."),
         sql => sql.EnableRetryOnFailure())
-     // Movements run in explicit serializable transactions; MARS disables savepoints, which they do not need.
+     // Movements and imports run in explicit transactions; MARS disables savepoints, which they do not need.
      .ConfigureWarnings(w => w.Ignore(Microsoft.EntityFrameworkCore.Diagnostics.SqlServerEventId.SavepointsDisabledBecauseOfMARS))
-     .AddInterceptors(sp.GetRequiredService<AuditInterceptor>()));
+     // The isolation reset keeps a serializable import from leaving SERIALIZABLE on a pooled connection.
+     .AddInterceptors(sp.GetRequiredService<AuditInterceptor>(), new IsolationResetInterceptor()));
 builder.Services.AddOptions<DatabaseOptions>().BindConfiguration(DatabaseOptions.Section);
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddSingleton<IPasswordHasher<AppUser>, PasswordHasher<AppUser>>();

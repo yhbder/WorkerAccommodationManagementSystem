@@ -82,6 +82,18 @@
   <data name="Login.ServerError" xml:space="preserve"><value>لم يستطع الخادم إتمام تسجيل الدخول. حاول مرة أخرى.</value></data>
   <data name="Login.NoConnection" xml:space="preserve"><value>لا يوجد اتصال بالخادم. تحقق من الشبكة.</value></data>
   <data name="Login.InvalidCode" xml:space="preserve"><value>الرمز غير صحيح أو منتهي الصلاحية.</value></data>
+
+  <!-- Server (environment) picker -->
+  <data name="Server" xml:space="preserve"><value>الخادم</value></data>
+  <data name="ChangeServer" xml:space="preserve"><value>تغيير الخادم</value></data>
+  <data name="Server.Development" xml:space="preserve"><value>التطوير</value></data>
+  <data name="Server.Staging" xml:space="preserve"><value>الاختبار</value></data>
+  <data name="Server.Production" xml:space="preserve"><value>الإنتاج</value></data>
+  <data name="ServerPickerHint" xml:space="preserve"><value>للمختبرين. يسجّل التطبيق الدخول إلى الخادم المحدد.</value></data>
+  <data name="SwitchServerConfirm" xml:space="preserve"><value>التبديل إلى {0} يسجّل خروجك ويحذف البيانات المحفوظة على هذا الجهاز. هل تريد المتابعة؟</value></data>
+  <data name="SwitchServerPendingLost" xml:space="preserve"><value>سيتم تجاهل {0} من التغييرات التي لم تُرسل بعد.</value></data>
+  <data name="SwitchServer" xml:space="preserve"><value>تبديل الخادم</value></data>
+  <data name="ServerSwitched" xml:space="preserve"><value>تم تغيير الخادم إلى {0}.</value></data>
   <data name="AccessDenied" xml:space="preserve"><value>غير مصرح</value></data>
   <data name="AccessDeniedHint" xml:space="preserve"><value>لا تملك صلاحية فتح هذه الشاشة.</value></data>
   <data name="NotFound" xml:space="preserve"><value>الصفحة غير موجودة</value></data>

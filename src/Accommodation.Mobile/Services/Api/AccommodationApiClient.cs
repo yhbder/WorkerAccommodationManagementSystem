@@ -12,9 +12,10 @@ namespace Accommodation.Mobile.Services.Api;
 /// refreshes it; this class only knows routes and DTOs (shared through Accommodation.Contracts).
 /// Writes carry a client-generated operation id as Idempotency-Key so retries are safe.
 /// </summary>
-public sealed class AccommodationApiClient(HttpClient http)
+public sealed class AccommodationApiClient(HttpClient http, ApiEnvironmentService env)
 {
-    public Uri BaseAddress => http.BaseAddress!;
+    /// <summary>The environment chosen now, not the HttpClient's creation-time base (see ApiBaseAddressHandler).</summary>
+    public Uri BaseAddress => env.BaseAddress;
 
     // ---- Me / dashboard --------------------------------------------------------
     public Task<UserProfileDto?> GetMeAsync(CancellationToken ct = default) =>

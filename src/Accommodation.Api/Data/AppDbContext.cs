@@ -36,6 +36,7 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
     public DbSet<RefreshToken> RefreshTokens => Set<RefreshToken>();
     public DbSet<ProcessedIdempotencyKey> ProcessedIdempotencyKeys => Set<ProcessedIdempotencyKey>();
     public DbSet<AuditEntry> AuditEntries => Set<AuditEntry>();
+    public DbSet<NumberSequence> NumberSequences => Set<NumberSequence>();
 
     protected override void OnModelCreating(ModelBuilder b)
     {
@@ -112,6 +113,7 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
             e.Property(x => x.Shift).HasMaxLength(30);
             e.HasIndex(x => x.EmployeeNumber).IsUnique();
             e.HasIndex(x => x.NationalId);
+            e.HasIndex(x => x.FullName);   // the paged worker list sorts by name; without this every page sorted the whole table
             e.HasOne(x => x.Employer).WithMany(x => x.Workers).HasForeignKey(x => x.EmployerId);
         });
 
@@ -240,6 +242,12 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
             e.HasKey(x => new { x.Key, x.UserId });
             e.Property(x => x.Key).HasMaxLength(100);
             e.Property(x => x.Route).HasMaxLength(200);
+        });
+
+        b.Entity<NumberSequence>(e =>
+        {
+            e.HasKey(x => x.Prefix);
+            e.Property(x => x.Prefix).HasMaxLength(32);
         });
 
         b.ConfigurePreventiveMaintenance();

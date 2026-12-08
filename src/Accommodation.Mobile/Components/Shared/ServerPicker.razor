@@ -1,0 +1,84 @@
+@inject ApiEnvironmentService Env
+@inject IAccountService Account
+@inject AuthSession Session
+@inject SyncQueue Sync
+@inject ToastService Toasts
+@inject NavigationManager Nav
+@inject IStringLocalizer<SharedResource> L
+
+@* Testers' server picker (Development / Staging / Production). Opened from the sign-in page footer and from
+   More > Settings. Choosing another server asks for confirmation, signs out (revoking the refresh token on
+   the old server), wipes the SQLite caches and the sync queue, stores the choice and returns to sign-in. *@
+<BottomSheet Open="Open" OpenChanged="OnOpenChangedAsync" Title="@L["Server"]">
+    @if (_target is null)
+    {
+        <p class="small text-body-secondary mb-2">@L["ServerPickerHint"]</p>
+        <div class="list">
+            @foreach (var e in Env.All)
+            {
+                var active = e.Name == Env.Current.Name;
+                <ListItem OnClick="() => Choose(e)" ShowChevron="false">
+                    <Leading><span class="avatar"><i class="bi @(active ? "bi-check-circle-fill text-primary" : "bi-circle")"></i></span></Leading>
+                    <Primary>@L[$"Server.{e.Name}"]</Primary>
+                    <Secondary><span class="ltr">@e.Url</span></Secondary>
+                </ListItem>
+            }
+        </div>
+    }
+    else
+    {
+        <p>@string.Format(L["SwitchServerConfirm"], L[$"Server.{_target.Name}"])</p>
+        @if (_pending > 0)
+        {
+            <div class="alert alert-warning py-2">@string.Format(L["SwitchServerPendingLost"], _pending)</div>
+        }
+        <div class="d-grid gap-2" style="grid-template-columns: 1fr 1fr;">
+            <button type="button" class="btn btn-outline-secondary btn-lg" @onclick="() => _target = null" disabled="@_busy">@L["Cancel"]</button>
+            <button type="button" class="btn btn-danger btn-lg" @onclick="ConfirmAsync" disabled="@_busy">
+                @if (_busy) { <span class="spinner-border spinner-border-sm me-2"></span> }
+                @L["SwitchServer"]
+            </button>
+        </div>
+    }
+</BottomSheet>
+
+@code {
+    [Parameter] public bool Open { get; set; }
+    [Parameter] public EventCallback<bool> OpenChanged { get; set; }
+
+    private ApiEnvironment? _target;
+    private int _pending;
+    private bool _busy;
+
+    private async Task OnOpenChangedAsync(bool open)
+    {
+        if (_busy) return;                               // never close under a running switch
+        if (!open) _target = null;
+        await OpenChanged.InvokeAsync(open);
+    }
+
+    private async Task Choose(ApiEnvironment e)
+    {
+        if (e.Name == Env.Current.Name) { await OnOpenChangedAsync(false); return; }
+        try { _pending = await Sync.PendingCountAsync(); } catch { _pending = 0; }
+        _target = e;
+    }
+
+    private async Task ConfirmAsync()
+    {
+        if (_target is null || _busy) return;
+        _busy = true;
+        try
+        {
+            // 1. Sign out against the *old* server (clients still point at it): revokes the refresh token, clears SecureStorage.
+            if (!string.IsNullOrEmpty(await Session.GetAccessTokenAsync())) await Account.LogoutAsync();
+            // 2. Wipe caches + queue, forget the building, persist the choice; every later request goes to the new server.
+            await Env.SwitchAsync(_target.Name);
+            Toasts.Success(string.Format(L["ServerSwitched"], L[$"Server.{_target.Name}"]));
+        }
+        finally { _busy = false; }
+        _target = null;
+        await OpenChanged.InvokeAsync(false);
+        Nav.NavigateTo("/login", replace: true);
+    }
+}

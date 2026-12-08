@@ -317,12 +317,18 @@ public static class MaintenanceEndpoints
         var prefix = $"MR-{now.Year}-";
         for (var attempt = 0; attempt < 5; attempt++)
         {
-            var last = await db.MaintenanceRequests.Where(r => r.Number.StartsWith(prefix))
-                .Select(r => r.Number).OrderByDescending(n => n).FirstOrDefaultAsync(ct);
-            var next = last is null ? 1 : int.Parse(last[prefix.Length..]) + 1;
-            foreach (var mr in requests) mr.Number = $"{prefix}{next++:0000}";
-            try { await db.SaveChangesAsync(ct); return; }
-            catch (DbUpdateException) when (attempt < 4) { /* number taken by a concurrent insert: retry */ }
+            try
+            {
+                // MR-yyyy-nnnn from the year's counter row; the only race left is two callers creating the row
+                // for a new year at the same moment, which the duplicate key below reports.
+                var first = await NumberSequences.NextAsync(db, prefix, requests.Count,
+                    async c => NumberSequences.Tail(await db.MaintenanceRequests.Where(r => r.Number.StartsWith(prefix)).MaxAsync(r => (string?)r.Number, c), prefix), ct);
+                var numbers = NumberSequences.Format(prefix, first, requests.Count);
+                for (var i = 0; i < requests.Count; i++) requests[i].Number = numbers[i];
+                await db.SaveChangesAsync(ct);
+                return;
+            }
+            catch (Exception ex) when (attempt < 4 && NumberSequences.IsCollision(ex)) { /* retry with the next numbers */ }
         }
     }
 

@@ -264,6 +264,7 @@ erDiagram
 | Inventory | `InventoryReports`, `InventoryReportLines` | `Entities/Inventory.cs` | One line per counted bed (expected vs observed, discrepancy kind, resolution). |
 | Security | `Users`, `Roles`, `Permissions`, `RolePermissions`, `UserRoles`, `UserBuildings`, `RefreshTokens`, `ProcessedIdempotencyKeys` | `Entities/Security.cs` | Permissions are `Feature.Action` plus `Workers.ViewSensitive`. `Users` holds the hashed MFA code and password-reset token with their expiries; the latest migration, `Migrations/20261208051047_AddEstateWorkerProfilesAndSecurity.cs`, adds these and the worker/employer/settings columns above (no new tables). |
 | Audit | `AuditEntries` + `CreatedOnUtc/CreatedByUserId/ModifiedOnUtc/ModifiedByUserId` on every business row | `Entities/Audit.cs` | Append-only. |
+| Numbering | `NumberSequences` | `Entities/NumberSequence.cs` | One counter row per prefix (`MV-2026-`, `MR-2026-`); `Infrastructure/NumberSequences.cs` allocates with a single-row `UPDATE … OUTPUT` that always continues above the highest number in use, so concurrent check-ins, maintenance requests and imports never collide (section 11.1). |
 | Notifications and schedules | `Notifications`, `ReportSchedules` | `Entities/Notifications.cs` | E-mail copy state and backoff on the notification row; dedupe key per user. |
 | Access control | `AccessGroups`, `AccessCommands` | `Entities/AccessControl.cs` | One door group per building (created on first use) plus restricted groups; commands are the idempotent command log. |
 
@@ -549,8 +550,11 @@ else sees a masked value.
 ## 6. Approval workflows
 
 Rules live in `src/Accommodation.Api/Infrastructure/MovementService.cs`; switches in `SystemSettings`
-(Administration › Settings). Every write runs in one **serializable** transaction with retry on deadlock, and the
-filtered unique index on `Beds.WorkerId` backs "one bed per worker" at the database.
+(Administration › Settings). Every write runs in one **read-committed** transaction that first takes update locks,
+in a fixed order, on the movement, the worker's employer, the worker and the beds involved (so two requests for one
+bed, one worker or one employer's last contracted bed take turns while every reader, under read-committed
+snapshot, carries on), with a retry on deadlock or number collision; the filtered unique index on `Beds.WorkerId`
+backs "one bed per worker" at the database. Section 11.1 records why this replaced serializable isolation.
 
 ### 6.1 Single movement: request → approval → execution
 
@@ -559,7 +563,7 @@ sequenceDiagram
     actor R as Requester (Movements.Edit)
     participant API as POST api/movements
     participant MS as MovementService
-    participant DB as SQL Server (serializable tx)
+    participant DB as SQL Server (read-committed tx, row locks)
     participant N as NotificationService
     participant AC as AccessControlService
     actor A as Approver (Movements.Edit, not the requester)
@@ -827,9 +831,9 @@ downloadable from the web pages `Admin/DataMigration.razor` (all datasets) and `
 | 8 — Excel import and migration | Five templates, dry run with per-row results and reconciliation by building, transactional run, duplicate national ID rejection, linking of existing employee numbers, web pages, tests | **Delivered** |
 | 8b — Estate setup and worker profiles | Site → bed maintenance through the API and the Estate page (capacity enforcement, history guards, bulk beds), bed recommendations in the bed picker, worker category / shift / ID expiry, identity-expiry alerts with a configurable window, private worker documents, lookup by ID digits and bed code, employer contacts, dashboard filters by site and employer; one migration (`20261208051047_AddEstateWorkerProfilesAndSecurity`) | **Delivered** (`EstateTests`, `WorkerProfileTests`) |
 | 9 — Production readiness | Real MFA: e-mailed one-time code, hashed, 10 min, 5 attempts (`Auth:MfaAcceptAnyCode` only in Development, warning elsewhere); password-reset mail and `/reset-password` page; refresh refused after account expiry; `Auth`, `Email`, `Notifications`, `AccessControl` sections in the production template; `README.md` covers `Email__Password`, `Notifications__WebBaseUrl`, `AccessControl__ApiKey`, the MFA requirement, a backup job, a restore drill and the test/production separation. Arabic in PDF reports: `Reports/Renderers/ArabicShaper.cs` shapes letters into presentation forms (lam-alef ligatures, diacritics kept) and reorders right-to-left runs for MigraDoc, which draws glyphs left to right; `PdfRenderer` applies it to every text and right-aligns Arabic cells (`ArabicShaperTests`). Sign-in hardening: an account locks for `Auth:LockoutMinutes` (15) after `Auth:LockoutAttempts` (5) wrong passwords (423 with a `locked` flag and `retryAfterSeconds`; the wrong-password answer itself stays 401 so accounts cannot be probed; audit `AccountLocked`; a good password or an administrator reset clears it), and `api/auth/login|mfa|forgot-password|reset-password` share a sliding-window limit of `Auth:RequestsPerMinute` (20) per client address (429, `Retry-After: 60`) — `LockoutTests`. Deployment rehearsed end to end on a developer machine with the published Release builds in the Production environment (migrations, first-administrator seed, mailed MFA, dashboard, PDF report, attachment, restart with seeding off); the steps are the "Rehearsal checklist" in `README.md`; the web key ring is DPAPI-protected on Windows (`DataProtection:ProtectKeysWithDpapi`). **Remaining:** production SMTP values filled in; real access-control vendor contract in `HttpAccessControlProvider`; font resolver for Linux hosting (Arial carries the Arabic glyphs on Windows) | **Mostly delivered** (`SecurityTests`, `ArabicShaperTests`, `LockoutTests`) |
-| 9b — Volume check | Realistic estate loaded through the import templates (25 buildings, 6,000 beds, 5,000 workers, 3,000 assets, 500 requests); every interactive call timed under 110 ms warm; the long PDF reports were quadratic in MigraDoc and are now chunked (section 11) | **Delivered** (`PdfRendererTests`) |
-| 10 — Mobile distribution | Target platforms confirmed; signing; store or MDM distribution (Android APK/AAB via MDM or Play private channel; iOS via Apple Business Manager / TestFlight; Windows MSIX if wanted); API base URL per environment; crash and update strategy | Not started |
-| 11 — UAT and go-live | Run T01–T16 on the staging site with the migrated trial data; training; cutover checklist (section 8.3); daily backups and tested restore; separate test and production environments | Not started |
+| 9b — Volume and concurrency checks | Realistic estate loaded through the import templates (25 buildings, 6,000 beds, 5,000 workers, 3,000 assets, 500 requests); every interactive call timed under 110 ms warm; the long PDF reports were quadratic in MigraDoc and are now chunked (section 11). 25 simultaneous users for five minutes: an isolation level leaking onto pooled connections, a whole-row building update under every maintenance and inventory write, and serializable deadlocks on the movement number index were found and fixed (isolation reset interceptor, plain idempotency insert, read-committed movements with ordered row locks, `NumberSequences` counters, in-memory report sorts, two list indexes); afterwards no failures, p95 under 350 ms for every interactive call and 303 requests/s in a burst (section 11.1) | **Delivered** (`PdfRendererTests`, `ConcurrencyTests`) |
+| 10 — Mobile distribution | Named API environments (Development / Staging / Production) with build-time hosts and a server picker on the sign-in page that signs out and wipes the device cache on switch; per-platform publish and signing commands, secret handling, MDM-versus-store options, crash and update strategy and a first-device checklist in `docs/mobile-distribution.md`. **Remaining:** signing material and real host names, CPC's platform/MDM decision, the app-version endpoint and crash upload | **In progress** (environments and picker delivered; no release package yet) |
+| 11 — UAT and go-live | `docs/uat-runbook.md`: staging setup, T01–T16 as scripted steps with expected results against the real routes and controls, bilingual/RTL/Hijri checklist, sign-off page and defect log (three known gaps pre-logged there: no `/movements/{id}` page behind the notification links, the 60-day contract-expiry window hard-coded on the dashboard tile and the Contracts switch, two report titles without Arabic strings). **Remaining:** run it on the staging site with the migrated trial data; training; cutover checklist (section 8.3); daily backups and tested restore; separate test and production environments | **Runbook delivered**; execution not started |
 
 Items outside the initial release (billing/ZATCA, spare parts, employer portal, HR integration, more access-control
 platforms, inspection rounds) are not scheduled.
@@ -853,11 +857,11 @@ identity number or bed code, employer contacts, and dashboard filters by site an
 | # | Decision | Current position in the code | Needed from |
 |---|---|---|---|
 | 1 | **Access-control vendor and API licence** | Mode `Manual` by default; `HttpAccessControlProvider` assumes `credentials/grant`, `credentials/revoke`, `credentials?group=` with a bearer API key. The daily manual report is the fallback. | CPC security / vendor: platform name, API availability and licence cost, group model, whether the API is idempotent by reference |
-| 2 | **Hosting** | IIS in-process or Kestrel behind a reverse proxy; SQL Server; sticky sessions needed for Blazor Server with more than one web node; attachments on a shared folder. `deploy/` has publish script and templates. | CPC IT: on-premises vs cloud, SQL Server edition, certificates, backup tooling, who runs migrations |
+| 2 | **Hosting** | IIS in-process or Kestrel behind a reverse proxy; SQL Server with memory of its own (at least 4 GB `max server memory`; the concurrency check in section 11.1 shows what a starved instance does); sticky sessions needed for Blazor Server with more than one web node; attachments on a shared folder. `deploy/` has publish script and templates. | CPC IT: on-premises vs cloud, SQL Server edition, certificates, backup tooling, who runs migrations |
 | 3 | **Approval authorities** | Approval is per movement type (five switches) and granted to anyone with `Movements.Edit` other than the requester; over-contract exceptions always need approval. No approval limits by amount, employer or building. | Camp management: who approves what, whether approvals should be a separate permission or role, escalation and SLA |
 | 4 | **Existing data formats** | Five XLSX templates (section 8); lookups by business codes. | Data owners: current source (spreadsheets, HR export, access-control export), identity formats (national ID vs Iqama, 10 digits), employee-number uniqueness across employers |
-| 5 | **Expected user volumes** | Designed for one company, several buildings, > 3,000 beds; measured at 25 buildings / 6,000 beds / 5,000 workers with every interactive call under 110 ms warm (section 11); 200-item bulk batches; Blazor Server circuits hold server memory per open tab. | CPC: concurrent office users, number of field devices, number of technicians, peak check-in days |
-| 6 | **.NET MAUI scope and distribution** | Android, iOS, Mac Catalyst and Windows targets build; scope is inventory, maintenance, preventive visits, scanning, reports. No store or MDM path chosen; API URL in `AppConfig.cs`. | CPC: device fleet (Android-only?), MDM in use, whether movements (check-in by scan) belong on mobile, offline duration |
+| 5 | **Expected user volumes** | Designed for one company, several buildings, > 3,000 beds; measured at 25 buildings / 6,000 beds / 5,000 workers with every interactive call under 110 ms warm (section 11) and with 25 simultaneous users: no failures, p95 under 350 ms, 303 requests/s in a burst (section 11.1); 200-item bulk batches; Blazor Server circuits cost about 3–4 MB per open tab. | CPC: concurrent office users, number of field devices, number of technicians, peak check-in days |
+| 6 | **.NET MAUI scope and distribution** | Android, iOS, Mac Catalyst and Windows targets build; scope is inventory, maintenance, preventive visits, scanning, reports. API URL per environment (Development / Staging / Production) selectable on the device; distribution routes, signing and update strategy documented as options in `docs/mobile-distribution.md`; no store or MDM path chosen. | CPC: device fleet (Android-only?), MDM in use, whether movements (check-in by scan) belong on mobile, offline duration |
 | 7 | **Occupancy-rate denominator** | Occupied ÷ operational capacity (total − under maintenance − out of service), rounded to 0.1 %. | Confirm, or switch to total beds / contracted beds |
 | 8 | **MFA delivery** | **Decided: e-mail one-time code.** A random 6-digit code is mailed at sign-in, stored hashed, valid 10 minutes, 5 attempts (`Auth` options). Needs a working SMTP relay in production. | Optional later: an authenticator app (TOTP) as a second method for administrators without reliable mail |
 | 9 | **Arabic PDF** | **Decided: own shaping layer.** `ArabicShaper` renders Arabic correctly in PDF without a new package (contextual forms, lam-alef, bidi reordering); XLSX/CSV carried Arabic already. | Review a few real reports with the office before UAT; a Linux host needs a font with Arabic glyphs registered |
@@ -936,3 +940,81 @@ to one page.
 **Headroom.** Interactive calls are far below one second, so an estate two to three times this size (15,000
 beds) should stay interactive; reports grow linearly, about 0.5 s per 1,000 PDF rows and 0.2 s per 1,000 XLSX
 rows. The import ceiling of 20,000 rows per file holds at about one minute per file.
+
+### 11.1 Concurrency check (25 simultaneous users, 8 December 2026)
+
+**Method.** The same estate as above (reloaded through the import templates), the Debug API and LocalDB on the same
+laptop, and a load driver (a scratch console program, not kept) playing 25 clients at once for five minutes: 6
+office users (administrator and camp managers: dashboard, worker search and detail, movements list, bed
+recommendations, check-in requests approved by a different manager, asset list), 8 inventory clerks on their own
+buildings (building snapshot, room counts submitted through `api/inventory/reports`, maintenance list, new
+maintenance requests), 6 technicians (my requests, overdue, request detail), 2 report clients (XLSX and PDF of the
+workers, movements, assets, maintenance and occupancy reports every 5 s) and 3 dashboard viewers; every write
+carried an `Idempotency-Key`; each client paused 0.5–2 s between calls. A second, one-minute phase ran the same
+clients with no pause and no reports. SQL Server's `sys.dm_exec_requests` was sampled twice a second throughout.
+
+**First run: what 25 users found.** 7.7 requests/s, no HTTP failures, but every reader stalled for 20–25 s at a
+time (dashboard p95 22 s, workers page p95 25 s, movements page median 25 s) and a check-in took 3.4 s at the median
+and 14 s at p95. The samples showed three distinct causes, all in code:
+
+1. **Isolation level leaking onto pooled connections.** Plain list queries were running `SERIALIZABLE` with no
+   transaction open: the level set by a serializable transaction stays on the SQL Server session, and the pooled
+   connection carried it into later requests, where ordinary reads took range locks and waited on writers.
+   Fixed by `Infrastructure/IsolationResetInterceptor.cs`, which puts the session back to `READ COMMITTED` when any
+   transaction that raised the level ends.
+2. **Every maintenance request and inventory count rewrote its building's row.** `IdempotencyFilter` stored the
+   processed key with `SaveChanges` on the request's `DbContext`; the handlers had hung an untracked `Building`
+   instance on the entity they returned, so change detection saved it as a modified row (every column) under an
+   exclusive lock, and all writes in a building queued on it. The key is now written with a plain `INSERT`, and
+   `BuildingScope.EnsureAsync` returns a tracked instance.
+3. **Serializable movements deadlocked on the number index.** Two concurrent check-ins both read the highest
+   `MV-` number under serializable isolation and both inserted; SQL Server detected the deadlock after its 5 s
+   interval, the loser retried, and meanwhile their range locks held up everything else. `MovementService` now
+   runs `READ COMMITTED` (the databases use read-committed snapshot, so readers never wait) and takes update locks
+   itself, always in the same order (movement, employer, worker, beds), so one bed, one worker and one employer's
+   contract count are serialised and nothing else is; movement and maintenance numbers come from one counter row
+   per prefix (`NumberSequences`, migration `20261208081057_AddNumberSequences`, also used by the import) that
+   jumps past any number written by another route. `ConcurrencyTests` race eight workers for one bed (exactly one
+   201, seven 409), twelve check-ins into twelve beds (twelve distinct numbers, no 500) and checks the pooled
+   connection is back at read committed after a serializable transaction.
+
+A second run then showed queues for **query memory grants**, not locks: the movements report asked SQL Server for a
+334 MB sort grant (14 MB used), the roster 81 MB and the asset register 74 MB, because they sorted wide joined rows
+in SQL; on an instance with little free memory every other query waited behind them. The three builders now sort in
+memory, and `IX_Workers_FullName` and `IX_Movements_RequestedAt` (migration `20261208084133_AddListSortIndexes`)
+remove the sorts behind the paged worker and movement lists. The largest grant left is 44 MB for the paged asset
+list.
+
+**After the fixes** (ms, median / p95, 0 failures in 5,914 calls over five minutes, 19.7 requests/s):
+
+| Call | Median | p95 |
+|---|---|---|
+| Dashboard summary | 31 | 94 |
+| Workers page (with searches) | 60 | 141 |
+| Worker detail / worker movements | 5 / 6 | 28 / 46 |
+| Bed recommendations | 66 | 345 |
+| Check-in request (155 executed; 43 refused with 409 because a concurrent client had just taken the recommended bed) | 28 | 114 |
+| Inventory snapshot / count submitted | 34 / 16 | 112 / 57 |
+| Maintenance page / mine / overdue / detail | 13 / 7 / 15 / 5 | 43 / 27 / 43 / 26 |
+| Maintenance request created | 16 | 59 |
+| Movements page | 11 | 58 |
+| Reports under this load: workers XLSX / PDF | 583 / 3,345 | 2,647 / 7,853 |
+| Reports under this load: movements XLSX, assets PDF, occupancy PDF | 874 / 2,908 / 120 | 9,947 / 3,381 / 287 |
+
+Lock waits in the samples fell to a dozen, all check-ins queuing a few tens of milliseconds behind another check-in
+for the same bed or employer. The one-minute burst with no pauses and no reports handled 18,259 calls (303
+requests/s) with no failures and a p95 of 634 ms on the slowest call (workers page); the API used 19 % CPU and
+LocalDB 47 %. The API's working set was 300–860 MB with workstation GC (`DOTNET_gcServer=0`) and up to 1.2 GB
+with the default server GC; the maximum latencies of 5–7 s seen a handful of times in five minutes coincide with
+GC and LocalDB checkpoints on the shared laptop.
+
+**Blazor Server memory.** The office web app (`src/Accommodation.Web`) held 82 MB idle, 121 MB with the first
+signed-in tab, 140 MB with six open tabs and 151 MB with ten circuits (six connected, four recently closed and
+retained): about 3–4 MB per additional open tab, so 100 office tabs need roughly half a gigabyte on the web node.
+
+**Environment limit.** Two of the four runs were invalidated by the laptop itself: with the machine compressing
+2–3 GB of memory, LocalDB's query-workspace pool shrank to 17–43 MB, every query waited for a memory grant
+(`RESOURCE_SEMAPHORE`, 262 grants forced after a timeout), commands hit the 30 s timeout and the API returned 500s
+while using 0.2 % CPU. A production SQL Server must have memory of its own (at least 4 GB `max server memory`
+for this estate, more if the big reports are run concurrently) and must not share a host with the build or test
+tooling; the figures above come from the run after the compiler servers were shut down and the pool had grown back.

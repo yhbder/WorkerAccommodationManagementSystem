@@ -364,7 +364,7 @@ public sealed class ImportService(AppDbContext db, BuildingScope scope, IHttpCon
         Run.Group? noBed = null;
 
         var capacity = new Dictionary<Guid, (ContractService.Capacity Cap, int Pending)>();
-        var movementNumbers = await NextNumbersAsync("MV", db.Movements.Select(m => m.Number), run.Now, ct);
+        var movementNumbers = await NextNumbersAsync("MV", db.Movements.Select(m => m.Number), rows.Count(r => r.Text("Building code") is not null), run.Now, ct);
         var seenNumbers = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var seenIds = new HashSet<string>();
 
@@ -575,7 +575,7 @@ public sealed class ImportService(AppDbContext db, BuildingScope scope, IHttpCon
         var open = await db.MaintenanceRequests.AsNoTracking().Where(m => buildingIds.Contains(m.BuildingId) && m.Status != MaintenanceStatus.Completed && m.Status != MaintenanceStatus.Cancelled)
             .Select(m => new { m.BuildingId, m.RoomId, m.Description }).ToListAsync(ct);
         foreach (var b in buildings) run.GroupFor(b.Code, b.Name).ExistingBefore = open.Count(o => o.BuildingId == b.Id);
-        var numbers = await NextNumbersAsync("MR", db.MaintenanceRequests.Select(m => m.Number), run.Now, ct);
+        var numbers = await NextNumbersAsync("MR", db.MaintenanceRequests.Select(m => m.Number), rows.Count, run.Now, ct);
         var userId = User.UserId();
         var userName = User.DisplayName();
         var inFile = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -661,11 +661,17 @@ public sealed class ImportService(AppDbContext db, BuildingScope scope, IHttpCon
     }
 
     /// <summary>"{prefix}-yyyy-nnnn" continuing after the year's highest number, handed out in memory inside the transaction.</summary>
-    private static async Task<Func<string>> NextNumbersAsync(string prefix, IQueryable<string> numbers, DateTimeOffset now, CancellationToken ct)
+    /// <summary>
+    /// Reserves up to <paramref name="count"/> numbers from the prefix's counter (<see cref="NumberSequences"/>), the
+    /// same source the live check-in and maintenance paths use, so an import never hands out a number a concurrent
+    /// request is about to take. Numbers reserved for rows that end up not housing anyone are left unused.
+    /// </summary>
+    private async Task<Func<string>> NextNumbersAsync(string prefix, IQueryable<string> numbers, int count, DateTimeOffset now, CancellationToken ct)
     {
         var p = $"{prefix}-{now.Year}-";
-        var last = await numbers.Where(n => n.StartsWith(p)).MaxAsync(n => (string?)n, ct);
-        var next = last is null ? 1 : int.Parse(last[p.Length..]) + 1;
+        if (count == 0) return () => throw new InvalidOperationException("No numbers were reserved for this import.");
+        var next = await NumberSequences.NextAsync(db, p, count,
+            async c => NumberSequences.Tail(await numbers.Where(n => n.StartsWith(p)).MaxAsync(n => (string?)n, c), p), ct);
         return () => $"{p}{next++:0000}";
     }
 }

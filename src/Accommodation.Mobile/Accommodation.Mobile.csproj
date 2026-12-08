@@ -35,6 +35,15 @@
         <ApplicationDisplayVersion>1.0</ApplicationDisplayVersion>
         <ApplicationVersion>1</ApplicationVersion>
 
+        <!-- API environments (see AppConfig.cs / Services/Api/ApiEnvironment.cs and docs/mobile-distribution.md).
+             ApiEnvironment is the default server of a build; a tester can still pick another one on the sign-in page.
+             Override on the command line: -p:ApiEnvironment=Staging -p:ApiStagingUrl=https://host/ -p:ApiProductionUrl=https://host/
+             The Development address is fixed in AppConfig.cs (localhost:7201; 10.0.2.2 from the Android emulator). -->
+        <ApiEnvironment Condition="'$(ApiEnvironment)' == '' and '$(Configuration)' == 'Release'">Production</ApiEnvironment>
+        <ApiEnvironment Condition="'$(ApiEnvironment)' == ''">Development</ApiEnvironment>
+        <ApiStagingUrl Condition="'$(ApiStagingUrl)' == ''">https://accommodation-api-staging.cpc.example.com/</ApiStagingUrl>
+        <ApiProductionUrl Condition="'$(ApiProductionUrl)' == ''">https://accommodation-api.cpc.example.com/</ApiProductionUrl>
+
         <!-- To develop, package, and publish an app to the Microsoft Store, see: https://aka.ms/MauiTemplateUnpackaged -->
         <WindowsPackageType>None</WindowsPackageType>
 
@@ -60,6 +69,13 @@
 
         <!-- Raw Assets (also remove the "Resources\Raw" prefix) -->
         <MauiAsset Include="Resources\Raw\**" LogicalName="%(RecursiveDir)%(Filename)%(Extension)" />
+    </ItemGroup>
+
+    <ItemGroup>
+        <!-- Baked into the assembly as [AssemblyMetadata]; AppConfig reads them at runtime. -->
+        <AssemblyMetadata Include="ApiEnvironment" Value="$(ApiEnvironment)" />
+        <AssemblyMetadata Include="ApiStagingUrl" Value="$(ApiStagingUrl)" />
+        <AssemblyMetadata Include="ApiProductionUrl" Value="$(ApiProductionUrl)" />
     </ItemGroup>
 
     <ItemGroup>

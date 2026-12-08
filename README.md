@@ -24,6 +24,12 @@ DevExpress packages, components, controls and reporting are excluded by requirem
   migration plans, phased implementation plan and open decisions.
 - [docs/traceability-matrix.md](docs/traceability-matrix.md): acceptance tests T01–T16 mapped to requirements,
   implementing code and automated tests, with manual steps and the requirements not yet covered by a test.
+- [docs/uat-runbook.md](docs/uat-runbook.md): the user-acceptance runbook for the staging site: setup, T01–T16 as
+  numbered steps with the exact screens, controls and expected results, a bilingual/RTL/Hijri checklist, sign-off
+  page and defect log.
+- [docs/mobile-distribution.md](docs/mobile-distribution.md): building and signing the field app per platform
+  (Android AAB/APK, iOS, Windows MSIX), where signing secrets live, MDM-versus-store options, crash and update
+  strategy, API environments and the server picker, first-device checklist.
 
 ## Mobile app (`Accommodation.Mobile`)
 
@@ -58,8 +64,9 @@ dotnet build src/Accommodation.Mobile -t:Run -f net11.0-windows10.0.19041.0
 dotnet build src/Accommodation.Mobile -t:Run -f net11.0-android
 ```
 
-The API base URL is in `src/Accommodation.Mobile/AppConfig.cs` (`https://localhost:7201/`;
-the Android emulator uses `10.0.2.2` to reach the host machine). Start the API first (below),
+The API environments are in `src/Accommodation.Mobile/AppConfig.cs` and the project file (`ApiEnvironment`,
+`ApiStagingUrl`, `ApiProductionUrl`); the default is Development (`https://localhost:7201/`, `10.0.2.2` from
+the Android emulator) and a tester can switch servers from the sign-in page footer. Start the API first (below),
 then sign in with one of the seeded test accounts. The full list of endpoints the app calls is in
 `Services/Api/AccommodationApiClient.cs`.
 
@@ -330,6 +337,10 @@ Both return plain text `Healthy` / `Unhealthy` with 200 / 503 and need no authen
   outside Development. The web app must reach the API over HTTPS with a certificate it trusts.
 - **Database schema.** Migrations are under `src/Accommodation.Api/Data/Migrations`. For a DBA-driven
   rollout: `dotnet ef migrations script --idempotent --project src/Accommodation.Api -o schema.sql`.
+- **SQL Server memory.** Give the production instance memory of its own, at least 4 GB `max server memory`
+  for an estate of this size, and keep it off hosts that run builds or other heavy tooling. The concurrency
+  check (design document, section 11.1) showed what a starved instance does: queries queue for memory
+  grants, hit the 30 s command timeout and the API answers 500 while idle. LocalDB is for development only.
 - **Swagger** is served only in Development. Demo data (`Seed:DemoData`) is for Development; the API logs a
   warning if it is on anywhere else.
 - **Administrator MFA.** Administrators receive a one-time 6-digit code by e-mail at every sign-in (valid

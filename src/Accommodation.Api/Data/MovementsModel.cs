@@ -41,6 +41,7 @@ public static class MovementsModel
             e.HasIndex(x => x.Number).IsUnique();
             e.HasIndex(x => new { x.WorkerId, x.RequestedAt });
             e.HasIndex(x => new { x.Status, x.RequestedAt });
+            e.HasIndex(x => x.RequestedAt);   // the movements page lists newest first; a top-N sort of the table otherwise
             e.HasIndex(x => x.BatchId);
             e.HasOne(x => x.Worker).WithMany().HasForeignKey(x => x.WorkerId).OnDelete(DeleteBehavior.Restrict);
             e.HasOne(x => x.FromBed).WithMany().HasForeignKey(x => x.FromBedId).OnDelete(DeleteBehavior.Restrict);

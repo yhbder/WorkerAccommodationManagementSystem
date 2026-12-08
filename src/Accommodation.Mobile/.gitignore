@@ -9,3 +9,12 @@ obj/
 
 # OS-generated files
 .DS_Store
+
+# Signing material: never in the repo (see docs/mobile-distribution.md)
+*.jks
+*.keystore
+*.p12
+*.pfx
+*.p8
+*.mobileprovision
+*.cer

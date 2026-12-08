@@ -39,7 +39,11 @@ public sealed class AssetsReportBuilder(AppDbContext db, BuildingScope scope, Ti
         if (status is { } s) q = q.Where(a => a.Status == s);
         else if (!includeDisposed) q = q.Where(a => a.Status != AssetStatus.Disposed);
 
-        var items = await q.OrderBy(a => a.Building.Code).ThenBy(a => a.Room == null ? "" : a.Room.Number).ThenBy(a => a.Tag).ToListAsync(ct);
+        // Sorted here, not in SQL: the sort over the joined rows cost a 74 MB memory grant per report (4 MB used).
+        var items = (await q.ToListAsync(ct))
+            .OrderBy(a => a.Building.Code, StringComparer.OrdinalIgnoreCase)
+            .ThenBy(a => a.Room?.Number ?? "", StringComparer.OrdinalIgnoreCase)
+            .ThenBy(a => a.Tag, StringComparer.OrdinalIgnoreCase).ToList();
         var dtos = await AssetEndpoints.ToDtosAsync(items, db, clock, ct);
 
         var filters = new List<string>();

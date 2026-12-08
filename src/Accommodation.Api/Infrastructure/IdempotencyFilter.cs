@@ -3,6 +3,7 @@ using Accommodation.Api.Auth;
 using Accommodation.Api.Data;
 using Accommodation.Api.Data.Entities;
 using Microsoft.AspNetCore.Http.Json;
+using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 
@@ -50,17 +51,15 @@ public sealed class IdempotencyFilter(AppDbContext db, IOptions<JsonOptions> jso
             ? JsonSerializer.Serialize(v.Value, v.Value.GetType(), json.Value.SerializerOptions)
             : null;
 
-        db.ProcessedIdempotencyKeys.Add(new ProcessedIdempotencyKey
+        // A plain INSERT, not SaveChanges: the handler may have hung untracked instances on the entities it
+        // returned (a building for the response DTO), and SaveChanges here would detect them as modified and
+        // rewrite whole rows. Under load that put every write in a building behind one row lock.
+        try
         {
-            Key = key,
-            UserId = userId,
-            Route = route,
-            StatusCode = status,
-            ResponseBody = body,
-            CreatedAt = clock.GetUtcNow()
-        });
-        try { await db.SaveChangesAsync(ct); }
-        catch (DbUpdateException ex)
+            await db.Database.ExecuteSqlInterpolatedAsync(
+                $"INSERT INTO [ProcessedIdempotencyKeys] ([Key], [UserId], [Route], [StatusCode], [ResponseBody], [CreatedAt]) VALUES ({key}, {userId}, {route}, {status}, {body}, {clock.GetUtcNow()})", ct);
+        }
+        catch (SqlException ex) when (ex.Number is 2627 or 2601)
         {
             // A concurrent retry stored the same key first; the handler already ran, return its result.
             log.LogWarning(ex, "Idempotency key {Key} was stored concurrently", key);

@@ -40,7 +40,9 @@ public sealed class MovementsReportBuilder(AppDbContext db, BuildingScope scope)
         if (employer is not null) q = q.Where(m => m.Worker.Employer.Code == employer);
         if (from is { } f) { var start = new DateTimeOffset(f.ToDateTime(TimeOnly.MinValue), TimeSpan.Zero); q = q.Where(m => m.RequestedAt >= start); }
         if (to is { } e) { var end = new DateTimeOffset(e.AddDays(1).ToDateTime(TimeOnly.MinValue), TimeSpan.Zero); q = q.Where(m => m.RequestedAt < end); }
-        var items = await q.OrderByDescending(m => m.RequestedAt).ToListAsync(ct);
+        // Sorted here, not in SQL: a sort over these wide joined rows made SQL Server reserve a 334 MB memory grant
+        // for a 4,500-row report (14 MB used), which starved every other query on a small instance.
+        var items = (await q.ToListAsync(ct)).OrderByDescending(m => m.RequestedAt).ToList();
 
         var filters = new List<string>();
         if (from is not null || to is not null)
