@@ -18,6 +18,19 @@
                     <InputText id="e-name" class="form-control" @bind-Value="Model.Name" />
                     <ValidationMessage For="() => Model.Name" />
                 </div>
+                <div class="col-md-4">
+                    <label class="form-label" for="e-cname">@L["ContactName"] <span class="text-body-secondary small">(@L["Optional"])</span></label>
+                    <InputText id="e-cname" class="form-control" @bind-Value="Model.ContactName" />
+                </div>
+                <div class="col-md-4">
+                    <label class="form-label" for="e-cphone">@L["ContactPhone"] <span class="text-body-secondary small">(@L["Optional"])</span></label>
+                    <InputText id="e-cphone" class="form-control ltr" @bind-Value="Model.ContactPhone" />
+                </div>
+                <div class="col-md-4">
+                    <label class="form-label" for="e-cemail">@L["ContactEmail"] <span class="text-body-secondary small">(@L["Optional"])</span></label>
+                    <InputText id="e-cemail" class="form-control ltr" @bind-Value="Model.ContactEmail" />
+                    <ValidationMessage For="() => Model.ContactEmail" />
+                </div>
             </div>
             @if (_error is not null) { <div class="alert alert-danger py-2 mt-3 mb-0">@_error</div> }
         </EditForm>
@@ -44,7 +57,7 @@
     {
         _id = employer?.Id;
         _error = null;
-        Model = employer is null ? new EmployerModel() : new EmployerModel { Code = employer.Code, Name = employer.Name };
+        Model = employer is null ? new EmployerModel() : new EmployerModel { Code = employer.Code, Name = employer.Name, ContactName = employer.ContactName, ContactPhone = employer.ContactPhone, ContactEmail = employer.ContactEmail };
         _ctx = new EditContext(Model);
         _open = true;
         StateHasChanged();
@@ -53,7 +66,7 @@
     private async Task SaveAsync()
     {
         _busy = true; _error = null;
-        var request = new SaveEmployerRequest(Model.Code.Trim(), Model.Name.Trim());
+        var request = new SaveEmployerRequest(Model.Code.Trim(), Model.Name.Trim(), Model.ContactName, Model.ContactPhone, Model.ContactEmail);
         var r = _id is null ? await Api.CreateEmployerAsync(request) : await Api.UpdateEmployerAsync(_id.Value, request);
         _busy = false;
         if (!r.Ok) { _error = r.Message; return; }
@@ -71,5 +84,12 @@
         [Required(ErrorMessageResourceType = typeof(ValidationText), ErrorMessageResourceName = nameof(ValidationText.Required))]
         [MaxLength(200, ErrorMessageResourceType = typeof(ValidationText), ErrorMessageResourceName = nameof(ValidationText.MaxLength))]
         public string Name { get; set; } = "";
+
+        [MaxLength(200, ErrorMessageResourceType = typeof(ValidationText), ErrorMessageResourceName = nameof(ValidationText.MaxLength))]
+        public string? ContactName { get; set; }
+        [MaxLength(30, ErrorMessageResourceType = typeof(ValidationText), ErrorMessageResourceName = nameof(ValidationText.MaxLength))]
+        public string? ContactPhone { get; set; }
+        [EmailAddress(ErrorMessageResourceType = typeof(ValidationText), ErrorMessageResourceName = nameof(ValidationText.Email))]
+        public string? ContactEmail { get; set; }
     }
 }

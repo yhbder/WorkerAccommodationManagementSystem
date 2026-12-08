@@ -30,8 +30,8 @@ public sealed class AccommodationApiClient(HttpClient http)
     // ---- Me / dashboard ---------------------------------------------------------------------------
     public Task<UserProfileDto?> GetMeAsync(CancellationToken ct = default) => GetAsync<UserProfileDto>("api/me", ct);
 
-    public Task<ApiResult<DashboardSummaryDto>> GetDashboardAsync(string? buildingCode = null, CancellationToken ct = default) =>
-        GetResultAsync<DashboardSummaryDto>($"api/dashboard/summary{Query(("buildingCode", buildingCode))}", ct);
+    public Task<ApiResult<DashboardSummaryDto>> GetDashboardAsync(string? buildingCode = null, string? siteCode = null, Guid? employerId = null, CancellationToken ct = default) =>
+        GetResultAsync<DashboardSummaryDto>($"api/dashboard/summary{Query(("buildingCode", buildingCode), ("siteCode", siteCode), ("employerId", employerId?.ToString()))}", ct);
 
     // ---- Inventory ----------------------------------------------------------------------------------
     public async Task<List<BuildingDto>> GetMyBuildingsAsync(CancellationToken ct = default) =>
@@ -106,8 +106,8 @@ public sealed class AccommodationApiClient(HttpClient http)
         SendAsync<UploadPhotoRequest, AttachmentDto>(HttpMethod.Post, "api/attachments", request, null, ct);
 
     // ---- Workers ------------------------------------------------------------------------------------
-    public Task<ApiResult<PagedResult<WorkerDto>>> GetWorkersAsync(string? search, string? buildingCode, int skip, int take, CancellationToken ct = default) =>
-        GetResultAsync<PagedResult<WorkerDto>>($"api/workers{Query(("search", search), ("buildingCode", buildingCode), ("skip", skip.ToString()), ("take", take.ToString()))}", ct);
+    public Task<ApiResult<PagedResult<WorkerDto>>> GetWorkersAsync(string? search, string? buildingCode, int skip, int take, bool identityExpiring = false, CancellationToken ct = default) =>
+        GetResultAsync<PagedResult<WorkerDto>>($"api/workers{Query(("search", search), ("buildingCode", buildingCode), ("identityExpiring", identityExpiring ? "true" : null), ("skip", skip.ToString()), ("take", take.ToString()))}", ct);
 
     public Task<ApiResult<WorkerDto>> GetWorkerAsync(Guid id, CancellationToken ct = default) =>
         GetResultAsync<WorkerDto>($"api/workers/{id}", ct);
@@ -379,6 +379,34 @@ public sealed class AccommodationApiClient(HttpClient http)
         catch (HttpRequestException) { return ApiResult<ReportFile>.Unreachable(); }
         catch (TaskCanceledException) when (!ct.IsCancellationRequested) { return ApiResult<ReportFile>.Unreachable(); }
     }
+
+    // ---- Worker documents (sensitive; the API streams them, nothing is a public file) ------------------
+    public async Task<List<WorkerDocumentDto>> GetWorkerDocumentsAsync(Guid workerId, CancellationToken ct = default) => await GetAsync<List<WorkerDocumentDto>>($"api/workers/{workerId}/documents", ct) ?? [];
+    public Task<ApiResult<WorkerDocumentDto>> UploadWorkerDocumentAsync(Guid workerId, UploadWorkerDocumentRequest r, CancellationToken ct = default) => SendAsync<UploadWorkerDocumentRequest, WorkerDocumentDto>(HttpMethod.Post, $"api/workers/{workerId}/documents", r, Guid.NewGuid(), ct);
+    public Task<ApiResult<Unit>> DeleteWorkerDocumentAsync(Guid workerId, Guid docId, CancellationToken ct = default) => SendAsync<Unit>(HttpMethod.Delete, $"api/workers/{workerId}/documents/{docId}", ct);
+    public Task<ApiResult<ReportFile>> DownloadWorkerDocumentAsync(Guid workerId, Guid docId, string fileName, CancellationToken ct = default) => DownloadFileAsync($"api/workers/{workerId}/documents/{docId}/content", fileName, ct);
+
+    // ---- Estate setup (sites, buildings, floors, rooms, beds) and bed recommendations ---------------
+    public async Task<List<SiteDetailDto>> GetSitesAsync(CancellationToken ct = default) => await GetAsync<List<SiteDetailDto>>("api/estate/sites", ct) ?? [];
+    public Task<ApiResult<SiteDetailDto>> CreateSiteAsync(SaveSiteRequest r, CancellationToken ct = default) => SendAsync<SaveSiteRequest, SiteDetailDto>(HttpMethod.Post, "api/estate/sites", r, Guid.NewGuid(), ct);
+    public Task<ApiResult<SiteDetailDto>> UpdateSiteAsync(Guid id, SaveSiteRequest r, CancellationToken ct = default) => SendAsync<SaveSiteRequest, SiteDetailDto>(HttpMethod.Put, $"api/estate/sites/{id}", r, null, ct);
+    public Task<ApiResult<Unit>> DeleteSiteAsync(Guid id, CancellationToken ct = default) => SendAsync<Unit>(HttpMethod.Delete, $"api/estate/sites/{id}", ct);
+    public async Task<List<EstateBuildingDto>> GetEstateBuildingsAsync(Guid? siteId = null, CancellationToken ct = default) => await GetAsync<List<EstateBuildingDto>>($"api/estate/buildings{Query(("siteId", siteId?.ToString()))}", ct) ?? [];
+    public Task<ApiResult<EstateBuildingDto>> CreateBuildingAsync(SaveBuildingRequest r, CancellationToken ct = default) => SendAsync<SaveBuildingRequest, EstateBuildingDto>(HttpMethod.Post, "api/estate/buildings", r, Guid.NewGuid(), ct);
+    public Task<ApiResult<EstateBuildingDto>> UpdateBuildingAsync(Guid id, SaveBuildingRequest r, CancellationToken ct = default) => SendAsync<SaveBuildingRequest, EstateBuildingDto>(HttpMethod.Put, $"api/estate/buildings/{id}", r, null, ct);
+    public Task<ApiResult<Unit>> DeleteBuildingAsync(Guid id, CancellationToken ct = default) => SendAsync<Unit>(HttpMethod.Delete, $"api/estate/buildings/{id}", ct);
+    public Task<ApiResult<FloorDto>> CreateFloorAsync(Guid buildingId, SaveFloorRequest r, CancellationToken ct = default) => SendAsync<SaveFloorRequest, FloorDto>(HttpMethod.Post, $"api/estate/buildings/{buildingId}/floors", r, Guid.NewGuid(), ct);
+    public Task<ApiResult<FloorDto>> UpdateFloorAsync(Guid id, SaveFloorRequest r, CancellationToken ct = default) => SendAsync<SaveFloorRequest, FloorDto>(HttpMethod.Put, $"api/estate/floors/{id}", r, null, ct);
+    public Task<ApiResult<Unit>> DeleteFloorAsync(Guid id, CancellationToken ct = default) => SendAsync<Unit>(HttpMethod.Delete, $"api/estate/floors/{id}", ct);
+    public Task<ApiResult<RoomDto>> CreateRoomAsync(Guid buildingId, SaveRoomRequest r, CancellationToken ct = default) => SendAsync<SaveRoomRequest, RoomDto>(HttpMethod.Post, $"api/estate/buildings/{buildingId}/rooms", r, Guid.NewGuid(), ct);
+    public Task<ApiResult<RoomDto>> UpdateRoomAsync(Guid id, SaveRoomRequest r, CancellationToken ct = default) => SendAsync<SaveRoomRequest, RoomDto>(HttpMethod.Put, $"api/estate/rooms/{id}", r, null, ct);
+    public Task<ApiResult<Unit>> DeleteRoomAsync(Guid id, CancellationToken ct = default) => SendAsync<Unit>(HttpMethod.Delete, $"api/estate/rooms/{id}", ct);
+    public Task<ApiResult<BedDto>> CreateBedAsync(Guid roomId, SaveBedRequest r, CancellationToken ct = default) => SendAsync<SaveBedRequest, BedDto>(HttpMethod.Post, $"api/estate/rooms/{roomId}/beds", r, Guid.NewGuid(), ct);
+    public Task<ApiResult<BedDto>> UpdateBedAsync(Guid id, SaveBedRequest r, CancellationToken ct = default) => SendAsync<SaveBedRequest, BedDto>(HttpMethod.Put, $"api/estate/beds/{id}", r, null, ct);
+    public Task<ApiResult<Unit>> DeleteBedAsync(Guid id, CancellationToken ct = default) => SendAsync<Unit>(HttpMethod.Delete, $"api/estate/beds/{id}", ct);
+    public Task<ApiResult<BulkBedsResult>> BulkBedsAsync(Guid buildingId, BulkBedsRequest r, CancellationToken ct = default) => SendAsync<BulkBedsRequest, BulkBedsResult>(HttpMethod.Post, $"api/estate/buildings/{buildingId}/beds/bulk", r, Guid.NewGuid(), ct);
+    public async Task<List<BedRecommendationDto>> RecommendBedsAsync(Guid workerId, Guid? buildingId = null, CancellationToken ct = default) =>
+        await GetAsync<List<BedRecommendationDto>>($"api/beds/recommend?workerId={workerId}{(buildingId is null ? "" : $"&buildingId={buildingId}")}", ct) ?? [];
 
     // ---- Helpers --------------------------------------------------------------------------------------
     /// <summary>Attachment URLs come back relative to the API host; resolve them before binding an img src.</summary>

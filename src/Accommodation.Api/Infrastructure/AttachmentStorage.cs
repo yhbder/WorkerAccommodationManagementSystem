@@ -23,6 +23,8 @@ public sealed class AttachmentStorage(IOptions<AttachmentOptions> options, IHost
         : Path.GetFullPath(Path.Combine(env.ContentRootPath, _opt.RootPath));
 
     public string RequestPath => _opt.RequestPath.TrimEnd('/');
+    /// <summary>Sibling of the public folder that the static-file middleware never serves: worker documents live here and are streamed through an authorised endpoint.</summary>
+    public string PrivateRootFullPath => RootFullPath.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar) + "-private";
     public long MaxBytes => _opt.MaxSizeMb * 1024L * 1024L;
 
     public bool IsAllowed(string contentType) =>
@@ -51,6 +53,17 @@ public sealed class AttachmentStorage(IOptions<AttachmentOptions> options, IHost
         await File.WriteAllBytesAsync(full, content, ct);
         return relative.Replace('\\', '/');
     }
+
+    public async Task<string> SavePrivateAsync(Guid id, byte[] content, string contentType, string? fileName, DateTimeOffset now, CancellationToken ct)
+    {
+        var relative = Path.Combine(now.Year.ToString("0000"), now.Month.ToString("00"), id.ToString("N") + ExtensionFor(contentType, fileName));
+        var full = Path.Combine(PrivateRootFullPath, relative);
+        Directory.CreateDirectory(Path.GetDirectoryName(full)!);
+        await File.WriteAllBytesAsync(full, content, ct);
+        return relative.Replace('\\', '/');
+    }
+
+    public string PrivatePathFor(string relativePath) => Path.Combine(PrivateRootFullPath, relativePath);
 
     /// <summary>Relative URL on the API host; clients resolve it against the API base address.</summary>
     public string UrlFor(string relativePath) => $"{RequestPath}/{relativePath.Replace('\\', '/')}";

@@ -52,6 +52,19 @@ public sealed class AccountService(IHttpClientFactory http, TokenSessionStore st
         catch (TaskCanceledException) { return new(false, ErrorKey: "Login.NoConnection"); }
     }
 
+    /// <summary>Consumes the mailed reset token. Returns null on success or an error key.</summary>
+    public async Task<string?> ResetPasswordAsync(string token, string newPassword, CancellationToken ct = default)
+    {
+        try
+        {
+            using var resp = await http.CreateClient(TokenRefresher.PlainClientName)
+                .PostAsJsonAsync("api/auth/reset-password", new ResetPasswordRequest(token, newPassword), ApiJson.Options, ct);
+            if (resp.IsSuccessStatusCode) return null;
+            return resp.StatusCode == HttpStatusCode.BadRequest ? "Reset.InvalidLink" : "Login.ServerError";
+        }
+        catch (HttpRequestException) { return "Login.NoConnection"; }
+    }
+
     public async Task RequestPasswordResetAsync(string email)
     {
         try

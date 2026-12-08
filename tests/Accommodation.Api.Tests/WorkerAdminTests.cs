@@ -14,7 +14,7 @@ public sealed class WorkerAdminTests(ApiFactory factory)
     {
         var faisal = await factory.AsAsync(TestUsers.Faisal);        // Camp Manager: Workers.Edit + ViewSensitive, all buildings
         var employers = await faisal.GetAsync<List<EmployerDto>>("api/employers");
-        Assert.Equal(3, employers.Count);
+        Assert.True(employers.Count >= 3, "the three demo employers are seeded; tests may add more");
         var employer = employers.First();
         var employee = $"WT{Guid.NewGuid():N}"[..12];
 

@@ -221,7 +221,10 @@ public sealed class DbSeeder(AppDbContext db, IOptions<SeedOptions> options, IPa
                                 NationalId = $"2{rng.Next(100_000_000, 999_999_999)}",
                                 Phone = $"05{rng.Next(10_000_000, 99_999_999)}",
                                 CheckedInAt = now.AddDays(-rng.Next(5, 400)),
-                                ExpectedCheckOut = rng.Next(100) < 12 ? today.AddDays(rng.Next(1, 30)) : today.AddMonths(rng.Next(2, 18))
+                                ExpectedCheckOut = rng.Next(100) < 12 ? today.AddDays(rng.Next(1, 30)) : today.AddMonths(rng.Next(2, 18)),
+                                NationalIdExpiry = rng.Next(100) < 10 ? today.AddDays(rng.Next(-20, 25)) : today.AddMonths(rng.Next(3, 30)),
+                                Category = rng.Next(100) switch { < 60 => WorkerCategory.Labour, < 80 => WorkerCategory.Skilled, < 88 => WorkerCategory.Driver, < 95 => WorkerCategory.Supervisor, _ => WorkerCategory.Staff },
+                                Shift = rng.Next(100) < 70 ? WorkShift.Day : rng.Next(2) == 0 ? WorkShift.Night : WorkShift.Rotating
                             };
                             db.Workers.Add(worker);
                             bed.WorkerId = worker.Id;

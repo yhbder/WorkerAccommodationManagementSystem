@@ -1,7 +1,38 @@
 @inject AccommodationApiClient Api
 @inject IStringLocalizer<SharedResource> L
 
-@* Building -> room -> bed picker. Available beds and reserved beds can be chosen (a bed held for another worker is refused by the API with a clear message). *@
+@* Building -> room -> bed picker. Available beds and reserved beds can be chosen (a bed held for another worker is refused by the API with a clear message).
+   With a WorkerId the API's recommendations (same employer, category and shift, rooms already partly filled) are offered first. *@
+@if (WorkerId is not null)
+{
+    <div class="mb-3">
+        <div class="d-flex align-items-center gap-2 mb-1">
+            <span class="small fw-semibold"><i class="bi bi-stars me-1 text-warning" aria-hidden="true"></i>@L["RecommendedBeds"]</span>
+            @if (_recommendations is null) { <span class="spinner-border spinner-border-sm text-body-secondary"></span> }
+        </div>
+        @if (_recommendations is { Count: 0 })
+        {
+            <div class="small text-body-secondary">@L["NoRecommendedBeds"]</div>
+        }
+        else if (_recommendations is not null)
+        {
+            <div class="d-flex flex-wrap gap-2">
+                @foreach (var r in _recommendations.Take(_showAll ? 10 : 5))
+                {
+                    var selected = BedId == r.BedId;
+                    <button type="button" class="btn btn-sm @(selected ? "btn-primary" : "btn-outline-primary") text-start" disabled="@Disabled" @onclick="() => PickRecommendationAsync(r)" title="@string.Join(" · ", r.Reasons)">
+                        <span class="ltr fw-semibold">@r.BuildingCode / @r.RoomNumber / @r.BedCode</span>
+                        <span class="d-block small opacity-75">@string.Join(" · ", r.Reasons.Take(2)) · @r.RoomOccupied/@r.RoomCapacity</span>
+                    </button>
+                }
+                @if (_recommendations.Count > 5 && !_showAll)
+                {
+                    <button type="button" class="btn btn-sm btn-link" @onclick="() => _showAll = true">@L["More"]</button>
+                }
+            </div>
+        }
+    </div>
+}
 <div class="row g-3">
     <div class="col-md-6">
         <label class="form-label" for="@($"{_id}-b")">@L["Building"]</label>
@@ -49,6 +80,8 @@
 
 @code {
     [Parameter] public List<BuildingDto> Buildings { get; set; } = [];
+    /// <summary>When set, recommended beds for this worker are shown above the picker.</summary>
+    [Parameter] public Guid? WorkerId { get; set; }
     [Parameter] public Guid? BedId { get; set; }
     [Parameter] public EventCallback<Guid?> BedIdChanged { get; set; }
     /// <summary>"B1 / 105 / A" of the selected bed, for confirmation text.</summary>
@@ -57,14 +90,40 @@
 
     private readonly string _id = $"bs-{Guid.NewGuid():N}";
     private BuildingSnapshotDto? _snapshot;
+    private List<BedRecommendationDto>? _recommendations;
+    private Guid? _recommendedFor;
     private string _buildingId = "", _roomId = "";
-    private bool _loading;
+    private bool _loading, _showAll;
     private string? _error;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (WorkerId == _recommendedFor) return;
+        _recommendedFor = WorkerId;
+        _recommendations = null; _showAll = false;
+        if (WorkerId is { } id) _recommendations = await Api.RecommendBedsAsync(id);
+    }
 
     public void Reset()
     {
         _snapshot = null; _buildingId = ""; _roomId = ""; _error = null;
         StateHasChanged();
+    }
+
+    private async Task PickRecommendationAsync(BedRecommendationDto r)
+    {
+        if (_buildingId != r.BuildingId.ToString())
+        {
+            _buildingId = r.BuildingId.ToString(); _snapshot = null; _error = null;
+            _loading = true;
+            var s = await Api.GetBuildingSnapshotAsync(r.BuildingId);
+            _loading = false;
+            if (!s.Ok) { _error = s.Message; return; }
+            _snapshot = s.Value;
+        }
+        _roomId = r.RoomId.ToString();
+        await BedIdChanged.InvokeAsync(r.BedId);
+        await LocationChanged.InvokeAsync($"{r.BuildingCode} / {r.RoomNumber} / {r.BedCode}");
     }
 
     private async Task OnBuildingChangedAsync(ChangeEventArgs e)

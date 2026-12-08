@@ -5,9 +5,20 @@
 
 <PageHeader Title="@L["Dashboard"]" Subtitle="@L["Dashboard.Hint"]">
     <Actions>
-        <select class="form-select" style="min-width: 220px;" value="@_buildingCode" @onchange="OnBuildingChanged" aria-label="@L["Building"]">
+        @if (_sites.Count > 1)
+        {
+            <select class="form-select" style="min-width: 160px;" @bind="_siteCode" @bind:after="LoadAsync" aria-label="@L["Site"]">
+                <option value="">@L["AllSites"]</option>
+                @foreach (var s in _sites) { <option value="@s.Code">@s.Code · @s.Name</option> }
+            </select>
+        }
+        <select class="form-select" style="min-width: 200px;" value="@_buildingCode" @onchange="OnBuildingChanged" aria-label="@L["Building"]">
             <option value="">@L["AllBuildings"]</option>
-            @foreach (var b in _buildings) { <option value="@b.Code">@b.Code · @b.Name</option> }
+            @foreach (var b in _buildings.Where(b => string.IsNullOrEmpty(_siteCode) || _sites.Any(s => s.Code == _siteCode && s.Id == b.SiteId))) { <option value="@b.Code">@b.Code · @b.Name</option> }
+        </select>
+        <select class="form-select" style="min-width: 200px;" @bind="_employerId" @bind:after="LoadAsync" aria-label="@L["Employer"]">
+            <option value="">@L["AllEmployers"]</option>
+            @foreach (var e in _employers) { <option value="@e.Id">@e.Code · @e.Name</option> }
         </select>
         <button type="button" class="btn btn-outline-secondary" @onclick="LoadAsync" disabled="@_loading" aria-label="@L["Refresh"]">
             <i class="bi bi-arrow-clockwise" aria-hidden="true"></i>
@@ -95,12 +106,16 @@
 @code {
     private ApiResult<DashboardSummaryDto>? _result;
     private List<BuildingDto> _buildings = [];
-    private string _buildingCode = "";
+    private List<SiteDetailDto> _sites = [];
+    private List<EmployerDto> _employers = [];
+    private string _buildingCode = "", _siteCode = "", _employerId = "";
     private bool _loading;
 
     protected override async Task OnInitializedAsync()
     {
         _buildings = await Api.GetMyBuildingsAsync();
+        _sites = await Api.GetSitesAsync();
+        _employers = await Api.GetEmployersAsync();
         await LoadAsync();
     }
 
@@ -113,7 +128,8 @@
     private async Task LoadAsync()
     {
         _loading = true;
-        _result = await Api.GetDashboardAsync(string.IsNullOrEmpty(_buildingCode) ? null : _buildingCode);
+        _result = await Api.GetDashboardAsync(string.IsNullOrEmpty(_buildingCode) ? null : _buildingCode, string.IsNullOrEmpty(_siteCode) ? null : _siteCode,
+            Guid.TryParse(_employerId, out var eid) ? eid : null);
         _loading = false;
     }
 

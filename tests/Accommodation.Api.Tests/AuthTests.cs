@@ -44,7 +44,7 @@ public sealed class AuthTests(ApiFactory factory)
     }
 
     [Fact]
-    public async Task Administrator_gets_an_mfa_challenge_and_any_six_digit_code_completes_it()
+    public async Task Administrator_gets_an_mfa_challenge_and_only_the_mailed_code_completes_it()
     {
         var http = factory.CreateClient();
         var challenge = await http.LoginAsync(TestUsers.Admin);
@@ -58,7 +58,10 @@ public sealed class AuthTests(ApiFactory factory)
         using var garbage = await http.PostAsJsonAsync("api/auth/mfa", new MfaRequest("not-a-token", "123456"), ApiTestClient.Json);
         Assert.Equal(HttpStatusCode.Unauthorized, garbage.StatusCode);
 
-        using var ok = await http.PostAsJsonAsync("api/auth/mfa", new MfaRequest(challenge.MfaToken!, "123456"), ApiTestClient.Json);
+        using var wrong = await http.PostAsJsonAsync("api/auth/mfa", new MfaRequest(challenge.MfaToken!, "000000"), ApiTestClient.Json);
+        Assert.Equal(HttpStatusCode.Unauthorized, wrong.StatusCode);
+
+        using var ok = await http.PostAsJsonAsync("api/auth/mfa", new MfaRequest(challenge.MfaToken!, factory.LatestMfaCode(TestUsers.Admin.Email)), ApiTestClient.Json);
         var login = await ok.ReadAsync<LoginResponse>();
         using var payload = ApiTestClient.JwtPayload(login.AccessToken!);
         Assert.Equal(["*"], payload.RootElement.GetProperty("permission").EnumerateArray().Select(e => e.GetString()).ToArray());

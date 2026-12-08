@@ -66,3 +66,21 @@ public enum PermissionAction
     Delete,
     Export
 }
+
+/// <summary>Worker category, used with the shift to recommend beds that keep similar workers together.</summary>
+public enum WorkerCategory
+{
+    Labour,
+    Skilled,
+    Supervisor,
+    Driver,
+    Staff,
+    Other
+}
+
+public enum WorkShift
+{
+    Day,
+    Night,
+    Rotating
+}

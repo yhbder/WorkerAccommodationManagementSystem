@@ -84,6 +84,9 @@ public static class ImportTemplates
                 new("National ID", true, "National ID or Iqama number, at least 5 characters, unique.", "2345678901"),
                 new("Phone", false, "", "0551234567"),
                 new("Expected check-out", false, "yyyy-mm-dd or an Excel date.", ""),
+                new("National ID expiry", false, "Expiry of the national ID / Iqama, yyyy-mm-dd or an Excel date.", "2027-06-30"),
+                new("Category", false, $"{Names<WorkerCategory>()}; used for bed recommendations.", "Labour"),
+                new("Shift", false, $"{Names<WorkShift>()}; used for bed recommendations.", "Day"),
                 new("Building code", false, "Fill the three bed columns to record the worker's current bed.", "B1"),
                 new("Room number", false, "", "105"),
                 new("Bed code", false, "The bed must be free (Available, or Reserved for this worker).", "B")

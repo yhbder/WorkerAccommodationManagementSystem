@@ -30,6 +30,10 @@
                 @foreach (var b in _buildings) { <option value="@b.Code">@b.Code · @b.Name</option> }
             </select>
         </div>
+        <div class="form-check form-switch align-self-end mb-2">
+            <input class="form-check-input" type="checkbox" role="switch" id="idexp" @bind="_identityExpiring" @bind:after="LoadAsync" />
+            <label class="form-check-label" for="idexp">@L["IdentityExpiring"]</label>
+        </div>
         <button type="button" class="btn btn-outline-secondary" @onclick="ClearAsync">@L["ClearFilters"]</button>
         @if (!_canViewSensitive)
         {
@@ -59,7 +63,15 @@ else
                 <PropertyColumn Property="@(w => w.EmployeeNumber)" Title="@L["EmployeeNumber"]" Sortable="true" Class="ltr" />
                 <PropertyColumn Property="@(w => w.FullName)" Title="@L["FullName"]" Sortable="true" />
                 <PropertyColumn Property="@(w => w.Nationality)" Title="@L["Nationality"]" />
-                <PropertyColumn Property="@(w => w.NationalId)" Title="@L["NationalId"]" Class="ltr" />
+                <TemplateColumn Title="@L["NationalId"]">
+                    <span class="ltr">@context.NationalId</span>
+                    @if (context.NationalIdExpiry is { } exp)
+                    {
+                        var days = exp.DayNumber - DateOnly.FromDateTime(DateTime.Today).DayNumber;
+                        if (days < 0) { <span class="badge text-bg-danger ms-1" title="@L["NationalIdExpiry"]">@L["IdExpired"]</span> }
+                        else if (days <= 30) { <span class="badge text-bg-warning ms-1" title="@L["NationalIdExpiry"]">@string.Format(L["IdExpiresInDays"], days)</span> }
+                    }
+                </TemplateColumn>
                 <PropertyColumn Property="@(w => w.EmployerName)" Title="@L["Employer"]" Sortable="true" />
                 <TemplateColumn Title="@L["Bed"]">
                     @if (context.BedId is null) { <span class="text-body-secondary">@L["NoBed"]</span> }
@@ -79,6 +91,10 @@ else
                         @if (_canViewMovements)
                         {
                             <button type="button" class="btn btn-outline-secondary" @onclick="() => _history!.OpenAsync(context)" title="@L["AccommodationHistory"]"><i class="bi bi-clock-history" aria-hidden="true"></i></button>
+                        }
+                        @if (_canViewSensitive)
+                        {
+                            <button type="button" class="btn btn-outline-secondary" @onclick="() => _documents!.OpenAsync(context)" title="@L["Documents"]"><i class="bi bi-file-earmark-text" aria-hidden="true"></i></button>
                         }
                         @if (_canDelete)
                         {
@@ -101,6 +117,7 @@ else
 <WorkerEditor @ref="_editor" Employers="_employers" OnSaved="LoadAsync" />
 <MovementDialog @ref="_movement" Buildings="_buildings" OnSaved="_ => LoadAsync()" />
 <WorkerHistory @ref="_history" CanMove="_canMove" OnNewMovement="w => _movement!.OpenAsync(w)" />
+<WorkerDocuments @ref="_documents" CanEdit="_canEdit" />
 <ConfirmDialog @ref="_confirm" />
 
 @code {
@@ -111,11 +128,12 @@ else
     private string? _search;
     private string _buildingCode = "";
     private int _skip;
-    private bool _canEdit, _canDelete, _canViewSensitive, _canMove, _canViewMovements;
+    private bool _canEdit, _canDelete, _canViewSensitive, _canMove, _canViewMovements, _identityExpiring;
     private CancellationTokenSource? _debounce;
     private WorkerEditor? _editor;
     private MovementDialog? _movement;
     private WorkerHistory? _history;
+    private WorkerDocuments? _documents;
     private ConfirmDialog? _confirm;
 
     protected override async Task OnInitializedAsync()
@@ -134,13 +152,13 @@ else
     private async Task LoadAsync()
     {
         _skip = 0;
-        _result = await Api.GetWorkersAsync(_search, string.IsNullOrEmpty(_buildingCode) ? null : _buildingCode, _skip, Take);
+        _result = await Api.GetWorkersAsync(_search, string.IsNullOrEmpty(_buildingCode) ? null : _buildingCode, _skip, Take, _identityExpiring);
     }
 
     private async Task PageAsync(int direction)
     {
         _skip = Math.Max(0, _skip + direction * Take);
-        _result = await Api.GetWorkersAsync(_search, string.IsNullOrEmpty(_buildingCode) ? null : _buildingCode, _skip, Take);
+        _result = await Api.GetWorkersAsync(_search, string.IsNullOrEmpty(_buildingCode) ? null : _buildingCode, _skip, Take, _identityExpiring);
     }
 
     private async Task DebouncedLoadAsync()
@@ -151,7 +169,7 @@ else
         await LoadAsync();
     }
 
-    private async Task ClearAsync() { _search = null; _buildingCode = ""; await LoadAsync(); }
+    private async Task ClearAsync() { _search = null; _buildingCode = ""; _identityExpiring = false; await LoadAsync(); }
 
     private void OpenEditor(WorkerDto? worker) => _editor?.Open(worker);
 

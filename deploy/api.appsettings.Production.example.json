@@ -19,6 +19,42 @@
     "MfaTokenMinutes": 5
   },
 
+  "Auth": {
+    "_comment": "Keep MfaAcceptAnyCode false in production: administrators receive a one-time code by e-mail.",
+    "MfaAcceptAnyCode": false,
+    "MfaCodeMinutes": 10,
+    "MfaMaxAttempts": 5,
+    "PasswordResetMinutes": 60
+  },
+
+  "Email": {
+    "_comment": "SMTP relay for MFA codes, password resets, notifications and scheduled reports. The password comes from Email__Password; with no Host, mails are written to PickupDirectory instead.",
+    "Host": "smtp.example.local",
+    "Port": 587,
+    "UseSsl": true,
+    "User": "accommodation@example.local",
+    "From": "accommodation@example.local",
+    "FromName": "CPC Accommodation",
+    "PickupDirectory": "D:\\CpcAccommodation\\mail"
+  },
+
+  "Notifications": {
+    "_comment": "WebBaseUrl is the office web app's public address; it is used in e-mail links (password reset, notifications).",
+    "DispatcherEnabled": true,
+    "PollSeconds": 60,
+    "WebBaseUrl": "https://accommodation.example.local",
+    "MaxEmailAttempts": 5
+  },
+
+  "AccessControl": {
+    "_comment": "Mode and base URL are set in the application settings page; the vendor API key comes from AccessControl__ApiKey. UseStub must be false in production.",
+    "DispatcherEnabled": true,
+    "PollSeconds": 60,
+    "MaxAttempts": 8,
+    "UseStub": false,
+    "TimeoutSeconds": 20
+  },
+
   "Attachments": {
     "RootPath": "D:\\CpcAccommodation\\attachments",
     "RequestPath": "/files",

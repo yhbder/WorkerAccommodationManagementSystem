@@ -118,6 +118,7 @@ public sealed class NotificationService(AppDbContext db, IEmailSender email, IOp
         added += await OverdueVisitsAsync(now, ct);
         added += await ExpiringReservationsAsync(now, ct);
         added += await ContractsAsync(now, ct);
+        added += await IdentityExpiryAsync(now, ct);
         if (added > 0) await db.SaveChangesAsync(ct);
         return added;
     }
@@ -193,6 +194,37 @@ public sealed class NotificationService(AppDbContext db, IEmailSender email, IOp
                 added += await NotifyAsync(viewers, NotificationType.ContractExpired, $"Contract {c.Number} has expired",
                     $"{c.Employer.Name}: the contract ended on {c.EndDate:yyyy-MM-dd}; housed workers no longer have a contracted bed.",
                     "/contracts", $"ct-expired:{c.Id}:{c.EndDate:yyyyMMdd}", ct);
+        }
+        return added;
+    }
+
+    /// <summary>
+    /// National ID / Iqama expiry: once per worker per expiry date, within the configured window, to the people who edit
+    /// workers in the worker's building (estate-wide editors when the worker holds no bed).
+    /// </summary>
+    private async Task<int> IdentityExpiryAsync(DateTimeOffset now, CancellationToken ct)
+    {
+        var today = DateOnly.FromDateTime(now.UtcDateTime);
+        var warnDays = (await db.SystemSettings.AsNoTracking().FirstOrDefaultAsync(ct))?.NationalIdExpiryWarningDays ?? 30;
+        var limit = today.AddDays(warnDays);
+        var workers = await db.Workers.AsNoTracking().Include(w => w.Employer)
+            .Where(w => w.IsActive && w.NationalIdExpiry != null && w.NationalIdExpiry <= limit && w.NationalIdExpiry >= today.AddDays(-30))
+            .Select(w => new { w.Id, w.FullName, w.EmployeeNumber, Employer = w.Employer.Name, Expiry = w.NationalIdExpiry!.Value,
+                BuildingCode = db.Beds.Where(b => b.WorkerId == w.Id).Select(b => b.Room.Building.Code).FirstOrDefault() })
+            .ToListAsync(ct);
+        if (workers.Count == 0) return 0;
+        var editors = new Dictionary<string, List<Guid>>();
+        var added = 0;
+        foreach (var w in workers)
+        {
+            var key = w.BuildingCode ?? "*";
+            if (!editors.TryGetValue(key, out var targets))
+                editors[key] = targets = await UsersWithPermissionAsync(Features.Permission(Features.Workers, PermissionAction.Edit), w.BuildingCode, ct);
+            var daysLeft = w.Expiry.DayNumber - today.DayNumber;
+            var title = daysLeft >= 0 ? $"ID of {w.FullName} expires in {daysLeft} day{(daysLeft == 1 ? "" : "s")}" : $"ID of {w.FullName} expired";
+            added += await NotifyAsync(targets, NotificationType.IdentityExpiring, title,
+                $"{w.FullName} ({w.EmployeeNumber}, {w.Employer}): national ID / Iqama valid until {w.Expiry:yyyy-MM-dd}. Renew it or plan the check-out.",
+                $"/workers?search={Uri.EscapeDataString(w.EmployeeNumber)}", $"id-expiry:{w.Id}:{w.Expiry:yyyyMMdd}", ct);
         }
         return added;
     }

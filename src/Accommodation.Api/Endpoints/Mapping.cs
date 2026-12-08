@@ -84,7 +84,7 @@ public static class Mapping
             unmask ? w.NationalId : MaskNationalId(w.NationalId), !unmask, w.Phone,
             w.EmployerId, w.Employer.Name,
             bed?.Id, bed?.Code, bed?.Room.Number, bed?.Room.Building.Code,
-            w.CheckedInAt, w.ExpectedCheckOut);
+            w.CheckedInAt, w.ExpectedCheckOut, w.NationalIdExpiry, w.Category, w.Shift);
 
     public static string MaskNationalId(string id) =>
         id.Length <= 4 ? new string('*', id.Length) : new string('*', id.Length - 4) + id[^4..];

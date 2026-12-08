@@ -16,7 +16,7 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261207220023_AddAccessControl";
+    public override string LastMigrationId => "20261208051047_AddEstateWorkerProfilesAndSecurity";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -225,6 +225,16 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                 b.Property<DateTimeOffset?>("LastLoginAt")
                     .HasColumnType("datetimeoffset");
 
+                b.Property<int>("MfaAttempts")
+                    .HasColumnType("int");
+
+                b.Property<DateTimeOffset?>("MfaCodeExpiresAt")
+                    .HasColumnType("datetimeoffset");
+
+                b.Property<string>("MfaCodeHash")
+                    .HasMaxLength(64)
+                    .HasColumnType("nvarchar(64)");
+
                 b.Property<bool>("MfaRequired")
                     .HasColumnType("bit");
 
@@ -238,6 +248,13 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                     .IsRequired()
                     .HasMaxLength(500)
                     .HasColumnType("nvarchar(500)");
+
+                b.Property<DateTimeOffset?>("PasswordResetExpiresAt")
+                    .HasColumnType("datetimeoffset");
+
+                b.Property<string>("PasswordResetTokenHash")
+                    .HasMaxLength(64)
+                    .HasColumnType("nvarchar(64)");
 
                 b.Property<string>("Phone")
                     .HasMaxLength(30)
@@ -595,6 +612,18 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                     .IsRequired()
                     .HasMaxLength(20)
                     .HasColumnType("nvarchar(20)");
+
+                b.Property<string>("ContactEmail")
+                    .HasMaxLength(200)
+                    .HasColumnType("nvarchar(200)");
+
+                b.Property<string>("ContactName")
+                    .HasMaxLength(200)
+                    .HasColumnType("nvarchar(200)");
+
+                b.Property<string>("ContactPhone")
+                    .HasMaxLength(30)
+                    .HasColumnType("nvarchar(30)");
 
                 b.Property<DateOnly?>("ContractEnd")
                     .HasColumnType("date");
@@ -1834,6 +1863,9 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                 b.Property<DateTime?>("ModifiedOnUtc")
                     .HasColumnType("datetime2");
 
+                b.Property<int>("NationalIdExpiryWarningDays")
+                    .HasColumnType("int");
+
                 b.Property<string>("OverContractPolicy")
                     .IsRequired()
                     .HasMaxLength(30)
@@ -1918,6 +1950,10 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                     .ValueGeneratedOnAdd()
                     .HasColumnType("uniqueidentifier");
 
+                b.Property<string>("Category")
+                    .HasMaxLength(30)
+                    .HasColumnType("nvarchar(30)");
+
                 b.Property<DateTimeOffset?>("CheckedInAt")
                     .HasColumnType("datetimeoffset");
 
@@ -1959,11 +1995,18 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                     .HasMaxLength(30)
                     .HasColumnType("nvarchar(30)");
 
+                b.Property<DateOnly?>("NationalIdExpiry")
+                    .HasColumnType("date");
+
                 b.Property<string>("Nationality")
                     .HasMaxLength(60)
                     .HasColumnType("nvarchar(60)");
 
                 b.Property<string>("Phone")
+                    .HasMaxLength(30)
+                    .HasColumnType("nvarchar(30)");
+
+                b.Property<string>("Shift")
                     .HasMaxLength(30)
                     .HasColumnType("nvarchar(30)");
 
@@ -1973,6 +2016,8 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                     .IsUnique();
 
                 b.HasIndex("EmployerId");
+
+                b.HasIndex("NationalId");
 
                 b.ToTable("Workers");
             });

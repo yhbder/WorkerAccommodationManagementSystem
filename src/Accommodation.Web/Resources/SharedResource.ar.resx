@@ -63,7 +63,7 @@
   <data name="SendResetLink" xml:space="preserve"><value>إرسال التعليمات</value></data>
   <data name="ResetSent" xml:space="preserve"><value>إذا كان الحساب موجودًا فقد أرسلنا التعليمات إلى بريده الإلكتروني.</value></data>
   <data name="BackToSignIn" xml:space="preserve"><value>العودة إلى تسجيل الدخول</value></data>
-  <data name="EnterMfaCode" xml:space="preserve"><value>أدخل الرمز المكوّن من 6 أرقام من تطبيق المصادقة</value></data>
+  <data name="EnterMfaCode" xml:space="preserve"><value>أدخل الرمز المكوّن من 6 أرقام الذي أرسلناه إلى بريدك الإلكتروني</value></data>
   <data name="Verify" xml:space="preserve"><value>تحقق</value></data>
   <data name="Login.InvalidCredentials" xml:space="preserve"><value>اسم المستخدم أو كلمة المرور غير صحيحة.</value></data>
   <data name="Login.AccountSuspended" xml:space="preserve"><value>هذا الحساب موقوف. تواصل مع مسؤول النظام.</value></data>
@@ -805,4 +805,76 @@
   <data name="ImportUnit.Housed workers" xml:space="preserve"><value>العمال المسكّنون</value></data>
   <data name="ImportUnit.Assets" xml:space="preserve"><value>الأصول</value></data>
   <data name="ImportUnit.Open requests" xml:space="preserve"><value>الطلبات المفتوحة</value></data>
+  <data name="EstateSetup" xml:space="preserve"><value>إعداد المنشأة</value></data>
+  <data name="EstateSetupSubtitle" xml:space="preserve"><value>المواقع والمباني والطوابق والغرف والأسرّة. الإشغال يأتي من الحركات؛ هنا تُشكَّل المنشأة.</value></data>
+  <data name="EstateSelectHint" xml:space="preserve"><value>اختر مبنى من القائمة لإدارة طوابقه وغرفه وأسرّته.</value></data>
+  <data name="NewSite" xml:space="preserve"><value>موقع جديد</value></data>
+  <data name="EditSite" xml:space="preserve"><value>تعديل الموقع</value></data>
+  <data name="NewBuilding" xml:space="preserve"><value>مبنى جديد</value></data>
+  <data name="EditBuilding" xml:space="preserve"><value>تعديل المبنى</value></data>
+  <data name="NewFloor" xml:space="preserve"><value>طابق جديد</value></data>
+  <data name="EditFloor" xml:space="preserve"><value>تعديل الطابق</value></data>
+  <data name="NewRoom" xml:space="preserve"><value>غرفة جديدة</value></data>
+  <data name="EditRoom" xml:space="preserve"><value>تعديل الغرفة</value></data>
+  <data name="NewBed" xml:space="preserve"><value>سرير جديد</value></data>
+  <data name="EditBed" xml:space="preserve"><value>تعديل السرير</value></data>
+  <data name="FloorNumber" xml:space="preserve"><value>رقم الطابق</value></data>
+  <data name="FloorNameHint" xml:space="preserve"><value>الافتراضي "الطابق n"</value></data>
+  <data name="RoomNumber" xml:space="preserve"><value>رقم الغرفة</value></data>
+  <data name="BedCode" xml:space="preserve"><value>رمز السرير</value></data>
+  <data name="AddBedsInBulk" xml:space="preserve"><value>إضافة أسرّة دفعة واحدة</value></data>
+  <data name="BulkBedsHint" xml:space="preserve"><value>تُضاف الأسرّة إلى كل غرفة في النطاق المختار، متابعةً نمط الرموز في كل غرفة (A, B, C… أو 1, 2, 3…) ودون تجاوز سعتها.</value></data>
+  <data name="Scope" xml:space="preserve"><value>النطاق</value></data>
+  <data name="WholeBuilding" xml:space="preserve"><value>المبنى كاملاً</value></data>
+  <data name="BedsPerRoom" xml:space="preserve"><value>أسرّة لكل غرفة</value></data>
+  <data name="ToCapacity" xml:space="preserve"><value>حتى السعة</value></data>
+  <data name="NumericCodes" xml:space="preserve"><value>رموز رقمية (1، 2، 3…)</value></data>
+  <data name="BulkBedsDone" xml:space="preserve"><value>أُضيف {0} سرير/أسرّة في {1} غرفة/غرف.</value></data>
+  <data name="DeleteOrDeactivateBuilding" xml:space="preserve"><value>حذف المبنى أو إلغاء تفعيله</value></data>
+  <data name="DeleteSiteConfirm" xml:space="preserve"><value>حذف الموقع {0}؟ لا يُحذف إلا موقع فارغ.</value></data>
+  <data name="DeleteBuildingConfirm" xml:space="preserve"><value>حذف المبنى {0}؟ المبنى الذي يحوي غرفاً يُلغى تفعيله ويُحتفظ به للسجل.</value></data>
+  <data name="DeleteFloorConfirm" xml:space="preserve"><value>حذف {0}؟ لا يُحذف إلا طابق بلا غرف.</value></data>
+  <data name="DeleteRoomConfirm" xml:space="preserve"><value>حذف الغرفة {0} وأسرّتها؟ يُرفض إن كان أي سرير مستخدماً أو له سجل.</value></data>
+  <data name="DeleteBedConfirm" xml:space="preserve"><value>حذف السرير {0}؟ يُرفض إن كان مستخدماً أو له سجل؛ اجعله خارج الخدمة بدلاً من ذلك.</value></data>
+  <data name="NoSites" xml:space="preserve"><value>لا توجد مواقع</value></data>
+  <data name="NoSitesHint" xml:space="preserve"><value>أنشئ موقعاً ثم مبانيه وطوابقه وغرفه وأسرّته.</value></data>
+  <data name="NoFloors" xml:space="preserve"><value>لا توجد طوابق بعد</value></data>
+  <data name="NoFloorsHint" xml:space="preserve"><value>أضف طابقاً ثم غرفه ثم الأسرّة.</value></data>
+  <data name="NoRoomsOnFloor" xml:space="preserve"><value>لا توجد غرف في هذا الطابق.</value></data>
+  <data name="Error" xml:space="preserve"><value>حدث خطأ ما</value></data>
+  <data name="More" xml:space="preserve"><value>المزيد</value></data>
+  <data name="RecommendedBeds" xml:space="preserve"><value>الأسرّة المقترحة</value></data>
+  <data name="NoRecommendedBeds" xml:space="preserve"><value>لا يوجد سرير شاغر مقترح في مبانيك.</value></data>
+  <data name="NationalIdExpiry" xml:space="preserve"><value>انتهاء الهوية / الإقامة</value></data>
+  <data name="Shift" xml:space="preserve"><value>الوردية</value></data>
+  <data name="WorkerCategory.Labour" xml:space="preserve"><value>عامل</value></data>
+  <data name="WorkerCategory.Skilled" xml:space="preserve"><value>فني</value></data>
+  <data name="WorkerCategory.Supervisor" xml:space="preserve"><value>مشرف</value></data>
+  <data name="WorkerCategory.Driver" xml:space="preserve"><value>سائق</value></data>
+  <data name="WorkerCategory.Staff" xml:space="preserve"><value>موظف</value></data>
+  <data name="WorkerCategory.Other" xml:space="preserve"><value>أخرى</value></data>
+  <data name="WorkShift.Day" xml:space="preserve"><value>نهارية</value></data>
+  <data name="WorkShift.Night" xml:space="preserve"><value>ليلية</value></data>
+  <data name="WorkShift.Rotating" xml:space="preserve"><value>متناوبة</value></data>
+  <data name="ContactName" xml:space="preserve"><value>اسم جهة الاتصال</value></data>
+  <data name="ContactPhone" xml:space="preserve"><value>هاتف جهة الاتصال</value></data>
+  <data name="ContactEmail" xml:space="preserve"><value>البريد الإلكتروني لجهة الاتصال</value></data>
+  <data name="NationalIdExpiryWarningDays" xml:space="preserve"><value>تنبيه انتهاء الهوية / الإقامة (أيام)</value></data>
+  <data name="NationalIdExpiryHint" xml:space="preserve"><value>يُميَّز العمال الذين تنتهي هويتهم أو إقامتهم خلال هذه المدة في القائمة ويُبلَّغ محررو العمال في المبنى.</value></data>
+  <data name="IdentityExpiring" xml:space="preserve"><value>هوية / إقامة على وشك الانتهاء</value></data>
+  <data name="IdExpired" xml:space="preserve"><value>الهوية منتهية</value></data>
+  <data name="IdExpiresInDays" xml:space="preserve"><value>الهوية: {0} يوم</value></data>
+  <data name="Documents" xml:space="preserve"><value>المستندات</value></data>
+  <data name="UploadDocument" xml:space="preserve"><value>رفع مستند</value></data>
+  <data name="UploadDocumentHint" xml:space="preserve"><value>PDF أو صورة، بحد أقصى 10 ميغابايت. المستندات مرئية فقط للمستخدمين المصرح لهم برؤية بيانات الهوية.</value></data>
+  <data name="NoDocuments" xml:space="preserve"><value>لا توجد مستندات</value></data>
+  <data name="NoDocumentsHint" xml:space="preserve"><value>ارفع صورة الهوية أو الإقامة وأي عقد هنا.</value></data>
+  <data name="DocumentUploaded" xml:space="preserve"><value>تم رفع المستند.</value></data>
+  <data name="AllSites" xml:space="preserve"><value>كل المواقع</value></data>
+  <data name="Notification.IdentityExpiring" xml:space="preserve"><value>انتهاء الهوية</value></data>
+  <data name="ResetPasswordHint" xml:space="preserve"><value>اختر كلمة مرور من 8 أحرف على الأقل تحوي حروفاً وأرقاماً. تُغلق كل جلسات الحساب المفتوحة.</value></data>
+  <data name="Reset.InvalidLink" xml:space="preserve"><value>رابط إعادة التعيين غير صالح أو منتهٍ. اطلب رابطاً جديداً.</value></data>
+  <data name="ResetDone" xml:space="preserve"><value>تم تغيير كلمة المرور. سجّل الدخول بالجديدة.</value></data>
+  <data name="ConfirmPassword" xml:space="preserve"><value>تأكيد كلمة المرور</value></data>
+  <data name="SetNewPassword" xml:space="preserve"><value>تعيين كلمة المرور الجديدة</value></data>
 </root>

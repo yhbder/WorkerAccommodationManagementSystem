@@ -69,7 +69,7 @@
             {
                 <div class="mt-3">
                     <div class="form-label">@L["TargetBed"] @if (_location is not null) { <span class="ltr fw-semibold">· @_location</span> }</div>
-                    <BedSelector @ref="_beds" Buildings="Buildings" BedId="_bedId" BedIdChanged="v => _bedId = v" LocationChanged="v => _location = v" />
+                    <BedSelector @ref="_beds" Buildings="Buildings" WorkerId="_worker.Id" BedId="_bedId" BedIdChanged="v => _bedId = v" LocationChanged="v => _location = v" />
                 </div>
             }
 

@@ -13,6 +13,7 @@ public enum NotificationType
     ContractExpired,
     PreventiveVisitOverdue,
     ReportDelivered,
+    IdentityExpiring,
     System
 }
 

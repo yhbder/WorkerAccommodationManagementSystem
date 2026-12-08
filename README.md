@@ -1,3 +1,6 @@
+| API | `Email__Password` | SMTP password for the relay in `Email` (host, port, user and sender live in `appsettings.Production.json`). MFA codes, password resets, notifications and scheduled reports all go through it; with no host configured, mails are only written to `Email:PickupDirectory`. |
+| API | `Notifications__WebBaseUrl` | Public address of the office web app, used in e-mail links such as the password-reset link. Can also sit in `appsettings.Production.json`. |
+| API | `AccessControl__ApiKey` | Bearer key for the access-control vendor API, once the platform is confirmed and the mode is switched to API in Settings. |
 # Workers' Accommodation Management System
 
 CPC Holding. Manages workers, accommodation capacity, check-in, transfers, check-out,
@@ -329,5 +332,19 @@ Both return plain text `Healthy` / `Unhealthy` with 200 / 503 and need no authen
   rollout: `dotnet ef migrations script --idempotent --project src/Accommodation.Api -o schema.sql`.
 - **Swagger** is served only in Development. Demo data (`Seed:DemoData`) is for Development; the API logs a
   warning if it is on anywhere else.
-- **Backups.** Two things to back up: the SQL database and the attachments folder. The web app's
-  key-ring folder is worth keeping too, otherwise every cookie is invalidated after a restore.
+- **Administrator MFA.** Administrators receive a one-time 6-digit code by e-mail at every sign-in (valid
+  10 minutes, 5 attempts). It needs a working `Email` relay; keep `Auth:MfaAcceptAnyCode` off outside
+  Development (the API logs a warning when it is on elsewhere). Password resets use the same relay and the
+  link points at `Notifications:WebBaseUrl`.
+- **Backups.** Three things to back up: the SQL database (full backup nightly, transaction log every 15
+  minutes if point-in-time recovery is wanted), the attachments folder and its private sibling
+  `<RootPath>-private` (worker documents). The web app's key-ring folder is worth keeping too, otherwise
+  every cookie is invalidated after a restore. A SQL Agent job or the Windows Task Scheduler running
+  `sqlcmd -Q "BACKUP DATABASE CpcAccommodation TO DISK='D:BackupsCpcAccommodation.bak' WITH INIT, COMPRESSION"`
+  is enough for a pilot; keep at least 14 days and copy them off the server.
+- **Restore drill (before go-live and every quarter).** Restore the newest backup to the test SQL instance
+  under another name, point a test API at it (`ConnectionStrings__Default`, `Database__MigrateOnStartup=false`),
+  sign in, open the dashboard and a worker document, and record the time it took. A backup that was never
+  restored is not a backup.
+- **Test and production.** Separate databases, separate attachment folders, separate sites with their own
+  host names and `Jwt__SigningKey`; demo data only on test. Promote by publishing the same build to both.

@@ -38,7 +38,7 @@ public static class WorkerAdminEndpoints
 
     private static async Task<IResult> EmployersAsync(AppDbContext db, CancellationToken ct) =>
         Results.Ok(await db.Employers.AsNoTracking().OrderBy(e => e.Name)
-            .Select(e => new EmployerDto(e.Id, e.Code, e.Name, e.ContractedBeds, e.ContractStart, e.ContractEnd, e.Workers.Count(w => w.IsActive)))
+            .Select(e => new EmployerDto(e.Id, e.Code, e.Name, e.ContractedBeds, e.ContractStart, e.ContractEnd, e.Workers.Count(w => w.IsActive), e.ContactName, e.ContactPhone, e.ContactEmail))
             .ToListAsync(ct));
 
     private static async Task<IResult> CreateAsync(SaveWorkerRequest request, HttpContext http, AppDbContext db, CancellationToken ct)
@@ -55,6 +55,9 @@ public static class WorkerAdminEndpoints
             NationalId = nationalId,
             Phone = Trim(request.Phone, 30),
             ExpectedCheckOut = request.ExpectedCheckOut,
+            NationalIdExpiry = request.NationalIdExpiry,
+            Category = request.Category,
+            Shift = request.Shift,
             IsActive = true
         };
         db.Workers.Add(worker);
@@ -78,6 +81,9 @@ public static class WorkerAdminEndpoints
         worker.NationalId = nationalId;
         worker.Phone = Trim(request.Phone, 30);
         worker.ExpectedCheckOut = request.ExpectedCheckOut;
+        worker.NationalIdExpiry = request.NationalIdExpiry;
+        worker.Category = request.Category;
+        worker.Shift = request.Shift;
         await db.SaveChangesAsync(ct);
         return Results.Ok(worker.ToDto(bed, http.User.CanViewSensitive()));
     }

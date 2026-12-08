@@ -59,6 +59,12 @@ else
                                     <div class="form-text">@L["ContractExpiryHint"]</div>
                                     <ValidationMessage For="() => Model.ContractExpiryWarningDays" />
                                 </div>
+                                <div class="col-md-4">
+                                    <label class="form-label" for="s-iddays">@L["NationalIdExpiryWarningDays"]</label>
+                                    <InputNumber id="s-iddays" class="form-control ltr" @bind-Value="Model.NationalIdExpiryWarningDays" min="1" max="365" />
+                                    <div class="form-text">@L["NationalIdExpiryHint"]</div>
+                                    <ValidationMessage For="() => Model.NationalIdExpiryWarningDays" />
+                                </div>
                             </div>
                         </div>
                     </div>
@@ -129,7 +135,7 @@ else
     {
         _busy = true; _error = null;
         var r = await Api.SaveSettingsAsync(new SaveSystemSettingsRequest(Model.ApproveReservations, Model.ApproveCheckIns, Model.ApproveTransfers, Model.ApproveCheckOuts, Model.ApproveMoveOuts,
-            Model.ReservationExpiryHours, Model.OverContractPolicy, Model.ContractExpiryWarningDays, Model.AccessControlMode, Model.AccessControlBaseUrl));
+            Model.ReservationExpiryHours, Model.OverContractPolicy, Model.ContractExpiryWarningDays, Model.AccessControlMode, Model.AccessControlBaseUrl, Model.NationalIdExpiryWarningDays));
         _busy = false;
         if (!r.Ok) { _error = r.Message; return; }
         _result = r;
@@ -153,6 +159,9 @@ else
         [Range(1, 365, ErrorMessageResourceType = typeof(ValidationText), ErrorMessageResourceName = nameof(ValidationText.Range))]
         public int ContractExpiryWarningDays { get; set; } = 60;
 
+        [Range(1, 365, ErrorMessageResourceType = typeof(ValidationText), ErrorMessageResourceName = nameof(ValidationText.Range))]
+        public int NationalIdExpiryWarningDays { get; set; } = 30;
+
         public AccessControlMode AccessControlMode { get; set; }
         public string? AccessControlBaseUrl { get; set; }
 
@@ -161,7 +170,7 @@ else
             ApproveReservations = s.ApproveReservations, ApproveCheckIns = s.ApproveCheckIns, ApproveTransfers = s.ApproveTransfers,
             ApproveCheckOuts = s.ApproveCheckOuts, ApproveMoveOuts = s.ApproveMoveOuts, ReservationExpiryHours = s.ReservationExpiryHours,
             OverContractPolicy = s.OverContractPolicy, ContractExpiryWarningDays = s.ContractExpiryWarningDays,
-            AccessControlMode = s.AccessControlMode, AccessControlBaseUrl = s.AccessControlBaseUrl
+            AccessControlMode = s.AccessControlMode, AccessControlBaseUrl = s.AccessControlBaseUrl, NationalIdExpiryWarningDays = s.NationalIdExpiryWarningDays
         };
     }
 }

@@ -44,6 +44,24 @@
                     <label class="form-label" for="w-out">@L["ExpectedCheckOut"] <span class="text-body-secondary small">(@L["Optional"])</span></label>
                     <InputDate id="w-out" class="form-control ltr" @bind-Value="Model.ExpectedCheckOut" />
                 </div>
+                <div class="col-md-4">
+                    <label class="form-label" for="w-idexp">@L["NationalIdExpiry"] <span class="text-body-secondary small">(@L["Optional"])</span></label>
+                    <InputDate id="w-idexp" class="form-control ltr" @bind-Value="Model.NationalIdExpiry" />
+                </div>
+                <div class="col-md-4">
+                    <label class="form-label" for="w-cat">@L["Category"] <span class="text-body-secondary small">(@L["Optional"])</span></label>
+                    <InputSelect id="w-cat" class="form-select" @bind-Value="Model.Category">
+                        <option value="">—</option>
+                        @foreach (var c in Enum.GetValues<WorkerCategory>()) { <option value="@c">@L[$"WorkerCategory.{c}"]</option> }
+                    </InputSelect>
+                </div>
+                <div class="col-md-4">
+                    <label class="form-label" for="w-shift">@L["Shift"] <span class="text-body-secondary small">(@L["Optional"])</span></label>
+                    <InputSelect id="w-shift" class="form-select" @bind-Value="Model.Shift">
+                        <option value="">—</option>
+                        @foreach (var s in Enum.GetValues<WorkShift>()) { <option value="@s">@L[$"WorkShift.{s}"]</option> }
+                    </InputSelect>
+                </div>
             </div>
             @if (_error is not null) { <div class="alert alert-danger py-2 mt-3 mb-0">@_error</div> }
         </EditForm>
@@ -78,7 +96,7 @@
             {
                 EmployeeNumber = worker.EmployeeNumber, FullName = worker.FullName, EmployerId = worker.EmployerId,
                 Nationality = worker.Nationality, NationalId = worker.NationalIdMasked ? "" : worker.NationalId, Phone = worker.Phone,
-                ExpectedCheckOut = worker.ExpectedCheckOut
+                ExpectedCheckOut = worker.ExpectedCheckOut, NationalIdExpiry = worker.NationalIdExpiry, Category = worker.Category, Shift = worker.Shift
             };
         _ctx = new EditContext(Model);
         _open = true;
@@ -89,7 +107,7 @@
     {
         _busy = true; _error = null;
         var request = new SaveWorkerRequest(Model.EmployerId!.Value, Model.EmployeeNumber.Trim(), Model.FullName.Trim(), Model.Nationality,
-            Model.NationalId.Trim(), Model.Phone, Model.ExpectedCheckOut);
+            Model.NationalId.Trim(), Model.Phone, Model.ExpectedCheckOut, Model.NationalIdExpiry, Model.Category, Model.Shift);
         var r = _id is null ? await Api.CreateWorkerAsync(request) : await Api.UpdateWorkerAsync(_id.Value, request);
         _busy = false;
         if (!r.Ok) { _error = r.Message; return; }
@@ -119,5 +137,8 @@
 
         public string? Phone { get; set; }
         public DateOnly? ExpectedCheckOut { get; set; }
+        public DateOnly? NationalIdExpiry { get; set; }
+        public WorkerCategory? Category { get; set; }
+        public WorkShift? Shift { get; set; }
     }
 }

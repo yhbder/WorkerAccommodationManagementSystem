@@ -378,6 +378,9 @@ public sealed class ImportService(AppDbContext db, BuildingScope scope, IHttpCon
             var nationalId = r.Required("National ID", errors); r.Max("National ID", 30, errors);
             var phone = r.Max("Phone", 30, errors);
             var expectedOut = r.Date("Expected check-out", errors);
+            var idExpiry = r.Date("National ID expiry", errors);
+            var category = r.Enum<WorkerCategory>("Category", errors);
+            var shift = r.Enum<WorkShift>("Shift", errors);
             var buildingCode = r.Text("Building code");
             var roomNumber = r.Text("Room number");
             var bedCode = r.Text("Bed code");
@@ -455,7 +458,7 @@ public sealed class ImportService(AppDbContext db, BuildingScope scope, IHttpCon
 
             if (worker is null)
             {
-                worker = new Worker { Id = Guid.NewGuid(), EmployerId = employer!.Id, EmployeeNumber = number, FullName = name, Nationality = nationality, NationalId = nationalId, Phone = phone, ExpectedCheckOut = expectedOut, IsActive = true };
+                worker = new Worker { Id = Guid.NewGuid(), EmployerId = employer!.Id, EmployeeNumber = number, FullName = name, Nationality = nationality, NationalId = nationalId, Phone = phone, ExpectedCheckOut = expectedOut, NationalIdExpiry = idExpiry, Category = category, Shift = shift, IsActive = true };
                 existing.Add(worker); db.Workers.Add(worker);
                 idOwners[nationalId] = number;
             }
@@ -466,6 +469,9 @@ public sealed class ImportService(AppDbContext db, BuildingScope scope, IHttpCon
                 if (nationality is not null) worker.Nationality = nationality;
                 if (phone is not null) worker.Phone = phone;
                 if (expectedOut is not null) worker.ExpectedCheckOut = expectedOut;
+                if (idExpiry is not null) worker.NationalIdExpiry = idExpiry;
+                if (category is not null) worker.Category = category;
+                if (shift is not null) worker.Shift = shift;
             }
             house?.Invoke();
             run.Add(r.Sheet, r.Number, number, isNew ? ImportRowStatus.Created : ImportRowStatus.Linked, note ?? (isNew ? null : "Existing worker; master data refreshed."), group, addsUnit: housed);

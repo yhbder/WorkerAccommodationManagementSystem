@@ -195,9 +195,10 @@ public static class ContractEndpoints
         var (code, name) = Validate(request);
         if (await db.Employers.AnyAsync(e => e.Code == code, ct)) throw ApiProblemException.Conflict("Employer code already in use");
         var employer = new Employer { Id = Guid.NewGuid(), Code = code, Name = name };
+        ApplyContacts(employer, request);
         db.Employers.Add(employer);
         await db.SaveChangesAsync(ct);
-        return Results.Created($"/api/employers/{employer.Id}", new EmployerDto(employer.Id, employer.Code, employer.Name, 0, null, null, 0));
+        return Results.Created($"/api/employers/{employer.Id}", new EmployerDto(employer.Id, employer.Code, employer.Name, 0, null, null, 0, employer.ContactName, employer.ContactPhone, employer.ContactEmail));
     }
 
     private static async Task<IResult> UpdateEmployerAsync(Guid id, SaveEmployerRequest request, AppDbContext db, CancellationToken ct)
@@ -208,9 +209,10 @@ public static class ContractEndpoints
         if (await db.Employers.AnyAsync(e => e.Code == code && e.Id != id, ct)) throw ApiProblemException.Conflict("Employer code already in use");
         employer.Code = code;
         employer.Name = name;
+        ApplyContacts(employer, request);
         await db.SaveChangesAsync(ct);
         var active = await db.Workers.CountAsync(w => w.EmployerId == id && w.IsActive, ct);
-        return Results.Ok(new EmployerDto(employer.Id, employer.Code, employer.Name, employer.ContractedBeds, employer.ContractStart, employer.ContractEnd, active));
+        return Results.Ok(new EmployerDto(employer.Id, employer.Code, employer.Name, employer.ContractedBeds, employer.ContractStart, employer.ContractEnd, active, employer.ContactName, employer.ContactPhone, employer.ContactEmail));
     }
 
     private static (string Code, string Name) Validate(SaveEmployerRequest r)
@@ -219,6 +221,17 @@ public static class ContractEndpoints
         var name = r.Name?.Trim() ?? "";
         if (code.Length is 0 or > 20) throw ApiProblemException.Validation(nameof(r.Code), "Code is required (at most 20 characters).");
         if (name.Length is 0 or > 200) throw ApiProblemException.Validation(nameof(r.Name), "Name is required (at most 200 characters).");
+        if (r.ContactName is { Length: > 200 }) throw ApiProblemException.Validation(nameof(r.ContactName), "Contact name must be at most 200 characters.");
+        if (r.ContactPhone is { Length: > 30 }) throw ApiProblemException.Validation(nameof(r.ContactPhone), "Contact phone must be at most 30 characters.");
+        if (r.ContactEmail is { Length: > 200 } || (!string.IsNullOrWhiteSpace(r.ContactEmail) && !r.ContactEmail.Contains('@')))
+            throw ApiProblemException.Validation(nameof(r.ContactEmail), "Contact e-mail must be a valid address of at most 200 characters.");
         return (code, name);
+    }
+
+    private static void ApplyContacts(Employer e, SaveEmployerRequest r)
+    {
+        e.ContactName = string.IsNullOrWhiteSpace(r.ContactName) ? null : r.ContactName.Trim();
+        e.ContactPhone = string.IsNullOrWhiteSpace(r.ContactPhone) ? null : r.ContactPhone.Trim();
+        e.ContactEmail = string.IsNullOrWhiteSpace(r.ContactEmail) ? null : r.ContactEmail.Trim();
     }
 }

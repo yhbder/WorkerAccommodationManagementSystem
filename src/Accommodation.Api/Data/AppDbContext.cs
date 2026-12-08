@@ -95,6 +95,9 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
         {
             e.Property(x => x.Code).HasMaxLength(20);
             e.Property(x => x.Name).HasMaxLength(200);
+            e.Property(x => x.ContactName).HasMaxLength(200);
+            e.Property(x => x.ContactPhone).HasMaxLength(30);
+            e.Property(x => x.ContactEmail).HasMaxLength(200);
             e.HasIndex(x => x.Code).IsUnique();
         });
 
@@ -105,7 +108,10 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
             e.Property(x => x.Nationality).HasMaxLength(60);
             e.Property(x => x.NationalId).HasMaxLength(30);
             e.Property(x => x.Phone).HasMaxLength(30);
+            e.Property(x => x.Category).HasMaxLength(30);
+            e.Property(x => x.Shift).HasMaxLength(30);
             e.HasIndex(x => x.EmployeeNumber).IsUnique();
+            e.HasIndex(x => x.NationalId);
             e.HasOne(x => x.Employer).WithMany(x => x.Workers).HasForeignKey(x => x.EmployerId);
         });
 
@@ -177,6 +183,8 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
             e.Property(x => x.FullName).HasMaxLength(200);
             e.Property(x => x.PasswordHash).HasMaxLength(500);
             e.Property(x => x.Phone).HasMaxLength(30);
+            e.Property(x => x.MfaCodeHash).HasMaxLength(64);
+            e.Property(x => x.PasswordResetTokenHash).HasMaxLength(64);
             e.HasIndex(x => x.EmployeeNumber).IsUnique();
             e.HasIndex(x => x.Email).IsUnique();
         });

@@ -47,6 +47,7 @@ builder.Services.AddSingleton<IPasswordHasher<AppUser>, PasswordHasher<AppUser>>
 builder.Services.AddHealthChecks().AddCheck<DatabaseHealthCheck>("database", tags: ["ready"]);
 
 // --- Auth ---------------------------------------------------------------------------------------
+builder.Services.AddOptions<Accommodation.Api.Auth.AuthOptions>().BindConfiguration(Accommodation.Api.Auth.AuthOptions.Section);
 builder.Services.AddOptions<JwtOptions>().BindConfiguration(JwtOptions.Section)
     .Validate(o => o.SigningKey.Length >= 32, "Jwt:SigningKey must be at least 32 characters.").ValidateOnStart();
 builder.Services.AddScoped<TokenService>();
@@ -179,6 +180,8 @@ using (var scope = app.Services.CreateScope())
     var seedOptions = scope.ServiceProvider.GetRequiredService<Microsoft.Extensions.Options.IOptions<SeedOptions>>().Value;
     if (seedOptions.DemoData && !app.Environment.IsDevelopment())
         app.Logger.LogWarning("Seed:DemoData is on outside Development: demo site, buildings, beds and workers will be created in an empty database.");
+    if (app.Services.GetRequiredService<Microsoft.Extensions.Options.IOptions<Accommodation.Api.Auth.AuthOptions>>().Value.MfaAcceptAnyCode && !app.Environment.IsDevelopment())
+        app.Logger.LogWarning("Auth:MfaAcceptAnyCode is on outside Development: any 6-digit code completes administrator MFA. Turn it off for production.");
     if (seedOptions.Enabled || app.Environment.IsDevelopment())
         await scope.ServiceProvider.GetRequiredService<DbSeeder>().SeedAsync();
 }
@@ -228,6 +231,8 @@ app.MapAdminUsers();
 app.MapAdminRoles();
 app.MapWorkerAdmin();
 app.MapImport();
+app.MapEstate();
+app.MapWorkerDocuments();
 app.MapAudit();
 app.MapMovements();
 app.MapContracts();

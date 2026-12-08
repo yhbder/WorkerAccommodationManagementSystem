@@ -349,8 +349,8 @@ public static class InventoryEndpoints
         return Results.Ok(new RoomQrResolutionDto(room.Id, room.Number, room.BuildingId, room.Building.Code, room.Building.Name, room.Floor.Number));
     }
 
-    private static async Task<IResult> WorkersAsync(string? search, string? buildingCode, int? skip, int? take,
-        HttpContext http, AppDbContext db, BuildingScope scope, CancellationToken ct)
+    private static async Task<IResult> WorkersAsync(string? search, string? buildingCode, bool? identityExpiring, int? skip, int? take,
+        HttpContext http, AppDbContext db, BuildingScope scope, ContractService contracts, TimeProvider clock, CancellationToken ct)
     {
         var unmask = http.User.CanViewSensitive();
         var beds = db.Beds.Include(b => b.Room).ThenInclude(r => r.Building).Where(b => b.WorkerId != null);
@@ -363,7 +363,18 @@ public static class InventoryEndpoints
                 where w.IsActive && (scope.All && string.IsNullOrEmpty(buildingCode) || b != null)
                 select new { w, b };
         if (!string.IsNullOrWhiteSpace(search))
-            q = q.Where(x => x.w.FullName.Contains(search) || x.w.EmployeeNumber.Contains(search));
+        {
+            // Name, employee number, national ID / Iqama (exact or trailing digits, so a masked value still finds the worker) or bed code / "B1 / 105 / A".
+            var s = search.Trim();
+            q = q.Where(x => x.w.FullName.Contains(s) || x.w.EmployeeNumber.Contains(s) || x.w.NationalId == s || (s.Length >= 4 && x.w.NationalId.EndsWith(s))
+                             || (x.b != null && (x.b.Code == s || (x.b.Room.Building.Code + " / " + x.b.Room.Number + " / " + x.b.Code).Contains(s) || (x.b.Room.Building.Code + "/" + x.b.Room.Number + "/" + x.b.Code).Contains(s))));
+        }
+        if (identityExpiring == true)
+        {
+            var today = DateOnly.FromDateTime(clock.GetUtcNow().UtcDateTime);
+            var limit = today.AddDays((await contracts.SettingsAsync(ct)).NationalIdExpiryWarningDays);
+            q = q.Where(x => x.w.NationalIdExpiry != null && x.w.NationalIdExpiry <= limit);
+        }
 
         var total = await q.CountAsync(ct);
         var page = await q.OrderBy(x => x.w.FullName).Skip(skip ?? 0).Take(Math.Clamp(take ?? 50, 1, 200)).ToListAsync(ct);

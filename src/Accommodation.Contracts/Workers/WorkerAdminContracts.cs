@@ -7,7 +7,10 @@ public sealed record EmployerDto(
     int ContractedBeds,
     DateOnly? ContractStart,
     DateOnly? ContractEnd,
-    int ActiveWorkers);
+    int ActiveWorkers,
+    string? ContactName = null,
+    string? ContactPhone = null,
+    string? ContactEmail = null);
 
 /// <summary>Create or update a worker's master data. NationalId is stored as sent; the API masks it on the way out.</summary>
 public sealed record SaveWorkerRequest(
@@ -17,7 +20,15 @@ public sealed record SaveWorkerRequest(
     string? Nationality,
     string NationalId,
     string? Phone,
-    DateOnly? ExpectedCheckOut);
+    DateOnly? ExpectedCheckOut,
+    DateOnly? NationalIdExpiry = null,
+    WorkerCategory? Category = null,
+    WorkShift? Shift = null);
 
 /// <summary>BedId = null releases the worker's current bed (check-out); otherwise the worker moves to that bed.</summary>
 public sealed record AssignBedRequest(Guid? BedId);
+
+/// <summary>A scanned document of a worker (ID, Iqama, contract…); listed and served only to holders of Workers.ViewSensitive.</summary>
+public sealed record WorkerDocumentDto(Guid Id, string FileName, string ContentType, long SizeBytes, DateTimeOffset UploadedAt, string? UploadedBy);
+
+public sealed record UploadWorkerDocumentRequest(string Base64Content, string ContentType, string FileName);

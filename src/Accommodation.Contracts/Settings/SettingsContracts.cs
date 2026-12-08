@@ -26,7 +26,9 @@ public sealed record SystemSettingsDto(
     DateTimeOffset? UpdatedAt,
     string? UpdatedBy,
     AccessControlMode AccessControlMode = AccessControlMode.Manual,
-    string? AccessControlBaseUrl = null);
+    string? AccessControlBaseUrl = null,
+    /// <summary>Workers whose national ID / Iqama expires within this many days are flagged and notified.</summary>
+    int NationalIdExpiryWarningDays = 30);
 
 public sealed record SaveSystemSettingsRequest(
     bool ApproveReservations,
@@ -38,4 +40,5 @@ public sealed record SaveSystemSettingsRequest(
     OverContractPolicy OverContractPolicy,
     int ContractExpiryWarningDays,
     AccessControlMode AccessControlMode = AccessControlMode.Manual,
-    string? AccessControlBaseUrl = null);
+    string? AccessControlBaseUrl = null,
+    int NationalIdExpiryWarningDays = 30);

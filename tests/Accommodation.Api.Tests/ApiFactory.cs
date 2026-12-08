@@ -38,6 +38,9 @@ public sealed class ApiFactory : WebApplicationFactory<Program>
                 ["AccessControl:DispatcherEnabled"] = "false",
                 ["AccessControl:UseStub"] = "true",
                 ["Email:PickupDirectory"] = Path.Combine(AttachmentsRoot, "mail"),
+                ["Auth:MfaAcceptAnyCode"] = "false",
+                ["Auth:MfaCodeMinutes"] = "10",
+                ["Notifications:WebBaseUrl"] = "https://web.test.local",
                 ["Logging:LogLevel:Default"] = "Warning"
             };
             for (var i = 0; i < TestUsers.All.Length; i++)

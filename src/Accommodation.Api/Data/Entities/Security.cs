@@ -18,6 +18,13 @@ public sealed class AppUser : AuditableEntity
     /// <summary>Send an e-mail copy of in-app notifications (the address is the user's e-mail).</summary>
     public bool EmailNotifications { get; set; } = true;
     public DateTimeOffset? ValidUntil { get; set; }
+    /// <summary>Hash of the one-time MFA code mailed for the current challenge, its expiry and failed attempts.</summary>
+    public string? MfaCodeHash { get; set; }
+    public DateTimeOffset? MfaCodeExpiresAt { get; set; }
+    public int MfaAttempts { get; set; }
+    /// <summary>Hash of the outstanding password-reset token and when it stops working.</summary>
+    public string? PasswordResetTokenHash { get; set; }
+    public DateTimeOffset? PasswordResetExpiresAt { get; set; }
     public DateTimeOffset CreatedAt { get; set; }
     public DateTimeOffset? LastLoginAt { get; set; }
     public List<UserRole> Roles { get; set; } = [];

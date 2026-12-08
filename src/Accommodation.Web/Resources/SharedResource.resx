@@ -63,7 +63,7 @@
   <data name="SendResetLink" xml:space="preserve"><value>Send instructions</value></data>
   <data name="ResetSent" xml:space="preserve"><value>If that account exists, we sent instructions to its email address.</value></data>
   <data name="BackToSignIn" xml:space="preserve"><value>Back to sign in</value></data>
-  <data name="EnterMfaCode" xml:space="preserve"><value>Enter the 6-digit code from your authenticator app</value></data>
+  <data name="EnterMfaCode" xml:space="preserve"><value>Enter the 6-digit code we e-mailed you</value></data>
   <data name="Verify" xml:space="preserve"><value>Verify</value></data>
   <data name="Login.InvalidCredentials" xml:space="preserve"><value>Incorrect user or password.</value></data>
   <data name="Login.AccountSuspended" xml:space="preserve"><value>This account is suspended. Contact your administrator.</value></data>
@@ -805,4 +805,76 @@
   <data name="ImportUnit.Housed workers" xml:space="preserve"><value>Housed workers</value></data>
   <data name="ImportUnit.Assets" xml:space="preserve"><value>Assets</value></data>
   <data name="ImportUnit.Open requests" xml:space="preserve"><value>Open requests</value></data>
+  <data name="EstateSetup" xml:space="preserve"><value>Estate setup</value></data>
+  <data name="EstateSetupSubtitle" xml:space="preserve"><value>Sites, buildings, floors, rooms and beds. Occupancy comes from movements; here you shape the estate.</value></data>
+  <data name="EstateSelectHint" xml:space="preserve"><value>Pick a building on the left to manage its floors, rooms and beds.</value></data>
+  <data name="NewSite" xml:space="preserve"><value>New site</value></data>
+  <data name="EditSite" xml:space="preserve"><value>Edit site</value></data>
+  <data name="NewBuilding" xml:space="preserve"><value>New building</value></data>
+  <data name="EditBuilding" xml:space="preserve"><value>Edit building</value></data>
+  <data name="NewFloor" xml:space="preserve"><value>New floor</value></data>
+  <data name="EditFloor" xml:space="preserve"><value>Edit floor</value></data>
+  <data name="NewRoom" xml:space="preserve"><value>New room</value></data>
+  <data name="EditRoom" xml:space="preserve"><value>Edit room</value></data>
+  <data name="NewBed" xml:space="preserve"><value>New bed</value></data>
+  <data name="EditBed" xml:space="preserve"><value>Edit bed</value></data>
+  <data name="FloorNumber" xml:space="preserve"><value>Floor number</value></data>
+  <data name="FloorNameHint" xml:space="preserve"><value>Defaults to "Floor n"</value></data>
+  <data name="RoomNumber" xml:space="preserve"><value>Room number</value></data>
+  <data name="BedCode" xml:space="preserve"><value>Bed code</value></data>
+  <data name="AddBedsInBulk" xml:space="preserve"><value>Add beds in bulk</value></data>
+  <data name="BulkBedsHint" xml:space="preserve"><value>Beds are added to every room in the chosen scope, continuing each room's code pattern (A, B, C… or 1, 2, 3…) and never past its capacity.</value></data>
+  <data name="Scope" xml:space="preserve"><value>Scope</value></data>
+  <data name="WholeBuilding" xml:space="preserve"><value>Whole building</value></data>
+  <data name="BedsPerRoom" xml:space="preserve"><value>Beds per room</value></data>
+  <data name="ToCapacity" xml:space="preserve"><value>Up to capacity</value></data>
+  <data name="NumericCodes" xml:space="preserve"><value>Numeric codes (1, 2, 3…)</value></data>
+  <data name="BulkBedsDone" xml:space="preserve"><value>{0} bed(s) added in {1} room(s).</value></data>
+  <data name="DeleteOrDeactivateBuilding" xml:space="preserve"><value>Delete or deactivate building</value></data>
+  <data name="DeleteSiteConfirm" xml:space="preserve"><value>Delete site {0}? Only an empty site can be deleted.</value></data>
+  <data name="DeleteBuildingConfirm" xml:space="preserve"><value>Delete building {0}? A building with rooms is deactivated and kept for history instead.</value></data>
+  <data name="DeleteFloorConfirm" xml:space="preserve"><value>Delete {0}? Only a floor without rooms can be deleted.</value></data>
+  <data name="DeleteRoomConfirm" xml:space="preserve"><value>Delete room {0} and its beds? Refused when any bed is in use or has history.</value></data>
+  <data name="DeleteBedConfirm" xml:space="preserve"><value>Delete bed {0}? Refused when it is in use or has history; set it out of service instead.</value></data>
+  <data name="NoSites" xml:space="preserve"><value>No sites</value></data>
+  <data name="NoSitesHint" xml:space="preserve"><value>Create a site, then its buildings, floors, rooms and beds.</value></data>
+  <data name="NoFloors" xml:space="preserve"><value>No floors yet</value></data>
+  <data name="NoFloorsHint" xml:space="preserve"><value>Add a floor, then its rooms, then the beds.</value></data>
+  <data name="NoRoomsOnFloor" xml:space="preserve"><value>No rooms on this floor.</value></data>
+  <data name="Error" xml:space="preserve"><value>Something went wrong</value></data>
+  <data name="More" xml:space="preserve"><value>More</value></data>
+  <data name="RecommendedBeds" xml:space="preserve"><value>Recommended beds</value></data>
+  <data name="NoRecommendedBeds" xml:space="preserve"><value>No free bed to recommend in your buildings.</value></data>
+  <data name="NationalIdExpiry" xml:space="preserve"><value>ID / Iqama expiry</value></data>
+  <data name="Shift" xml:space="preserve"><value>Shift</value></data>
+  <data name="WorkerCategory.Labour" xml:space="preserve"><value>Labour</value></data>
+  <data name="WorkerCategory.Skilled" xml:space="preserve"><value>Skilled</value></data>
+  <data name="WorkerCategory.Supervisor" xml:space="preserve"><value>Supervisor</value></data>
+  <data name="WorkerCategory.Driver" xml:space="preserve"><value>Driver</value></data>
+  <data name="WorkerCategory.Staff" xml:space="preserve"><value>Staff</value></data>
+  <data name="WorkerCategory.Other" xml:space="preserve"><value>Other</value></data>
+  <data name="WorkShift.Day" xml:space="preserve"><value>Day</value></data>
+  <data name="WorkShift.Night" xml:space="preserve"><value>Night</value></data>
+  <data name="WorkShift.Rotating" xml:space="preserve"><value>Rotating</value></data>
+  <data name="ContactName" xml:space="preserve"><value>Contact name</value></data>
+  <data name="ContactPhone" xml:space="preserve"><value>Contact phone</value></data>
+  <data name="ContactEmail" xml:space="preserve"><value>Contact e-mail</value></data>
+  <data name="NationalIdExpiryWarningDays" xml:space="preserve"><value>ID / Iqama expiry warning (days)</value></data>
+  <data name="NationalIdExpiryHint" xml:space="preserve"><value>Workers whose ID or Iqama expires within this window are flagged in the list and notified to the building's worker editors.</value></data>
+  <data name="IdentityExpiring" xml:space="preserve"><value>ID / Iqama expiring</value></data>
+  <data name="IdExpired" xml:space="preserve"><value>ID expired</value></data>
+  <data name="IdExpiresInDays" xml:space="preserve"><value>ID: {0} d</value></data>
+  <data name="Documents" xml:space="preserve"><value>Documents</value></data>
+  <data name="UploadDocument" xml:space="preserve"><value>Upload a document</value></data>
+  <data name="UploadDocumentHint" xml:space="preserve"><value>PDF or image, at most 10 MB. Documents are visible only to users allowed to see identity data.</value></data>
+  <data name="NoDocuments" xml:space="preserve"><value>No documents</value></data>
+  <data name="NoDocumentsHint" xml:space="preserve"><value>Upload the ID or Iqama scan and any contract here.</value></data>
+  <data name="DocumentUploaded" xml:space="preserve"><value>Document uploaded.</value></data>
+  <data name="AllSites" xml:space="preserve"><value>All sites</value></data>
+  <data name="Notification.IdentityExpiring" xml:space="preserve"><value>Identity expiring</value></data>
+  <data name="ResetPasswordHint" xml:space="preserve"><value>Pick a password of at least 8 characters with letters and digits. Every signed-in session of the account is closed.</value></data>
+  <data name="Reset.InvalidLink" xml:space="preserve"><value>This reset link is invalid or has expired. Request a new one.</value></data>
+  <data name="ResetDone" xml:space="preserve"><value>Your password was changed. Sign in with the new one.</value></data>
+  <data name="ConfirmPassword" xml:space="preserve"><value>Confirm password</value></data>
+  <data name="SetNewPassword" xml:space="preserve"><value>Set the new password</value></data>
 </root>

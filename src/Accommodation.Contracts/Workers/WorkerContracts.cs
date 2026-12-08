@@ -16,4 +16,7 @@ public sealed record WorkerDto(
     string? RoomNumber,
     string? BuildingCode,
     DateTimeOffset? CheckedInAt,
-    DateOnly? ExpectedCheckOut);
+    DateOnly? ExpectedCheckOut,
+    DateOnly? NationalIdExpiry = null,
+    WorkerCategory? Category = null,
+    WorkShift? Shift = null);

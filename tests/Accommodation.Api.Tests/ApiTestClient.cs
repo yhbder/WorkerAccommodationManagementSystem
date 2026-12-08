@@ -20,19 +20,33 @@ public static class ApiTestClient
         return (await resp.Content.ReadFromJsonAsync<LoginResponse>(Json))!;
     }
 
-    /// <summary>A client carrying a fresh bearer token for the user (completing MFA for administrators).</summary>
+    /// <summary>A client carrying a fresh bearer token for the user (completing MFA for administrators with the code the API mailed).</summary>
     public static async Task<HttpClient> AsAsync(this ApiFactory factory, TestUser user)
     {
         var http = factory.CreateClient();
         var login = await http.LoginAsync(user);
         if (login.MfaRequired)
         {
-            using var mfa = await http.PostAsJsonAsync("api/auth/mfa", new MfaRequest(login.MfaToken!, "123456"), Json);
+            using var mfa = await http.PostAsJsonAsync("api/auth/mfa", new MfaRequest(login.MfaToken!, factory.LatestMfaCode(user.Email)), Json);
             mfa.EnsureSuccessStatusCode();
             login = (await mfa.Content.ReadFromJsonAsync<LoginResponse>(Json))!;
         }
         http.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", login.AccessToken);
         return http;
+    }
+
+    /// <summary>The 6-digit code from the newest sign-in mail the API wrote to the pickup directory for the address.</summary>
+    public static string LatestMfaCode(this ApiFactory factory, string email)
+    {
+        var dir = Path.Combine(factory.AttachmentsRoot, "mail");
+        foreach (var file in new DirectoryInfo(dir).EnumerateFiles("*.eml").OrderByDescending(f => f.LastWriteTimeUtc).ThenByDescending(f => f.CreationTimeUtc))
+        {
+            var text = File.ReadAllText(file.FullName).Replace("\r\n ", "").Replace("\r\n\t", "");
+            if (!text.Contains(email, StringComparison.OrdinalIgnoreCase) || !text.Contains("sign-in code")) continue;
+            var m = System.Text.RegularExpressions.Regex.Match(text, @"code is (\d{6})");
+            if (m.Success) return m.Groups[1].Value;
+        }
+        throw new InvalidOperationException($"No sign-in code mail for {email} in {dir}");
     }
 
     public static async Task<T> GetAsync<T>(this HttpClient http, string url)

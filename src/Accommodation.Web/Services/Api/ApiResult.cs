@@ -29,6 +29,8 @@ public sealed class ProblemDetailsDto
 public sealed record ApiResult<T>(T? Value, int Status, string? Title, string? Detail, IReadOnlyDictionary<string, string[]>? Errors)
 {
     public bool Ok => Status is >= 200 and < 300;
+    /// <summary>The same outcome without the payload, for callers that only need success or the error.</summary>
+    public ApiResult<Unit> AsUnit() => new(default, Status, Title, Detail, Errors);
     public bool IsValidationError => Status == 400 && Errors is { Count: > 0 };
     public bool IsUnauthorized => Status == 401;
     public bool IsForbidden => Status == 403;

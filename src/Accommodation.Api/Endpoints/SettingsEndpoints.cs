@@ -26,6 +26,8 @@ public static class SettingsEndpoints
             throw ApiProblemException.Validation(nameof(request.ReservationExpiryHours), "Reservation expiry must be between 1 and 720 hours.");
         if (request.ContractExpiryWarningDays is < 1 or > 365)
             throw ApiProblemException.Validation(nameof(request.ContractExpiryWarningDays), "The contract warning window must be between 1 and 365 days.");
+        if (request.NationalIdExpiryWarningDays is < 1 or > 365)
+            throw ApiProblemException.Validation(nameof(request.NationalIdExpiryWarningDays), "The identity expiry warning window must be between 1 and 365 days.");
 
         var s = await db.SystemSettings.FirstOrDefaultAsync(x => x.Id == SystemSettings.SingletonId, ct);
         if (s is null) { s = new SystemSettings(); db.SystemSettings.Add(s); }
@@ -37,6 +39,7 @@ public static class SettingsEndpoints
         s.ReservationExpiryHours = request.ReservationExpiryHours;
         s.OverContractPolicy = request.OverContractPolicy;
         s.ContractExpiryWarningDays = request.ContractExpiryWarningDays;
+        s.NationalIdExpiryWarningDays = request.NationalIdExpiryWarningDays;
         var baseUrl = string.IsNullOrWhiteSpace(request.AccessControlBaseUrl) ? null : request.AccessControlBaseUrl.Trim();
         if (baseUrl is { Length: > 300 } || (baseUrl is not null && !Uri.TryCreate(baseUrl, UriKind.Absolute, out _)))
             throw ApiProblemException.Validation(nameof(request.AccessControlBaseUrl), "Enter an absolute URL such as https://access.vendor.local/api.");
@@ -50,5 +53,5 @@ public static class SettingsEndpoints
 
     private static SystemSettingsDto ToDto(SystemSettings s) =>
         new(s.ApproveReservations, s.ApproveCheckIns, s.ApproveTransfers, s.ApproveCheckOuts, s.ApproveMoveOuts,
-            s.ReservationExpiryHours, s.OverContractPolicy, s.ContractExpiryWarningDays, s.UpdatedAt, s.UpdatedByName, s.AccessControlMode, s.AccessControlBaseUrl);
+            s.ReservationExpiryHours, s.OverContractPolicy, s.ContractExpiryWarningDays, s.UpdatedAt, s.UpdatedByName, s.AccessControlMode, s.AccessControlBaseUrl, s.NationalIdExpiryWarningDays);
 }

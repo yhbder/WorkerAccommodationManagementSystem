@@ -20,6 +20,9 @@ public sealed class AuditLog(AppDbContext db, IHttpContextAccessor accessor, Tim
     public const string RolesChanged = "RolesChanged";
     public const string BuildingAccessChanged = "BuildingAccessChanged";
     public const string DataImported = "DataImported";
+    public const string PasswordResetRequested = "PasswordResetRequested";
+    public const string PasswordReset = "PasswordReset";
+    public const string PasswordResetFailed = "PasswordResetFailed";
 
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web) { Converters = { new JsonStringEnumConverter() } };
 

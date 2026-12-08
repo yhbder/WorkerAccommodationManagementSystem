@@ -74,6 +74,9 @@ public sealed class Employer : AuditableEntity
     public int ContractedBeds { get; set; }
     public DateOnly? ContractStart { get; set; }
     public DateOnly? ContractEnd { get; set; }
+    public string? ContactName { get; set; }
+    public string? ContactPhone { get; set; }
+    public string? ContactEmail { get; set; }
     public List<Worker> Workers { get; set; } = [];
 }
 
@@ -90,5 +93,9 @@ public sealed class Worker : AuditableEntity
     public string? Phone { get; set; }
     public DateTimeOffset? CheckedInAt { get; set; }
     public DateOnly? ExpectedCheckOut { get; set; }
+    /// <summary>Expiry of the national ID / Iqama; the sweep warns before it and flags it once passed.</summary>
+    public DateOnly? NationalIdExpiry { get; set; }
+    public WorkerCategory? Category { get; set; }
+    public WorkShift? Shift { get; set; }
     public bool IsActive { get; set; } = true;
 }

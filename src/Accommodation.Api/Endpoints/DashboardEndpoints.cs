@@ -16,7 +16,7 @@ public static class DashboardEndpoints
         return app;
     }
 
-    private static async Task<IResult> SummaryAsync(string? buildingCode, AppDbContext db, BuildingScope scope, TimeProvider clock, CancellationToken ct)
+    private static async Task<IResult> SummaryAsync(string? buildingCode, string? siteCode, Guid? employerId, AppDbContext db, BuildingScope scope, TimeProvider clock, CancellationToken ct)
     {
         var now = clock.GetUtcNow();
         var today = DateOnly.FromDateTime(now.UtcDateTime);
@@ -27,18 +27,21 @@ public static class DashboardEndpoints
             if (!scope.Allows(buildingCode)) throw ApiProblemException.Forbidden("Building outside your scope");
             buildings = buildings.Where(b => b.Code == buildingCode);
         }
+        if (!string.IsNullOrWhiteSpace(siteCode)) buildings = buildings.Where(b => b.Site.Code == siteCode);
+        // Employer filter: occupied beds and expected check-outs count that employer's workers only; capacity figures stay per building.
+        var byEmployer = employerId is not null;
 
         var perBuilding = await buildings.OrderBy(b => b.Code).Select(b => new
         {
             b.Id, b.Code, b.Name,
             Rooms = b.Rooms.Count,
             Total = b.Rooms.SelectMany(r => r.Beds).Count(),
-            Occupied = b.Rooms.SelectMany(r => r.Beds).Count(x => x.Status == BedStatus.Occupied),
+            Occupied = b.Rooms.SelectMany(r => r.Beds).Count(x => x.Status == BedStatus.Occupied && (!byEmployer || (x.Worker != null && x.Worker.EmployerId == employerId))),
             Available = b.Rooms.SelectMany(r => r.Beds).Count(x => x.Status == BedStatus.Available),
             Maintenance = b.Rooms.SelectMany(r => r.Beds).Count(x => x.Status == BedStatus.UnderMaintenance),
             OutOfService = b.Rooms.SelectMany(r => r.Beds).Count(x => x.Status == BedStatus.OutOfService),
             CheckingOut = b.Rooms.SelectMany(r => r.Beds).Count(x => x.Worker != null && x.Worker.ExpectedCheckOut != null
-                                                                  && x.Worker.ExpectedCheckOut <= today.AddDays(30))
+                                                                  && x.Worker.ExpectedCheckOut <= today.AddDays(30) && (!byEmployer || x.Worker.EmployerId == employerId))
         }).ToListAsync(ct);
 
         var ids = perBuilding.Select(b => b.Id).ToList();
@@ -48,10 +51,11 @@ public static class DashboardEndpoints
         var overdue = await open.CountAsync(r => r.DueAt < now, ct);
 
         // Contracts are per employer (not per building); shown unfiltered when the whole estate is in scope.
-        var wholeEstate = scope.All && string.IsNullOrWhiteSpace(buildingCode);
-        var contracted = wholeEstate ? await db.Employers.SumAsync(e => e.ContractedBeds, ct) : 0;
+        var wholeEstate = scope.All && string.IsNullOrWhiteSpace(buildingCode) && string.IsNullOrWhiteSpace(siteCode);
+        var employers = db.Employers.AsNoTracking().Where(e => !byEmployer || e.Id == employerId);
+        var contracted = wholeEstate ? await employers.SumAsync(e => e.ContractedBeds, ct) : 0;
         var nearingExpiry = wholeEstate
-            ? await db.Employers.CountAsync(e => e.ContractEnd != null && e.ContractEnd >= today && e.ContractEnd <= today.AddDays(60), ct)
+            ? await employers.CountAsync(e => e.ContractEnd != null && e.ContractEnd >= today && e.ContractEnd <= today.AddDays(60), ct)
             : 0;
 
         var total = perBuilding.Sum(b => b.Total);

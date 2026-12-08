@@ -54,7 +54,7 @@ public sealed record SaveContractRequest(
     string? Notes,
     bool IsActive);
 
-public sealed record SaveEmployerRequest(string Code, string Name);
+public sealed record SaveEmployerRequest(string Code, string Name, string? ContactName = null, string? ContactPhone = null, string? ContactEmail = null);
 
 public sealed class ContractFilter
 {

@@ -105,6 +105,8 @@ public sealed class TokenService(AppDbContext db, IOptions<JwtOptions> options, 
 
         var access = await LoadAccessAsync(token.UserId, ct);
         if (!access.User.IsActive) return null;
+        // Same rule as sign-in: an account past its validity date stops at the next refresh, not at the refresh token's own expiry.
+        if (access.User.ValidUntil is { } until && until < clock.GetUtcNow()) return null;
 
         var response = await IssueAsync(access, device ?? token.Device, ct);
         token.RevokedAt = clock.GetUtcNow();

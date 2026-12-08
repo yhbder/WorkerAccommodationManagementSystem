@@ -157,6 +157,7 @@ public static class StatusCss
     {
         NotificationType.RequestAssigned => "bi-person-check",
         NotificationType.RequestOverdue => "bi-alarm",
+        NotificationType.IdentityExpiring => "bi-person-vcard",
         NotificationType.MovementApprovalRequested => "bi-hourglass-split",
         NotificationType.MovementDecided => "bi-check2-circle",
         NotificationType.ReservationExpiring => "bi-clock-history",

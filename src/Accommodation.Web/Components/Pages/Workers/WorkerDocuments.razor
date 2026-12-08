@@ -1,0 +1,104 @@
+@inject AccommodationApiClient Api
+@inject ToastService Toasts
+@inject IJSRuntime JS
+@inject IStringLocalizer<SharedResource> L
+
+@* A worker's scanned documents. Only users holding Workers.ViewSensitive reach this dialog; the files are streamed by the API, never served as public files. *@
+<Modal Open="_open" OpenChanged="v => _open = v" Title="@(_worker is null ? L["Documents"] : $"{L["Documents"]} · {_worker.FullName}")" Size="modal-lg">
+    <ChildContent>
+        @if (_worker is not null)
+        {
+            <p class="small text-body-secondary mb-3"><span class="ltr">@_worker.EmployeeNumber</span> · @_worker.EmployerName · @L["NationalId"]: <span class="ltr">@_worker.NationalId</span>
+                @if (_worker.NationalIdExpiry is { } exp) { <text>· @L["NationalIdExpiry"]: <DateText Date="exp" /></text> }</p>
+        }
+        @if (CanEdit)
+        {
+            <div class="mb-3">
+                <label class="form-label small" for="@_inputId">@L["UploadDocument"]</label>
+                <InputFile id="@_inputId" class="form-control" accept="application/pdf,image/*" OnChange="OnFileAsync" disabled="@_busy" />
+                <div class="form-text">@L["UploadDocumentHint"]</div>
+            </div>
+        }
+        @if (_docs is null) { <Loading /> }
+        else if (_docs.Count == 0) { <EmptyState Icon="bi-file-earmark" Title="@L["NoDocuments"]" Text="@L["NoDocumentsHint"]" /> }
+        else
+        {
+            <div class="list-group">
+                @foreach (var d in _docs)
+                {
+                    <div class="list-group-item d-flex align-items-center gap-3">
+                        <i class="bi @(d.ContentType == "application/pdf" ? "bi-file-earmark-pdf text-danger" : "bi-file-earmark-image text-primary") fs-4" aria-hidden="true"></i>
+                        <div class="flex-grow-1 min-w-0">
+                            <div class="text-truncate ltr">@d.FileName</div>
+                            <div class="small text-body-secondary"><DateText Offset="d.UploadedAt" Format="g" /> · @FormatSize(d.SizeBytes)@if (d.UploadedBy is not null) { <text> · @d.UploadedBy</text> }</div>
+                        </div>
+                        <button type="button" class="btn btn-sm btn-outline-primary" @onclick="() => DownloadAsync(d)" disabled="@_busy"><i class="bi bi-download me-1" aria-hidden="true"></i>@L["Download"]</button>
+                        @if (CanEdit) { <button type="button" class="btn btn-sm btn-outline-danger" @onclick="() => DeleteAsync(d)" disabled="@_busy" title="@L["Delete"]"><i class="bi bi-trash" aria-hidden="true"></i></button> }
+                    </div>
+                }
+            </div>
+        }
+        @if (_error is not null) { <div class="alert alert-danger py-2 mt-3 mb-0">@_error</div> }
+    </ChildContent>
+    <Footer>
+        <button type="button" class="btn btn-outline-secondary" @onclick="() => _open = false">@L["Close"]</button>
+    </Footer>
+</Modal>
+
+@code {
+    [Parameter] public bool CanEdit { get; set; }
+
+    private const long MaxBytes = 10 * 1024 * 1024;
+    private readonly string _inputId = $"doc-{Guid.NewGuid():N}";
+    private WorkerDto? _worker;
+    private List<WorkerDocumentDto>? _docs;
+    private bool _open, _busy;
+    private string? _error;
+
+    public async Task OpenAsync(WorkerDto worker)
+    {
+        _worker = worker; _docs = null; _error = null; _open = true;
+        StateHasChanged();
+        _docs = await Api.GetWorkerDocumentsAsync(worker.Id);
+    }
+
+    private async Task OnFileAsync(InputFileChangeEventArgs e)
+    {
+        _error = null;
+        var file = e.File;
+        if (file.Size > MaxBytes) { _error = string.Format(L["FileTooLarge"], file.Name, MaxBytes / 1024 / 1024); return; }
+        _busy = true;
+        try
+        {
+            using var ms = new MemoryStream((int)file.Size);
+            await using (var stream = file.OpenReadStream(MaxBytes)) await stream.CopyToAsync(ms);
+            var r = await Api.UploadWorkerDocumentAsync(_worker!.Id, new UploadWorkerDocumentRequest(Convert.ToBase64String(ms.ToArray()), file.ContentType, file.Name));
+            if (!r.Ok) { _error = r.Message; return; }
+            Toasts.Success(L["DocumentUploaded"]);
+            _docs = await Api.GetWorkerDocumentsAsync(_worker.Id);
+        }
+        finally { _busy = false; }
+    }
+
+    private async Task DownloadAsync(WorkerDocumentDto d)
+    {
+        _busy = true; _error = null;
+        var r = await Api.DownloadWorkerDocumentAsync(_worker!.Id, d.Id, d.FileName);
+        _busy = false;
+        if (!r.Ok) { _error = r.Message; return; }
+        using var stream = new MemoryStream(r.Value!.Bytes);
+        using var streamRef = new DotNetStreamReference(stream);
+        await JS.InvokeVoidAsync("app.downloadFromStream", r.Value.FileName, r.Value.ContentType, streamRef);
+    }
+
+    private async Task DeleteAsync(WorkerDocumentDto d)
+    {
+        _busy = true; _error = null;
+        var r = await Api.DeleteWorkerDocumentAsync(_worker!.Id, d.Id);
+        _busy = false;
+        if (!r.Ok) { _error = r.Message; return; }
+        _docs = await Api.GetWorkerDocumentsAsync(_worker.Id);
+    }
+
+    private static string FormatSize(long bytes) => bytes < 1024 * 1024 ? $"{bytes / 1024.0:0.#} KB" : $"{bytes / 1024.0 / 1024.0:0.#} MB";
+}

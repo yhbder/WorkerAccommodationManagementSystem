@@ -28,3 +28,6 @@ public sealed record UserProfileDto(
     IReadOnlyList<string> Permissions,
     IReadOnlyList<string> Buildings,
     bool CanViewSensitive);
+
+/// <summary>Consumes the token from the reset mail; the password rules are the same as for administrators setting one.</summary>
+public sealed record ResetPasswordRequest(string Token, string NewPassword);
