@@ -23,8 +23,9 @@ public sealed class AccountService(IHttpClientFactory http, TokenSessionStore st
             switch (resp.StatusCode)
             {
                 case HttpStatusCode.Unauthorized: return new(false, ErrorKey: "Login.InvalidCredentials");
-                case HttpStatusCode.Locked: return new(false, ErrorKey: "Login.AccountSuspended");
+                case HttpStatusCode.Locked: return new(false, ErrorKey: await IsLockoutAsync(resp, ct) ? "Login.AccountLocked" : "Login.AccountSuspended");
                 case HttpStatusCode.Forbidden: return new(false, ErrorKey: "Login.AccountExpired");
+                case HttpStatusCode.TooManyRequests: return new(false, ErrorKey: "Login.TooManyAttempts");
             }
             if (!resp.IsSuccessStatusCode) return new(false, ErrorKey: "Login.ServerError");
 
@@ -43,6 +44,7 @@ public sealed class AccountService(IHttpClientFactory http, TokenSessionStore st
         {
             using var resp = await http.CreateClient(TokenRefresher.PlainClientName)
                 .PostAsJsonAsync("api/auth/mfa", new MfaRequest(mfaToken, code), ApiJson.Options, ct);
+            if (resp.StatusCode == HttpStatusCode.TooManyRequests) return new(false, ErrorKey: "Login.TooManyAttempts");
             if (!resp.IsSuccessStatusCode) return new(false, ErrorKey: "Login.InvalidCode");
             var body = await resp.Content.ReadFromJsonAsync<LoginResponse>(ApiJson.Options, ct);
             if (body?.AccessToken is null) return new(false, ErrorKey: "Login.ServerError");
@@ -50,6 +52,17 @@ public sealed class AccountService(IHttpClientFactory http, TokenSessionStore st
         }
         catch (HttpRequestException) { return new(false, ErrorKey: "Login.NoConnection"); }
         catch (TaskCanceledException) { return new(false, ErrorKey: "Login.NoConnection"); }
+    }
+
+    /// <summary>423 is "suspended" unless the problem body flags a temporary lockout after wrong passwords.</summary>
+    private static async Task<bool> IsLockoutAsync(HttpResponseMessage resp, CancellationToken ct)
+    {
+        try
+        {
+            using var doc = System.Text.Json.JsonDocument.Parse(await resp.Content.ReadAsStringAsync(ct));
+            return doc.RootElement.TryGetProperty("locked", out var locked) && locked.ValueKind == System.Text.Json.JsonValueKind.True;
+        }
+        catch (System.Text.Json.JsonException) { return false; }
     }
 
     /// <summary>Consumes the mailed reset token. Returns null on success or an error key.</summary>

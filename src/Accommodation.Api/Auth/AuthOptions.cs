@@ -13,4 +13,9 @@ public sealed class AuthOptions
     public int MfaCodeMinutes { get; set; } = 10;
     public int MfaMaxAttempts { get; set; } = 5;
     public int PasswordResetMinutes { get; set; } = 60;
+    /// <summary>Wrong passwords before the account locks, and for how long. A successful sign-in or an administrator password reset clears the count.</summary>
+    public int LockoutAttempts { get; set; } = 5;
+    public int LockoutMinutes { get; set; } = 15;
+    /// <summary>Sign-in, MFA, forgot-password and reset-password requests allowed per client address per minute.</summary>
+    public int RequestsPerMinute { get; set; } = 20;
 }

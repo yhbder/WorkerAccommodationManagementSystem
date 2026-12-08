@@ -22,6 +22,9 @@ public sealed class AppUser : AuditableEntity
     public string? MfaCodeHash { get; set; }
     public DateTimeOffset? MfaCodeExpiresAt { get; set; }
     public int MfaAttempts { get; set; }
+    /// <summary>Wrong passwords since the last successful sign-in; at Auth:LockoutAttempts the account locks until LockedUntil.</summary>
+    public int FailedLoginAttempts { get; set; }
+    public DateTimeOffset? LockedUntil { get; set; }
     /// <summary>Hash of the outstanding password-reset token and when it stops working.</summary>
     public string? PasswordResetTokenHash { get; set; }
     public DateTimeOffset? PasswordResetExpiresAt { get; set; }

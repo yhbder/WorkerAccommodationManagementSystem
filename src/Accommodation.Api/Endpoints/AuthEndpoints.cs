@@ -17,17 +17,20 @@ namespace Accommodation.Api.Endpoints;
 public static class AuthEndpoints
 {
     private const int MinPasswordLength = 8;
+    /// <summary>Sliding-window limit per client address on the endpoints that take a password, a code or a token.</summary>
+    public const string RateLimitPolicy = "auth";
 
     public static IEndpointRouteBuilder MapAuth(this IEndpointRouteBuilder app)
     {
         var g = app.MapGroup("api/auth").WithTags("Auth").AllowAnonymous();
 
-        g.MapPost("login", LoginAsync).WithSummary("Sign in with e-mail or employee number + password. Administrators get an MFA challenge and a code by e-mail.");
-        g.MapPost("mfa", MfaAsync).WithSummary("Complete the MFA challenge with the 6-digit code that was e-mailed.");
+        g.MapPost("login", LoginAsync).RequireRateLimiting(RateLimitPolicy)
+            .WithSummary("Sign in with e-mail or employee number + password. Administrators get an MFA challenge and a code by e-mail. 423 with Retry-After while the account is locked after repeated wrong passwords.");
+        g.MapPost("mfa", MfaAsync).RequireRateLimiting(RateLimitPolicy).WithSummary("Complete the MFA challenge with the 6-digit code that was e-mailed.");
         g.MapPost("refresh", RefreshAsync).WithSummary("Rotate the refresh token and get a new access token.");
         g.MapPost("logout", LogoutAsync).WithSummary("Revoke the refresh token.");
-        g.MapPost("forgot-password", ForgotPasswordAsync).WithSummary("Always 200: no account enumeration. Mails a time-limited reset link to a known, active address.");
-        g.MapPost("reset-password", ResetPasswordAsync).WithSummary("Consume the reset token and set a new password; every refresh token of the account is revoked.");
+        g.MapPost("forgot-password", ForgotPasswordAsync).RequireRateLimiting(RateLimitPolicy).WithSummary("Always 200: no account enumeration. Mails a time-limited reset link to a known, active address.");
+        g.MapPost("reset-password", ResetPasswordAsync).RequireRateLimiting(RateLimitPolicy).WithSummary("Consume the reset token and set a new password; every refresh token of the account is revoked.");
         return app;
     }
 
@@ -45,12 +48,35 @@ public static class AuthEndpoints
             .AsSplitQuery()
             .FirstOrDefaultAsync(u => u.Email == id || u.EmployeeNumber == id, ct);
 
+        var now0 = clock.GetUtcNow();
+        if (user?.LockedUntil is { } lockedUntil && lockedUntil > now0)
+        {
+            await audit.RecordAsync(AuditLog.LoginFailed, user.Id, new { user = id, reason = "Locked", until = lockedUntil, device = request.Device }, ct: ct);
+            var retry = Math.Max(1, (int)Math.Ceiling((lockedUntil - now0).TotalSeconds));
+            return Results.Problem(title: "Account locked", detail: $"Too many wrong passwords. Try again in {Math.Max(1, retry / 60)} minute(s) or ask the administrator to reset the password.",
+                statusCode: StatusCodes.Status423Locked, extensions: new Dictionary<string, object?> { ["retryAfterSeconds"] = retry, ["locked"] = true });
+        }
         if (user is null || hasher.VerifyHashedPassword(user, user.PasswordHash, request.Password) == PasswordVerificationResult.Failed)
         {
             log.LogInformation("Failed sign-in for {User}", id);
-            await audit.RecordAsync(AuditLog.LoginFailed, user?.Id, new { user = id, reason = "InvalidCredentials", device = request.Device }, ct: ct);
+            var lockedNow = false;
+            if (user is not null)
+            {
+                user.FailedLoginAttempts++;
+                if (user.FailedLoginAttempts >= Math.Max(1, auth.Value.LockoutAttempts))
+                {
+                    user.LockedUntil = now0.AddMinutes(Math.Max(1, auth.Value.LockoutMinutes));
+                    user.FailedLoginAttempts = 0;
+                    lockedNow = true;
+                }
+                await db.SaveChangesAsync(ct);
+            }
+            await audit.RecordAsync(AuditLog.LoginFailed, user?.Id, new { user = id, reason = "InvalidCredentials", attempts = user?.FailedLoginAttempts, device = request.Device }, ct: ct);
+            if (lockedNow) await audit.RecordAsync(AuditLog.AccountLocked, user!.Id, new { until = user.LockedUntil, device = request.Device }, ct: ct);
+            // Same answer whether the account exists, the password was wrong or the last attempt just locked it.
             return Results.Problem(title: "Invalid credentials", statusCode: StatusCodes.Status401Unauthorized);
         }
+        if (user.FailedLoginAttempts > 0 || user.LockedUntil is not null) { user.FailedLoginAttempts = 0; user.LockedUntil = null; }
         if (!user.IsActive)
         {
             await audit.RecordAsync(AuditLog.LoginFailed, user.Id, new { user = id, reason = "Suspended", device = request.Device }, ct: ct);
@@ -212,6 +238,7 @@ public static class AuthEndpoints
         user.PasswordResetTokenHash = null;
         user.PasswordResetExpiresAt = null;
         user.MfaCodeHash = null; user.MfaCodeExpiresAt = null; user.MfaAttempts = 0;
+        user.FailedLoginAttempts = 0; user.LockedUntil = null;
         foreach (var t in user.RefreshTokens.Where(t => t.RevokedAt is null)) t.RevokedAt = now;
         await db.SaveChangesAsync(ct);
         await audit.RecordAsync(AuditLog.PasswordReset, user.Id, new { refreshTokensRevoked = user.RefreshTokens.Count(t => t.RevokedAt == now) }, actor: user, ct: ct);

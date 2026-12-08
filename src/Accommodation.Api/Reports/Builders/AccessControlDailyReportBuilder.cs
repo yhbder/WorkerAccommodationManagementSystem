@@ -1,5 +1,6 @@
 using Accommodation.Api.Auth;
 using Accommodation.Api.Data;
+using Accommodation.Api.Data.Entities;
 using Accommodation.Contracts.AccessControl;
 using Microsoft.EntityFrameworkCore;
 
@@ -40,7 +41,7 @@ public sealed class AccessControlDailyReportBuilder(AppDbContext db, BuildingSco
         }
         if (openOnly) q = q.Where(c => c.Status == AccessCommandStatus.Pending || c.Status == AccessCommandStatus.Failed);
         var items = await q.OrderBy(c => c.AccessGroup.Building == null ? "" : c.AccessGroup.Building.Code).ThenBy(c => c.Type).ThenBy(c => c.CreatedAt).ToListAsync(ct);
-        var settings = await db.SystemSettings.AsNoTracking().FirstOrDefaultAsync(ct);
+        var settings = await db.SystemSettings.AsNoTracking().FirstOrDefaultAsync(s => s.Id == SystemSettings.SingletonId, ct);
 
         var doc = new ReportDocument
         {

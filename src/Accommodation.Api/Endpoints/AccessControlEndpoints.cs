@@ -42,7 +42,7 @@ public static class AccessControlEndpoints
 
     private static async Task<IResult> SummaryAsync(AppDbContext db, BuildingScope scope, AccessControlService service, TimeProvider clock, CancellationToken ct)
     {
-        var settings = await db.SystemSettings.AsNoTracking().FirstOrDefaultAsync(ct) ?? new SystemSettings();
+        var settings = await db.SystemSettings.AsNoTracking().FirstOrDefaultAsync(s => s.Id == SystemSettings.SingletonId, ct) ?? new SystemSettings();
         var today = clock.GetUtcNow().Date;
         var q = Scoped(db, scope);
         return Results.Ok(new AccessControlSummaryDto(settings.AccessControlMode, await service.ProviderAsync(ct) is not null,

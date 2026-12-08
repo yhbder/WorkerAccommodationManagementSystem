@@ -348,3 +348,29 @@ Both return plain text `Healthy` / `Unhealthy` with 200 / 503 and need no authen
   restored is not a backup.
 - **Test and production.** Separate databases, separate attachment folders, separate sites with their own
   host names and `Jwt__SigningKey`; demo data only on test. Promote by publishing the same build to both.
+
+### Rehearsal checklist (done once on a developer machine before the first server)
+
+A full dry run of the deployment takes about ten minutes and catches configuration mistakes while they are
+cheap. It was last run on 8 December 2026 against the published Release builds; every step below passed.
+
+1. `pwsh ./deploy/publish.ps1 -Output <scratch>\publish` (about 2 minutes). Check that each folder holds
+   `web.config`, `appsettings.json` and the app's DLL, and that `appsettings.Development.json` is absent.
+2. Copy the two `deploy/*.appsettings.Production.example.json` files next to the apps as
+   `appsettings.Production.json`; set `AllowedHosts`, `Api:BaseUrl`, `Notifications:WebBaseUrl`, the attachment,
+   mail pickup and key-ring paths. Leave `Email:Host` empty for the dry run so MFA codes land in the pickup folder.
+3. Start the API with `ASPNETCORE_ENVIRONMENT=Production`, `ASPNETCORE_URLS`, `ConnectionStrings__Default`
+   (a fresh database name), `Jwt__SigningKey` (random, 32+ characters), `Seed__Enabled=true` and
+   `Seed__Users__0__Password` (the first administrator's password) as environment variables only. The log must
+   show every migration applied, "Seeded user EMP0001 (Administrator)" and no warning about
+   `Auth:MfaAcceptAnyCode` or `Seed:DemoData`. `GET /health` and `GET /health/ready` answer `Healthy`.
+4. Start the web app with `ASPNETCORE_ENVIRONMENT=Production`, `ASPNETCORE_URLS`, `Api__BaseUrl` and
+   `DataProtection__KeysPath`; `GET /health/ready` answers `Healthy` and one key file appears in the key-ring
+   folder. (HSTS is not sent to `localhost` by design; it appears on a real host name.)
+5. Sign in on the web app as EMP0001: the password step produces a `.eml` in the pickup folder with the 6-digit
+   code, the code completes the sign-in and the (empty) dashboard loads. Through the API: a PDF report downloads,
+   a photo uploads and is served under `/files`.
+6. Stop the API, start it again with `Seed__Enabled=false` and without the password variable: the data is still
+   there, the administrator still signs in, nothing is re-seeded.
+7. Stop both processes, drop the rehearsal database and delete the scratch folders. No generated secret may end
+   up in the repository, a settings file or a log.

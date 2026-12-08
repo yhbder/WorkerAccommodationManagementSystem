@@ -195,6 +195,7 @@ public static class AdminUserEndpoints
         var user = await LoadForEditAsync(id, db, scope, ct);
         ValidatePassword(request.NewPassword, nameof(request.NewPassword));
         user.PasswordHash = hasher.HashPassword(user, request.NewPassword);
+        user.FailedLoginAttempts = 0; user.LockedUntil = null;      // an administrator reset also unlocks the account
         await RevokeTokensAsync(user.Id, db, clock, ct);
         await db.SaveChangesAsync(ct);
         return Results.NoContent();

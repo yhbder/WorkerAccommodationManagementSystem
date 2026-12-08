@@ -175,7 +175,7 @@ public sealed class NotificationService(AppDbContext db, IEmailSender email, IOp
     private async Task<int> ContractsAsync(DateTimeOffset now, CancellationToken ct)
     {
         var today = DateOnly.FromDateTime(now.UtcDateTime);
-        var warnDays = (await db.SystemSettings.AsNoTracking().FirstOrDefaultAsync(ct))?.ContractExpiryWarningDays ?? 60;
+        var warnDays = (await db.SystemSettings.AsNoTracking().FirstOrDefaultAsync(s => s.Id == SystemSettings.SingletonId, ct))?.ContractExpiryWarningDays ?? 60;
         var limit = today.AddDays(warnDays);
         var contracts = await db.EmployerContracts.Include(c => c.Employer)
             .Where(c => c.IsActive && c.EndDate <= limit && c.EndDate >= today.AddDays(-7))
@@ -205,7 +205,7 @@ public sealed class NotificationService(AppDbContext db, IEmailSender email, IOp
     private async Task<int> IdentityExpiryAsync(DateTimeOffset now, CancellationToken ct)
     {
         var today = DateOnly.FromDateTime(now.UtcDateTime);
-        var warnDays = (await db.SystemSettings.AsNoTracking().FirstOrDefaultAsync(ct))?.NationalIdExpiryWarningDays ?? 30;
+        var warnDays = (await db.SystemSettings.AsNoTracking().FirstOrDefaultAsync(s => s.Id == SystemSettings.SingletonId, ct))?.NationalIdExpiryWarningDays ?? 30;
         var limit = today.AddDays(warnDays);
         var workers = await db.Workers.AsNoTracking().Include(w => w.Employer)
             .Where(w => w.IsActive && w.NationalIdExpiry != null && w.NationalIdExpiry <= limit && w.NationalIdExpiry >= today.AddDays(-30))

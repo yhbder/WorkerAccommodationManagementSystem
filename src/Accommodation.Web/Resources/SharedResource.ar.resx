@@ -892,4 +892,6 @@
   <data name="Dataset.Workers.Hint" xml:space="preserve"><value>العمال ببياناتهم الأساسية، ومع سرير الإقامة الحالي إن وُجد. الصف الذي يحمل رقم موظف موجوداً يُربط بذلك العامل بدلاً من إنشاء نسخة مكررة. تُرفض أرقام الهوية المكررة.</value></data>
   <data name="Dataset.Assets.Hint" xml:space="preserve"><value>سجل المعدات: المكيفات والسخانات والثلاجات والطفايات… تُحدَّث الوسوم الموجودة.</value></data>
   <data name="Dataset.Maintenance.Hint" xml:space="preserve"><value>طلبات الصيانة التصحيحية المفتوحة عند الانتقال. يصبح كل صف طلباً برقم MR-yyyy-nnnn؛ ويُتخطى الصف الذي يكرر طلباً مفتوحاً لنفس الغرفة والوصف.</value></data>
+  <data name="Login.AccountLocked" xml:space="preserve"><value>كلمات مرور خاطئة كثيرة: الحساب مقفل لفترة قصيرة. حاول لاحقاً أو اطلب من المسؤول إعادة تعيين كلمة المرور.</value></data>
+  <data name="Login.TooManyAttempts" xml:space="preserve"><value>محاولات كثيرة من هذا الاتصال. انتظر دقيقة ثم حاول مجدداً.</value></data>
 </root>

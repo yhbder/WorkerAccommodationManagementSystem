@@ -40,6 +40,8 @@ public sealed class ApiFactory : WebApplicationFactory<Program>
                 ["Email:PickupDirectory"] = Path.Combine(AttachmentsRoot, "mail"),
                 ["Auth:MfaAcceptAnyCode"] = "false",
                 ["Auth:MfaCodeMinutes"] = "10",
+                ["Auth:RequestsPerMinute"] = "100000",        // the suite signs in hundreds of times from one address; SecurityTests lowers it on its own host
+                ["Auth:LockoutAttempts"] = "5",
                 ["Notifications:WebBaseUrl"] = "https://web.test.local",
                 ["Logging:LogLevel:Default"] = "Warning"
             };
@@ -59,10 +61,17 @@ public sealed class ApiFactory : WebApplicationFactory<Program>
         });
     }
 
+    private static bool _databaseDropped;
+
+    /// <summary>The database is dropped once per test process; a derived factory (WithWebHostBuilder) reuses it.</summary>
     protected override IHost CreateHost(IHostBuilder builder)
     {
-        var options = new DbContextOptionsBuilder<AppDbContext>().UseSqlServer(ConnectionString).Options;
-        using (var db = new AppDbContext(options)) db.Database.EnsureDeleted();
+        if (!_databaseDropped)
+        {
+            var options = new DbContextOptionsBuilder<AppDbContext>().UseSqlServer(ConnectionString).Options;
+            using (var db = new AppDbContext(options)) db.Database.EnsureDeleted();
+            _databaseDropped = true;
+        }
         return base.CreateHost(builder);
     }
 

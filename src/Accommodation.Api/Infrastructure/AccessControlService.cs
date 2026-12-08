@@ -23,7 +23,7 @@ public sealed class AccessControlService(AppDbContext db, StubAccessControlProvi
     /// <summary>The provider to use for the current settings, or null in manual mode.</summary>
     public async Task<IAccessControlProvider?> ProviderAsync(CancellationToken ct)
     {
-        var settings = await db.SystemSettings.AsNoTracking().FirstOrDefaultAsync(ct) ?? new SystemSettings();
+        var settings = await db.SystemSettings.AsNoTracking().FirstOrDefaultAsync(s => s.Id == SystemSettings.SingletonId, ct) ?? new SystemSettings();
         if (settings.AccessControlMode != AccessControlMode.Api) return null;
         if (_opt.UseStub) return stub;
         if (string.IsNullOrWhiteSpace(settings.AccessControlBaseUrl)) return null;

@@ -892,4 +892,6 @@
   <data name="Dataset.Workers.Hint" xml:space="preserve"><value>Workers with their master data and, when housed today, the bed they occupy. A row whose employee number already exists is linked to that worker instead of creating a duplicate. Duplicate national IDs are rejected.</value></data>
   <data name="Dataset.Assets.Hint" xml:space="preserve"><value>The equipment register: AC units, water heaters, fridges, extinguishers… Existing tags are updated.</value></data>
   <data name="Dataset.Maintenance.Hint" xml:space="preserve"><value>The corrective backlog still open at cutover. Each row becomes a request numbered MR-yyyy-nnnn; a row that repeats an open request for the same room and description is skipped.</value></data>
+  <data name="Login.AccountLocked" xml:space="preserve"><value>Too many wrong passwords: the account is locked for a short while. Try again later or ask your administrator to reset the password.</value></data>
+  <data name="Login.TooManyAttempts" xml:space="preserve"><value>Too many attempts from this connection. Wait a minute and try again.</value></data>
 </root>

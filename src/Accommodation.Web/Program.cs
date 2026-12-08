@@ -27,7 +27,13 @@ builder.Services.AddSingleton(TimeProvider.System);
 // account) so cookies survive restarts and are valid on any node.
 var dataProtection = builder.Services.AddDataProtection().SetApplicationName("Accommodation.Web");
 if (builder.Configuration["DataProtection:KeysPath"] is { Length: > 0 } keysPath)
+{
     dataProtection.PersistKeysToFileSystem(new DirectoryInfo(keysPath));
+    // Keys on disk are plain XML unless encrypted. DPAPI (Windows) ties them to this machine and account, which is right
+    // for a single node; a farm sharing KeysPath must leave this off and protect the folder with NTFS permissions instead.
+    if (OperatingSystem.IsWindows() && builder.Configuration.GetValue("DataProtection:ProtectKeysWithDpapi", true))
+        dataProtection.ProtectKeysWithDpapi();
+}
 
 // --- Health: /health = process is up; /health/ready = API reachable ----------------------------------
 builder.Services.AddHealthChecks().AddCheck<ApiHealthCheck>("api", tags: ["ready"]);

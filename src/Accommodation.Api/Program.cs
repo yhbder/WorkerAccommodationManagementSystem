@@ -92,6 +92,21 @@ builder.Services.AddRateLimiter(o =>
             Window = TimeSpan.FromMinutes(1),
             QueueLimit = 0
         }));
+    // Sign-in endpoints: a sliding window per client address against password guessing and code or token brute force.
+    o.AddPolicy(Accommodation.Api.Endpoints.AuthEndpoints.RateLimitPolicy, ctx => RateLimitPartition.GetSlidingWindowLimiter(
+        ctx.Connection.RemoteIpAddress?.ToString() ?? "anonymous",
+        _ => new SlidingWindowRateLimiterOptions
+        {
+            PermitLimit = Math.Max(1, ctx.RequestServices.GetRequiredService<Microsoft.Extensions.Options.IOptions<Accommodation.Api.Auth.AuthOptions>>().Value.RequestsPerMinute),
+            Window = TimeSpan.FromMinutes(1),
+            SegmentsPerWindow = 6,
+            QueueLimit = 0
+        }));
+    o.OnRejected = (ctx, _) =>
+    {
+        ctx.HttpContext.Response.Headers.RetryAfter = "60";
+        return ValueTask.CompletedTask;
+    };
 });
 builder.Services.AddSingleton<AttachmentStorage>();
 
