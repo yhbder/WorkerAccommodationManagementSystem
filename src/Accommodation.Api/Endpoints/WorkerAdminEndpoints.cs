@@ -133,6 +133,8 @@ public static class WorkerAdminEndpoints
                        ?? throw ApiProblemException.Validation(nameof(request.EmployerId), "Employer not found.");
         if (await db.Workers.AnyAsync(w => w.EmployeeNumber == employee && w.Id != existingId, ct))
             throw ApiProblemException.Conflict("Employee number already in use");
+        if (await db.Workers.AnyAsync(w => w.NationalId == nationalId && w.Id != existingId, ct))
+            throw ApiProblemException.Conflict("National ID already registered", "Another worker holds this national ID / Iqama number.");
         return (employer, employee, name, nationalId);
     }
 

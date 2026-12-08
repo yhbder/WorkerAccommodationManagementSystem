@@ -2,6 +2,7 @@ using Accommodation.Contracts;
 using Accommodation.Contracts.AccessControl;
 using Accommodation.Contracts.Assets;
 using Accommodation.Contracts.Employers;
+using Accommodation.Contracts.Import;
 using Accommodation.Contracts.Maintenance;
 using Accommodation.Contracts.Movements;
 using Accommodation.Contracts.Notifications;
@@ -91,6 +92,15 @@ public static class StatusCss
         ContractState.Expired => "status-maintenance",
         ContractState.Terminated => "status-out-of-service",
         _ => "status-out-of-service"
+    };
+
+    public static string For(ImportRowStatus s) => s switch
+    {
+        ImportRowStatus.Created => "status-available",
+        ImportRowStatus.Updated => "status-occupied",
+        ImportRowStatus.Linked => "status-reserved",
+        ImportRowStatus.Skipped => "status-out-of-service",
+        _ => "status-error"
     };
 
     public static string For(AssetStatus s) => s switch

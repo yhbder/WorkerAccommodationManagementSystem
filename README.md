@@ -14,6 +14,14 @@ maintenance, access permissions and reporting from one platform.
 Both clients call the API; authorization and business rules are enforced on the backend.
 DevExpress packages, components, controls and reporting are excluded by requirement.
 
+## Documentation
+
+- [docs/technical-design.md](docs/technical-design.md): architecture, SQL Server entity model, API endpoint
+  catalogue, web and mobile screen lists, roles and permissions matrix, approval workflows, integration and
+  migration plans, phased implementation plan and open decisions.
+- [docs/traceability-matrix.md](docs/traceability-matrix.md): acceptance tests T01–T16 mapped to requirements,
+  implementing code and automated tests, with manual steps and the requirements not yet covered by a test.
+
 ## Mobile app (`Accommodation.Mobile`)
 
 Initial scope: **bed inventory** in the field (live from the API, silently cached in SQLite for offline use,

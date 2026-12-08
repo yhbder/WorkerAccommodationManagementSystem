@@ -122,7 +122,7 @@ public sealed class AuditTests(ApiFactory factory)
             Assert.Equal(faisalId, row.CreatedByUserId);
             Assert.Null(row.ModifiedByUserId);
             // Seeded rows are system-created: stamped with a time but no user.
-            var seeded = await db.Buildings.AsNoTracking().FirstAsync();
+            var seeded = await db.Buildings.AsNoTracking().FirstAsync(b => b.Code == "B1");
             Assert.Null(seeded.CreatedByUserId);
             Assert.True(seeded.CreatedOnUtc > DateTime.UtcNow.AddHours(-1));
         }

@@ -9,6 +9,9 @@
 <PageHeader Title="@L["Workers"]">
     <Actions>
         <AuthorizeView Policy="Workers.Edit">
+            <a class="btn btn-outline-secondary" href="/workers/import"><i class="bi bi-file-earmark-excel me-1" aria-hidden="true"></i>@L["ImportFromExcel"]</a>
+        </AuthorizeView>
+        <AuthorizeView Policy="Workers.Edit">
             <button type="button" class="btn btn-primary" @onclick="() => OpenEditor(null)"><i class="bi bi-person-plus me-1" aria-hidden="true"></i>@L["NewWorker"]</button>
         </AuthorizeView>
     </Actions>

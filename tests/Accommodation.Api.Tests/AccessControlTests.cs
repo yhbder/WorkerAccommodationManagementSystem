@@ -200,7 +200,7 @@ public sealed class AccessControlTests(ApiFactory factory)
             // Now the platform still lists a worker who holds no bed.
             var employer = (await faisal.GetAsync<List<EmployerDto>>("api/employers")).First();
             var ghostNumber = $"GH{Guid.NewGuid():N}"[..12].ToUpperInvariant();
-            var ghost = await (await faisal.PostAsync("api/workers", new SaveWorkerRequest(employer.Id, ghostNumber, $"Ghost {ghostNumber}", null, "2111111111", null, null), Guid.NewGuid().ToString())).ReadAsync<WorkerDto>();
+            var ghost = await (await faisal.PostAsync("api/workers", new SaveWorkerRequest(employer.Id, ghostNumber, $"Ghost {ghostNumber}", null, $"21{Random.Shared.NextInt64(10_000_000, 99_999_999)}", null, null), Guid.NewGuid().ToString())).ReadAsync<WorkerDto>();
             var housed = (await faisal.GetAsync<PagedResult<WorkerDto>>("api/workers?buildingCode=B1&take=5")).Items.First();
             Stub.Seed(ghost.EmployeeNumber, "ACC-B1");
 

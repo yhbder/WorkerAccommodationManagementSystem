@@ -24,7 +24,7 @@ public sealed class MovementTests(ApiFactory factory)
         var employer = (await http.GetAsync<List<EmployerDto>>("api/employers")).Single(e => e.Code == employerCode);
         var number = $"MT{Guid.NewGuid():N}"[..12];
         using var resp = await http.PostAsync("api/workers",
-            new SaveWorkerRequest(employer.Id, number, $"Mover {number}", "Indian", "2998877665", null, null), Guid.NewGuid().ToString());
+            new SaveWorkerRequest(employer.Id, number, $"Mover {number}", "Indian", $"29{Random.Shared.NextInt64(10_000_000, 99_999_999)}", null, null), Guid.NewGuid().ToString());
         return await resp.ReadAsync<WorkerDto>();
     }
 

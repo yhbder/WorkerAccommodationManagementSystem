@@ -107,6 +107,7 @@ td.ltr, th.ltr { display: table-cell; }
 .status-reserved { --chip-bg: var(--status-reserved); --status-color: var(--status-reserved); }
 .status-maintenance { --chip-bg: var(--status-maintenance); --status-color: var(--status-maintenance); }
 .status-out-of-service { --chip-bg: var(--status-out-of-service); --status-color: var(--status-out-of-service); }
+.status-error { --chip-bg: var(--bs-danger); --status-color: var(--bs-danger); }
 .status-dot { display: inline-block; width: .65rem; height: .65rem; border-radius: 50%; background: var(--status-color); }
 
 /* ---- bed grid (inventory) ----------------------------------------------------- */

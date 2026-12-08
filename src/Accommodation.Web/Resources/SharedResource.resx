@@ -755,4 +755,54 @@
   <data name="CancelCommandConfirm" xml:space="preserve"><value>Cancel the command for {0} in {1}?</value></data>
   <data name="RunDispatcher" xml:space="preserve"><value>Run now</value></data>
   <data name="DispatcherRan" xml:space="preserve"><value>Dispatcher ran: pending commands sent, expiry sweep and reconciliation done</value></data>
+  <data name="ImportFromExcel" xml:space="preserve"><value>Import from Excel</value></data>
+  <data name="ImportWorkers" xml:space="preserve"><value>Import workers</value></data>
+  <data name="WorkerImportSubtitle" xml:space="preserve"><value>Load workers and their current beds from the Excel template. Duplicate national IDs are rejected; an existing employee number is linked, not duplicated.</value></data>
+  <data name="DataMigration" xml:space="preserve"><value>Data migration</value></data>
+  <data name="DataMigrationSubtitle" xml:space="preserve"><value>Excel templates for the cutover: download, fill, check with a dry run, then load. Nothing is written until every row is valid.</value></data>
+  <data name="ImportOrderHint" xml:space="preserve"><value>Load the datasets in this order: the structure first, then employers and contracts, then workers, assets and the open maintenance backlog.</value></data>
+  <data name="NoImportDatasets" xml:space="preserve"><value>No datasets to import</value></data>
+  <data name="NoImportDatasetsHint" xml:space="preserve"><value>Your role has no edit permission on any importable feature.</value></data>
+  <data name="DownloadTemplate" xml:space="preserve"><value>Download template</value></data>
+  <data name="UploadFilledFile" xml:space="preserve"><value>Upload the filled file</value></data>
+  <data name="ImportDryRunHint" xml:space="preserve"><value>Check the file first: every row is validated and the counts per building are reconciled without writing anything. Run the import only after a clean check.</value></data>
+  <data name="ChooseFile" xml:space="preserve"><value>Choose the .xlsx file</value></data>
+  <data name="CheckFile" xml:space="preserve"><value>Check file</value></data>
+  <data name="RunImport" xml:space="preserve"><value>Run import</value></data>
+  <data name="ImportRunDisabledHint" xml:space="preserve"><value>Check the file first; the import runs only for a file that passed without errors.</value></data>
+  <data name="ImportRunConfirm" xml:space="preserve"><value>This will create {0} record(s) and update or link {1}. Continue?</value></data>
+  <data name="ImportOnlyXlsx" xml:space="preserve"><value>Only .xlsx workbooks are accepted.</value></data>
+  <data name="ImportChecked" xml:space="preserve"><value>The file is valid. Nothing was written; review the counts, then run the import.</value></data>
+  <data name="ImportCommitted" xml:space="preserve"><value>Import done: {0} created, {1} updated or linked.</value></data>
+  <data name="ImportHasErrors" xml:space="preserve"><value>{0} row(s) have errors. Nothing was written; fix the file and check it again.</value></data>
+  <data name="ImportRows" xml:space="preserve"><value>Rows</value></data>
+  <data name="ImportStatus.Created" xml:space="preserve"><value>Created</value></data>
+  <data name="ImportStatus.Updated" xml:space="preserve"><value>Updated</value></data>
+  <data name="ImportStatus.Linked" xml:space="preserve"><value>Linked</value></data>
+  <data name="ImportStatus.Skipped" xml:space="preserve"><value>Skipped</value></data>
+  <data name="ImportStatus.Error" xml:space="preserve"><value>Error</value></data>
+  <data name="ImportReconciliation" xml:space="preserve"><value>Reconciliation by group</value></data>
+  <data name="ImportReconciliationHint" xml:space="preserve"><value>{0}: in the system before the import, and expected after it.</value></data>
+  <data name="ImportInFile" xml:space="preserve"><value>In file</value></data>
+  <data name="ImportExistingBefore" xml:space="preserve"><value>Before</value></data>
+  <data name="ImportExpectedAfter" xml:space="preserve"><value>After</value></data>
+  <data name="ImportRowResults" xml:space="preserve"><value>Row results</value></data>
+  <data name="ProblemsOnly" xml:space="preserve"><value>Problems and notes only</value></data>
+  <data name="ImportNoProblems" xml:space="preserve"><value>No problems in this file.</value></data>
+  <data name="ImportRowsTruncated" xml:space="preserve"><value>Showing the first 500 of {0} rows.</value></data>
+  <data name="Sheet" xml:space="preserve"><value>Sheet</value></data>
+  <data name="Sheets" xml:space="preserve"><value>Sheets</value></data>
+  <data name="Row" xml:space="preserve"><value>Row</value></data>
+  <data name="Key" xml:space="preserve"><value>Key</value></data>
+  <data name="Message" xml:space="preserve"><value>Message</value></data>
+  <data name="Dataset.Structure" xml:space="preserve"><value>Structure</value></data>
+  <data name="Dataset.Employers" xml:space="preserve"><value>Employers and contracts</value></data>
+  <data name="Dataset.Workers" xml:space="preserve"><value>Workers</value></data>
+  <data name="Dataset.Assets" xml:space="preserve"><value>Assets</value></data>
+  <data name="Dataset.Maintenance" xml:space="preserve"><value>Open maintenance requests</value></data>
+  <data name="ImportUnit.Beds" xml:space="preserve"><value>Beds</value></data>
+  <data name="ImportUnit.Contracts" xml:space="preserve"><value>Contracts</value></data>
+  <data name="ImportUnit.Housed workers" xml:space="preserve"><value>Housed workers</value></data>
+  <data name="ImportUnit.Assets" xml:space="preserve"><value>Assets</value></data>
+  <data name="ImportUnit.Open requests" xml:space="preserve"><value>Open requests</value></data>
 </root>

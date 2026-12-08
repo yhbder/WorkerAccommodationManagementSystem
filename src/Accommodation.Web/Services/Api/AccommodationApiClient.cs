@@ -6,6 +6,7 @@ using Accommodation.Contracts.Auth;
 using Accommodation.Contracts.Common;
 using Accommodation.Contracts.Dashboard;
 using Accommodation.Contracts.Employers;
+using Accommodation.Contracts.Import;
 using Accommodation.Contracts.Inventory;
 using Accommodation.Contracts.Maintenance;
 using Accommodation.Contracts.Movements;
@@ -352,6 +353,32 @@ public sealed class AccommodationApiClient(HttpClient http)
 
     public Task<ApiResult<Unit>> DeleteRoleAsync(Guid id, CancellationToken ct = default) =>
         SendAsync<Unit>(HttpMethod.Delete, $"api/admin/roles/{id}", ct);
+
+    // ---- Data migration (Excel templates and imports) -----------------------------------------------
+    public async Task<List<ImportDatasetDto>> GetImportDatasetsAsync(CancellationToken ct = default) =>
+        await GetAsync<List<ImportDatasetDto>>("api/import/datasets", ct) ?? [];
+
+    public Task<ApiResult<ReportFile>> DownloadImportTemplateAsync(ImportDataset dataset, CancellationToken ct = default) =>
+        DownloadFileAsync($"api/import/{dataset}/template", $"migration-{dataset.ToString().ToLowerInvariant()}-template.xlsx", ct);
+
+    /// <summary>Checks (dryRun) or loads a filled template. A fresh idempotency key per call: every check is a new request.</summary>
+    public Task<ApiResult<ImportResult>> ImportAsync(ImportDataset dataset, ImportRequest request, CancellationToken ct = default) =>
+        SendAsync<ImportRequest, ImportResult>(HttpMethod.Post, $"api/import/{dataset}", request, Guid.NewGuid(), ct);
+
+    private async Task<ApiResult<ReportFile>> DownloadFileAsync(string url, string fallbackName, CancellationToken ct)
+    {
+        try
+        {
+            using var resp = await http.GetAsync(url, HttpCompletionOption.ResponseHeadersRead, ct);
+            if (!resp.IsSuccessStatusCode) return await ApiResult<ReportFile>.FromAsync(resp, ct);
+            var bytes = await resp.Content.ReadAsByteArrayAsync(ct);
+            var fileName = resp.Content.Headers.ContentDisposition?.FileNameStar ?? resp.Content.Headers.ContentDisposition?.FileName?.Trim('"') ?? fallbackName;
+            var contentType = resp.Content.Headers.ContentType?.MediaType ?? "application/octet-stream";
+            return new ApiResult<ReportFile>(new ReportFile(bytes, fileName, contentType), (int)resp.StatusCode, null, null, null);
+        }
+        catch (HttpRequestException) { return ApiResult<ReportFile>.Unreachable(); }
+        catch (TaskCanceledException) when (!ct.IsCancellationRequested) { return ApiResult<ReportFile>.Unreachable(); }
+    }
 
     // ---- Helpers --------------------------------------------------------------------------------------
     /// <summary>Attachment URLs come back relative to the API host; resolve them before binding an img src.</summary>

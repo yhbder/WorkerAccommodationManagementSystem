@@ -117,6 +117,7 @@ builder.Services.AddScoped<DbSeeder>();
 builder.Services.AddHostedService<PreventiveMaintenanceScheduler>();   // hourly: materialise missing preventive occurrences
 builder.Services.AddScoped<ContractService>();
 builder.Services.AddScoped<MovementService>();
+builder.Services.AddScoped<Accommodation.Api.Infrastructure.Import.ImportService>();
 builder.Services.AddHostedService<MovementScheduler>();              // every 10 min: expire reservations; daily: refresh contract summaries
 
 // --- Notifications: in-app rows + e-mail copies, sweeps and scheduled report delivery ----------------
@@ -226,6 +227,7 @@ app.MapAccessControl();
 app.MapAdminUsers();
 app.MapAdminRoles();
 app.MapWorkerAdmin();
+app.MapImport();
 app.MapAudit();
 app.MapMovements();
 app.MapContracts();

@@ -1,0 +1,45 @@
+@page "/admin/migration"
+@attribute [Authorize(Policy = "Settings.View")]
+@inject AccommodationApiClient Api
+@inject IStringLocalizer<SharedResource> L
+
+@* Cutover tooling: the five Excel templates in load order, each with a dry run and reconciliation by building. *@
+<PageHeader Title="@L["DataMigration"]" Subtitle="@L["DataMigrationSubtitle"]" />
+
+@if (_datasets is null)
+{
+    <Loading />
+}
+else if (_datasets.Count == 0)
+{
+    <EmptyState Icon="bi-database-x" Title="@L["NoImportDatasets"]" Text="@L["NoImportDatasetsHint"]" />
+}
+else
+{
+    <p class="small text-body-secondary">@L["ImportOrderHint"]</p>
+    <ul class="nav nav-pills mb-3 gap-1">
+        @foreach (var d in _datasets)
+        {
+            var step = _datasets.IndexOf(d) + 1;
+            <li class="nav-item">
+                <button type="button" class="nav-link @(d.Dataset == _selected ? "active" : "")" @onclick="() => _selected = d.Dataset">
+                    <span class="badge rounded-pill text-bg-light me-1 ltr">@step</span>@Title(d)
+                </button>
+            </li>
+        }
+    </ul>
+    <ImportPanel Dataset="_selected" Info="_datasets.First(d => d.Dataset == _selected)" />
+}
+
+@code {
+    private List<ImportDatasetDto>? _datasets;
+    private ImportDataset _selected = ImportDataset.Structure;
+
+    protected override async Task OnInitializedAsync()
+    {
+        _datasets = await Api.GetImportDatasetsAsync();
+        if (_datasets.Count > 0 && _datasets.All(d => d.Dataset != _selected)) _selected = _datasets[0].Dataset;
+    }
+
+    private string Title(ImportDatasetDto d) { var s = L[$"Dataset.{d.Dataset}"]; return s.ResourceNotFound ? d.Title : s.Value; }
+}

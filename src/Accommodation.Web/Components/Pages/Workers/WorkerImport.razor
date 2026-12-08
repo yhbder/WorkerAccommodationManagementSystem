@@ -1,0 +1,24 @@
+@page "/workers/import"
+@attribute [Authorize(Policy = "Workers.Edit")]
+@inject AccommodationApiClient Api
+@inject IStringLocalizer<SharedResource> L
+
+@* Bulk-load workers (and their current beds) from the Excel template; duplicates by national ID are rejected. *@
+<PageHeader Title="@L["ImportWorkers"]" Subtitle="@L["WorkerImportSubtitle"]" BackHref="/workers" />
+
+@if (_info is null)
+{
+    <Loading />
+}
+else
+{
+    <ImportPanel Dataset="ImportDataset.Workers" Info="_info" />
+}
+
+@code {
+    private ImportDatasetDto? _info;
+
+    protected override async Task OnInitializedAsync() =>
+        _info = (await Api.GetImportDatasetsAsync()).FirstOrDefault(d => d.Dataset == ImportDataset.Workers)
+                ?? new ImportDatasetDto(ImportDataset.Workers, "Workers", "", "Workers.Edit", ["Workers"]);
+}

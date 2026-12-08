@@ -755,4 +755,54 @@
   <data name="CancelCommandConfirm" xml:space="preserve"><value>هل تريد إلغاء الأمر للعامل {0} في {1}؟</value></data>
   <data name="RunDispatcher" xml:space="preserve"><value>تشغيل الآن</value></data>
   <data name="DispatcherRan" xml:space="preserve"><value>تم التشغيل: أُرسلت الأوامر المعلقة وتمت مطابقة انتهاء العقود</value></data>
+  <data name="ImportFromExcel" xml:space="preserve"><value>استيراد من إكسل</value></data>
+  <data name="ImportWorkers" xml:space="preserve"><value>استيراد العمال</value></data>
+  <data name="WorkerImportSubtitle" xml:space="preserve"><value>تحميل العمال وأسرّتهم الحالية من قالب إكسل. تُرفض أرقام الهوية المكررة، ويُربط رقم الموظف الموجود بدلاً من تكراره.</value></data>
+  <data name="DataMigration" xml:space="preserve"><value>ترحيل البيانات</value></data>
+  <data name="DataMigrationSubtitle" xml:space="preserve"><value>قوالب إكسل للانتقال: نزّل، املأ، تحقق بتشغيل تجريبي ثم حمّل. لا يُكتب شيء حتى تصح كل الصفوف.</value></data>
+  <data name="ImportOrderHint" xml:space="preserve"><value>حمّل مجموعات البيانات بهذا الترتيب: الهيكل أولاً، ثم جهات العمل والعقود، ثم العمال والأصول وطلبات الصيانة المفتوحة.</value></data>
+  <data name="NoImportDatasets" xml:space="preserve"><value>لا توجد مجموعات بيانات للاستيراد</value></data>
+  <data name="NoImportDatasetsHint" xml:space="preserve"><value>ليس لدورك صلاحية تعديل على أي ميزة قابلة للاستيراد.</value></data>
+  <data name="DownloadTemplate" xml:space="preserve"><value>تنزيل القالب</value></data>
+  <data name="UploadFilledFile" xml:space="preserve"><value>رفع الملف المعبّأ</value></data>
+  <data name="ImportDryRunHint" xml:space="preserve"><value>تحقق من الملف أولاً: يُتحقق من كل صف وتُطابَق الأعداد لكل مبنى دون كتابة أي شيء. شغّل الاستيراد بعد تحقق خالٍ من الأخطاء فقط.</value></data>
+  <data name="ChooseFile" xml:space="preserve"><value>اختر ملف .xlsx</value></data>
+  <data name="CheckFile" xml:space="preserve"><value>تحقق من الملف</value></data>
+  <data name="RunImport" xml:space="preserve"><value>تشغيل الاستيراد</value></data>
+  <data name="ImportRunDisabledHint" xml:space="preserve"><value>تحقق من الملف أولاً؛ يعمل الاستيراد فقط لملف اجتاز التحقق دون أخطاء.</value></data>
+  <data name="ImportRunConfirm" xml:space="preserve"><value>سيُنشئ هذا {0} سجلاً ويحدّث أو يربط {1}. هل تريد المتابعة؟</value></data>
+  <data name="ImportOnlyXlsx" xml:space="preserve"><value>تُقبل مصنفات .xlsx فقط.</value></data>
+  <data name="ImportChecked" xml:space="preserve"><value>الملف صالح. لم يُكتب شيء؛ راجع الأعداد ثم شغّل الاستيراد.</value></data>
+  <data name="ImportCommitted" xml:space="preserve"><value>تم الاستيراد: {0} أُنشئ، {1} حُدّث أو رُبط.</value></data>
+  <data name="ImportHasErrors" xml:space="preserve"><value>{0} صف/صفوف بها أخطاء. لم يُكتب شيء؛ صحّح الملف وتحقق مجدداً.</value></data>
+  <data name="ImportRows" xml:space="preserve"><value>الصفوف</value></data>
+  <data name="ImportStatus.Created" xml:space="preserve"><value>أُنشئ</value></data>
+  <data name="ImportStatus.Updated" xml:space="preserve"><value>حُدّث</value></data>
+  <data name="ImportStatus.Linked" xml:space="preserve"><value>رُبط</value></data>
+  <data name="ImportStatus.Skipped" xml:space="preserve"><value>تم تخطيه</value></data>
+  <data name="ImportStatus.Error" xml:space="preserve"><value>خطأ</value></data>
+  <data name="ImportReconciliation" xml:space="preserve"><value>المطابقة حسب المجموعة</value></data>
+  <data name="ImportReconciliationHint" xml:space="preserve"><value>{0}: في النظام قبل الاستيراد، والمتوقع بعده.</value></data>
+  <data name="ImportInFile" xml:space="preserve"><value>في الملف</value></data>
+  <data name="ImportExistingBefore" xml:space="preserve"><value>قبل</value></data>
+  <data name="ImportExpectedAfter" xml:space="preserve"><value>بعد</value></data>
+  <data name="ImportRowResults" xml:space="preserve"><value>نتائج الصفوف</value></data>
+  <data name="ProblemsOnly" xml:space="preserve"><value>المشكلات والملاحظات فقط</value></data>
+  <data name="ImportNoProblems" xml:space="preserve"><value>لا مشكلات في هذا الملف.</value></data>
+  <data name="ImportRowsTruncated" xml:space="preserve"><value>عرض أول 500 من {0} صف.</value></data>
+  <data name="Sheet" xml:space="preserve"><value>الورقة</value></data>
+  <data name="Sheets" xml:space="preserve"><value>الأوراق</value></data>
+  <data name="Row" xml:space="preserve"><value>الصف</value></data>
+  <data name="Key" xml:space="preserve"><value>المفتاح</value></data>
+  <data name="Message" xml:space="preserve"><value>الرسالة</value></data>
+  <data name="Dataset.Structure" xml:space="preserve"><value>الهيكل</value></data>
+  <data name="Dataset.Employers" xml:space="preserve"><value>جهات العمل والعقود</value></data>
+  <data name="Dataset.Workers" xml:space="preserve"><value>العمال</value></data>
+  <data name="Dataset.Assets" xml:space="preserve"><value>الأصول</value></data>
+  <data name="Dataset.Maintenance" xml:space="preserve"><value>طلبات الصيانة المفتوحة</value></data>
+  <data name="ImportUnit.Beds" xml:space="preserve"><value>الأسرّة</value></data>
+  <data name="ImportUnit.Contracts" xml:space="preserve"><value>العقود</value></data>
+  <data name="ImportUnit.Housed workers" xml:space="preserve"><value>العمال المسكّنون</value></data>
+  <data name="ImportUnit.Assets" xml:space="preserve"><value>الأصول</value></data>
+  <data name="ImportUnit.Open requests" xml:space="preserve"><value>الطلبات المفتوحة</value></data>
 </root>

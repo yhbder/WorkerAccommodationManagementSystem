@@ -1,0 +1,814 @@
+**Delivered** || Open maintenance requests | Building / room / bed, asset tag, category, priority, status, description, reported at / by, technician employee number, due at, affects bed availability, legacy reference || `/admin/migration` | `Admin/DataMigration.razor` (hosts `Shared/ImportPanel.razor`) | `Settings.View` for the page; each import needs its dataset's Edit permission || `/workers/import` | `Workers/WorkerImport.razor` (hosts `Shared/ImportPanel.razor`) |# Workers' Accommodation Management System — Technical Design and Phased Plan### Import (`Endpoints/ImportEndpoints.cs`)
+
+| Method | Route | Permission | Purpose |
+|---|---|---|---|
+| GET | `api/import/datasets` | signed in | The datasets the caller may import, in cutover order |
+
+CPC Holding. This is the "first deliverable" asked for in the development prompt (technical design, phased
+implementation plan, entity model, API endpoints, screen lists, roles and permissions matrix, approval workflows,
+integration and migration plans, open decisions). It is written from the code as it stands on `main`: every file
+path cited exists. The acceptance-test matrix (T01–T16) is in [traceability-matrix.md](traceability-matrix.md).
+
+Status: 8 December 2026. Integration suite `tests/Accommodation.Api.Tests`: 110 tests passing.
+
+---
+
+## 1. Architecture overview
+
+### 1.1 Projects
+
+| Project | Kind | Role |
+|---|---|---|
+| `src/Accommodation.Api` | ASP.NET Core minimal API, .NET 11, EF Core, SQL Server | The only place business rules, authorization and building scope are enforced. Hosts the background dispatchers, report renderers and the public QR form endpoints. |
+| `src/Accommodation.Contracts` | Class library | DTOs, enums and the feature/permission catalogue (`Features.cs`) shared by the API and both clients. No logic. |
+| `src/Accommodation.Web` | Blazor Web App (interactive Server render mode), Bootstrap 5.3, QuickGrid, EditForm | The office application. A thin client: it calls the API server-to-server and never talks to the database. |
+| `src/Accommodation.Mobile` | .NET MAUI Blazor Hybrid (Android, iOS, Mac Catalyst, Windows), Bootstrap 5 | The field application: bed inventory, maintenance, preventive visits, QR scanning, offline cache and sync queue. |
+| `tests/Accommodation.Api.Tests` | xUnit, `WebApplicationFactory<Program>` | Integration tests that boot the API in-process against its own LocalDB database. |
+| `deploy/` | Scripts and templates | `publish.ps1`, production `appsettings` templates for API and web. |
+
+No DevExpress package, component, control or reporting tool is used anywhere (requirement). PDF is
+PDFsharp/MigraDoc, XLSX is ClosedXML, QR codes are rendered by `src/Accommodation.Web/Helpers/QrCode.cs`.
+
+### 1.2 How the parts talk
+
+```mermaid
+flowchart LR
+    subgraph Clients
+        WEB[Accommodation.Web<br/>Blazor Server, office]
+        MOB[Accommodation.Mobile<br/>MAUI Blazor Hybrid, field]
+        QR[Resident's phone<br/>browser, no account]
+    end
+    subgraph API[Accommodation.Api]
+        EP[Minimal API endpoints<br/>JWT bearer + permission policies + BuildingScope]
+        SVC[Services<br/>MovementService, ContractService,<br/>NotificationService, AccessControlService,<br/>ReportCatalog + renderers]
+        BG[Hosted services<br/>MovementScheduler, PreventiveMaintenanceScheduler,<br/>NotificationDispatcher, AccessControlDispatcher]
+    end
+    DB[(SQL Server<br/>EF Core migrations)]
+    FILES[(Attachments folder<br/>/files)]
+    SMTP[SMTP server<br/>or pickup directory]
+    ACP[Access-control platform<br/>vendor API, to be confirmed]
+
+    WEB -- "HTTPS, bearer token from server-side session" --> EP
+    MOB -- "HTTPS, bearer token from SecureStorage,<br/>Idempotency-Key on POSTs" --> EP
+    QR -- "HTTPS, anonymous, rate limited<br/>api/public/rooms/{token}" --> EP
+    EP --> SVC
+    SVC --> DB
+    BG --> SVC
+    SVC --> FILES
+    BG --> SMTP
+    BG -- "IAccessControlProvider" --> ACP
+```
+
+* **Authentication.** `POST api/auth/login` returns an access JWT (60 min) and a rotating refresh token (30 days,
+  stored hashed). Administrators get an MFA challenge token first (`POST api/auth/mfa`). The JWT carries `sub`,
+  `name`, `role[]`, `permission[]` (`*` for Administrator), `building[]` (`*` for all buildings) and `sensitive`.
+  Code: `src/Accommodation.Api/Auth/TokenService.cs`, `src/Accommodation.Api/Endpoints/AuthEndpoints.cs`.
+* **Authorization.** Every endpoint declares `RequireAuthorization("Feature.Action")`; the policy is resolved by
+  name in `src/Accommodation.Api/Auth/Permissions.cs` (`PermissionPolicyProvider`, `PermissionHandler`) with no
+  per-policy registration. Both clients use the same pattern for `[Authorize(Policy = "...")]` and `AuthorizeView`.
+* **Building scope.** `src/Accommodation.Api/Auth/BuildingScope.cs` filters every building-bound query
+  (`Apply`) and guards single-record access (`EnsureAsync`, 403 "Building outside your scope"). Scheduled reports
+  run with the creator's scope through `ActAs`.
+* **Web session.** The office app parks tokens in a server-side `TokenSessionStore`; the browser only holds an
+  HttpOnly cookie with the claims. `src/Accommodation.Web/Services/Auth/`.
+* **Mobile offline.** `src/Accommodation.Mobile/Services/Data/` caches building snapshots in SQLite and queues
+  POSTs with an `Idempotency-Key`; the API's `IdempotencyFilter`
+  (`src/Accommodation.Api/Infrastructure/IdempotencyFilter.cs`) replays the stored 2xx for a repeated key from the
+  same user.
+* **Errors.** RFC 7807 problem details everywhere (`ProblemExceptionHandler`, `ApiProblemException`).
+* **Audit.** `AuditInterceptor` stamps `CreatedBy/ModifiedBy` and writes an `AuditEntries` row per changed row
+  inside HTTP requests; `AuditLog` writes semantic events (login, MFA, logout, role and building changes).
+* **Localization.** EN and AR resources in both clients (`Resources/`), RTL through `bootstrap.rtl.min.css`,
+  optional Hijri (Umm al-Qura) secondary date.
+
+### 1.3 Background work (all in the API process)
+
+| Hosted service | Period | What it does | Code |
+|---|---|---|---|
+| `MovementScheduler` | 10 min; daily part once a day | Expires lapsed reservations (`ExpireReservationsAsync`); refreshes the employers' cached contract summaries. | `Infrastructure/MovementService.cs`, `Infrastructure/ContractService.cs` |
+| `PreventiveMaintenanceScheduler` | 1 h | Safety net: every active plan has exactly one open occurrence and `NextDueAt`. | `Infrastructure/PreventiveScheduling.cs` |
+| `NotificationDispatcher` | 1 min | Sweeps (overdue requests, overdue visits, expiring reservations, expiring/expired contracts), sends queued e-mail copies with backoff, runs due report schedules. | `Infrastructure/NotificationService.cs`, `Infrastructure/ReportScheduleRunner.cs` |
+| `AccessControlDispatcher` | 1 min; daily part once a day | Sends pending access commands through the provider with backoff; daily: revokes for expired contracts, reconciles with the platform. | `Infrastructure/AccessControlService.cs` |
+
+The test host switches the dispatchers off (`Notifications:DispatcherEnabled`, `AccessControl:DispatcherEnabled`)
+and calls `RunOnceAsync` directly; the `POST api/access-control/run` endpoint does the same for operators.
+
+---
+
+## 2. SQL Server entity model
+
+Tables are the EF Core `DbSet` names in `src/Accommodation.Api/Data/AppDbContext.cs`; configuration is split
+over `Data/AppDbContext.cs`, `Data/MovementsModel.cs`, `Data/PreventiveMaintenanceModel.cs`, `Data/AssetsModel.cs`,
+`Data/NotificationsModel.cs`, `Data/AccessControlModel.cs`, `Data/AuditModel.cs`. Entities live in
+`src/Accommodation.Api/Data/Entities/`. Migrations are under `src/Accommodation.Api/Data/Migrations` and are applied
+at start-up (`Database:MigrateOnStartup`).
+
+### 2.1 Diagram
+
+```mermaid
+erDiagram
+    Sites ||--o{ Buildings : has
+    Buildings ||--o{ Floors : has
+    Buildings ||--o{ Rooms : has
+    Floors ||--o{ Rooms : has
+    Rooms ||--o{ Beds : has
+    Workers o|--o| Beds : "occupies (filtered unique WorkerId)"
+    Workers o|--o{ Beds : "reserved for"
+    Employers ||--o{ Workers : employs
+    Employers ||--o{ EmployerContracts : signs
+    EmployerContracts ||--o{ ContractBuilding : "allocated in"
+    Buildings ||--o{ ContractBuilding : ""
+    Workers ||--o{ Movements : "subject of"
+    Beds o|--o{ Movements : "from bed"
+    Beds o|--o{ Movements : "to bed"
+    Buildings ||--o{ MaintenanceRequests : "in"
+    Rooms o|--o{ MaintenanceRequests : "in"
+    Beds o|--o{ MaintenanceRequests : "affects"
+    Assets o|--o{ MaintenanceRequests : "repairs"
+    Users o|--o{ MaintenanceRequests : "technician"
+    MaintenanceRequests ||--o{ MaintenanceEvents : "history"
+    Buildings ||--o{ Assets : "in"
+    Rooms o|--o{ Assets : "in"
+    Buildings ||--o{ PreventivePlans : "for"
+    PreventivePlans ||--o{ PreventiveOccurrences : "schedules"
+    PreventiveOccurrences o|--o| MaintenanceRequests : "raised request"
+    Buildings ||--o{ InventoryReports : "counted"
+    InventoryReports ||--o{ InventoryReportLines : "lines"
+    Beds ||--o{ InventoryReportLines : "counted bed"
+    InventoryReportLines o|--o| MaintenanceRequests : "raised request"
+    Attachments }o--|| MaintenanceRequests : "photos (EntityType/EntityId)"
+    Users ||--o{ UserRoles : ""
+    Roles ||--o{ UserRoles : ""
+    Roles ||--o{ RolePermissions : ""
+    Permissions ||--o{ RolePermissions : ""
+    Users ||--o{ UserBuildings : "scope"
+    Buildings ||--o{ UserBuildings : ""
+    Users ||--o{ RefreshTokens : ""
+    Users ||--o{ Notifications : "inbox"
+    Users ||--o{ ReportSchedules : "created by, runs as"
+    Buildings o|--o{ AccessGroups : "door group"
+    Workers ||--o{ AccessCommands : ""
+    AccessGroups ||--o{ AccessCommands : ""
+    Movements o|--o{ AccessCommands : "caused by"
+
+    Beds {
+        guid Id PK
+        guid RoomId FK
+        string Code
+        enum Status "Available Occupied Reserved UnderMaintenance OutOfService"
+        guid WorkerId FK "filtered unique"
+        guid ReservedForWorkerId FK
+        datetimeoffset ReservedUntil
+    }
+    Workers {
+        guid Id PK
+        guid EmployerId FK
+        string EmployeeNumber UK
+        string FullName
+        string NationalId "masked unless Workers.ViewSensitive"
+        string Nationality
+        string Phone
+        date ExpectedCheckOut
+        bool IsActive
+    }
+    Movements {
+        guid Id PK
+        string Number UK "MV-yyyy-nnnn"
+        enum Type "Reservation CheckIn Transfer CheckOut MoveOut"
+        enum Status "Requested Approved Rejected Executed Cancelled Expired"
+        guid WorkerId FK
+        guid FromBedId FK
+        guid ToBedId FK
+        string FromLocation "snapshot B1 / 105 / A"
+        string ToLocation
+        bool OverContract
+        string ExceptionReason
+        bool RequiresApproval
+        guid RequestedByUserId
+        guid DecidedByUserId
+        datetimeoffset ExecutedAt
+        guid BatchId
+    }
+    EmployerContracts {
+        guid Id PK
+        guid EmployerId FK
+        string Number UK
+        date StartDate
+        date EndDate
+        int ContractedBeds
+        bool IsActive
+    }
+    MaintenanceRequests {
+        guid Id PK
+        string Number UK
+        guid BuildingId FK
+        guid RoomId FK
+        guid BedId FK
+        guid AssetId FK
+        enum Category
+        enum Priority
+        enum Status "New Assigned InProgress OnHold Completed Cancelled"
+        datetimeoffset DueAt
+        guid TechnicianId FK
+        decimal Cost
+        bool AffectsBedAvailability
+    }
+    AccessCommands {
+        guid Id PK
+        enum Type "Grant Revoke"
+        enum Status "Pending Confirmed Failed ManuallyCompleted Cancelled"
+        enum Trigger
+        guid WorkerId FK
+        guid AccessGroupId FK
+        guid MovementId FK
+        int Attempts
+        datetimeoffset NextAttemptAt
+        string DedupeKey "filtered unique"
+    }
+    Users {
+        guid Id PK
+        string EmployeeNumber UK
+        string Email UK
+        bool IsActive
+        bool MfaRequired
+        bool AllBuildings
+        datetimeoffset ValidUntil
+    }
+```
+
+### 2.2 Tables by area
+
+| Area | Table | Entity file | Notes |
+|---|---|---|---|
+| Accommodation | `Sites`, `Buildings`, `Floors`, `Rooms`, `Beds` | `Entities/Facility.cs` | Unique codes per level; `Rooms.QrToken` unique (printed QR); `Beds.WorkerId` filtered unique index guarantees one bed per worker at the database. Room state is derived from its beds. |
+| Workers and employers | `Employers`, `Workers` | `Entities/Facility.cs` | `Workers.EmployeeNumber` unique. `Employers` carries a cached contract summary (`ContractedBeds`, `ContractStart`, `ContractEnd`) refreshed by `ContractService`. |
+| Contracts | `EmployerContracts`, `ContractBuilding` | `Entities/Movements.cs` | Contract number unique; buildings allocation is informational, occupancy is counted per employer estate-wide. |
+| Movements | `Movements`, `SystemSettings` | `Entities/Movements.cs` | Append-only history; a wrong movement is corrected by a new one. `SystemSettings` is one row (approval switches, reservation expiry hours, over-contract policy, contract warning days, access-control mode). |
+| Maintenance | `MaintenanceRequests`, `MaintenanceEvents`, `Attachments` | `Entities/Maintenance.cs` | Events are the status trail. Attachments are linked by `EntityType`/`EntityId` (requests, inventory lines). |
+| Assets | `Assets` | `Entities/Assets.cs` | Unique `Tag`; `UnderMaintenance` set automatically while a request is open. |
+| Preventive maintenance | `PreventivePlans`, `PreventiveOccurrences` | `Entities/PreventiveMaintenance.cs` | Exactly one open occurrence per active plan; checklist stored as JSON. |
+| Inventory | `InventoryReports`, `InventoryReportLines` | `Entities/Inventory.cs` | One line per counted bed (expected vs observed, discrepancy kind, resolution). |
+| Security | `Users`, `Roles`, `Permissions`, `RolePermissions`, `UserRoles`, `UserBuildings`, `RefreshTokens`, `ProcessedIdempotencyKeys` | `Entities/Security.cs` | Permissions are `Feature.Action` plus `Workers.ViewSensitive`. |
+| Audit | `AuditEntries` + `CreatedOnUtc/CreatedByUserId/ModifiedOnUtc/ModifiedByUserId` on every business row | `Entities/Audit.cs` | Append-only. |
+| Notifications and schedules | `Notifications`, `ReportSchedules` | `Entities/Notifications.cs` | E-mail copy state and backoff on the notification row; dedupe key per user. |
+| Access control | `AccessGroups`, `AccessCommands` | `Entities/AccessControl.cs` | One door group per building (created on first use) plus restricted groups; commands are the idempotent command log. |
+
+---
+
+## 3. API endpoint catalogue
+
+All routes are relative to the API host. "Permission" is the policy on the endpoint; "auth" means any signed-in
+user. Building scope applies to every building-bound endpoint in addition to the permission. POSTs marked
+*idem* accept an `Idempotency-Key` header.
+
+### Auth, profile, health (`Endpoints/AuthEndpoints.cs`, `MeEndpoints.cs`, `NotificationEndpoints.cs`, `Program.cs`)
+
+| Method | Route | Permission | Purpose |
+|---|---|---|---|
+| POST | `api/auth/login` | anonymous | Sign in with e-mail or employee number + password; returns tokens or an MFA challenge |
+| POST | `api/auth/mfa` | anonymous | Complete the MFA challenge (any 6-digit code in this phase) |
+| POST | `api/auth/refresh` | anonymous | Rotate the refresh token |
+| POST | `api/auth/logout` | anonymous | Revoke the refresh token |
+| POST | `api/auth/forgot-password` | anonymous | Always 200; reset mail not wired yet |
+| GET | `api/me` | auth | Profile as seen through the token |
+| GET / PUT | `api/me/preferences` | auth | E-mail copy switch |
+| GET | `/health`, `/health/ready` | anonymous | Liveness; readiness (database) |
+
+### Accommodation and inventory (`Endpoints/InventoryEndpoints.cs`)
+
+| Method | Route | Permission | Purpose |
+|---|---|---|---|
+| GET | `api/buildings/mine` | auth (scoped) | Buildings in scope with live bed counts |
+| GET | `api/buildings/{id}` | auth (scoped) | One building |
+| GET | `api/inventory/buildings/{id}/snapshot` | `Inventory.View` | Full floor/room/bed hierarchy for the bed map and offline counting |
+| POST *idem* | `api/inventory/reports` | `Inventory.Edit` | Submit a room or building count |
+| GET | `api/inventory/reports` | `Inventory.View` | Counts in scope (`unresolvedOnly`, building) |
+| GET | `api/inventory/reports/{id}` | `Inventory.View` | Count detail with lines, photos, resolution |
+| POST *idem* | `api/inventory/reports/{id}/resolve` | `Inventory.Edit` | Confirm / Dismiss / RaiseMaintenance per line |
+| GET | `api/rooms/by-qr/{token}` | auth (scoped) | Resolve a room QR token (mobile scan) |
+| GET | `api/workers` | `Workers.View` | Housed workers in scope; search by name or employee number; national ID masked unless `Workers.ViewSensitive` |
+| GET | `api/workers/{id}` | `Workers.View` | One worker |
+
+### Workers and employers (`Endpoints/WorkerAdminEndpoints.cs`, `Endpoints/ContractEndpoints.cs`)
+
+| Method | Route | Permission | Purpose |
+|---|---|---|---|
+| GET | `api/employers` | `Workers.View` | Employers with contracted beds and head count |
+| POST *idem* / PUT | `api/employers`, `api/employers/{id}` | `Contracts.Edit` | Create / update an employer |
+| POST *idem* | `api/workers` | `Workers.Edit` | Create a worker (no bed yet); employee number must be unique |
+| PUT | `api/workers/{id}` | `Workers.Edit` | Update master data |
+| POST *idem* | `api/workers/{id}/bed` | `Workers.Edit` | Assign or release a bed (recorded as a movement) |
+| DELETE | `api/workers/{id}` | `Workers.Delete` | Deactivate and release the bed |
+
+### Contracts and capacity (`Endpoints/ContractEndpoints.cs`, `Endpoints/MovementEndpoints.cs`)
+
+| Method | Route | Permission | Purpose |
+|---|---|---|---|
+| GET | `api/contracts` | `Contracts.View` | Contracts with contracted vs used beds (`employerId`, `includeInactive`, `expiringWithinDays`) |
+| GET | `api/contracts/expiring` | `Contracts.View` | Contracts ending within N days (default: configured window, 60) with the affected workers |
+| GET | `api/contracts/{id}` | `Contracts.View` | One contract |
+| POST *idem* / PUT | `api/contracts`, `api/contracts/{id}` | `Contracts.Edit` | Create / update |
+| DELETE | `api/contracts/{id}` | `Contracts.Delete` | Terminate (kept for history) |
+| GET | `api/movements/capacity/{employerId}` | `Movements.View` | Contracted vs occupied and reserved beds and the over-contract policy |
+
+### Movements (`Endpoints/MovementEndpoints.cs`)
+
+| Method | Route | Permission | Purpose |
+|---|---|---|---|
+| GET | `api/movements` | `Movements.View` | Paged list (`workerId`, `buildingCode`, `type`, `status`, `pending`, dates, search) |
+| GET | `api/movements/{id}` | `Movements.View` | One movement with its trail |
+| POST *idem* | `api/movements` | `Movements.Edit` | Request a reservation, check-in, transfer, check-out or move-out |
+| POST *idem* | `api/movements/bulk` | `Movements.Edit` | Bulk check-in or transfer (≤ 200 items) |
+| POST *idem* | `api/movements/{id}/approve` | `Movements.Edit` | Approve and execute (not your own request) |
+| POST *idem* | `api/movements/{id}/reject` | `Movements.Edit` | Reject |
+| POST *idem* | `api/movements/{id}/cancel` | `Movements.Edit` | Withdraw a pending request or release an active reservation |
+| GET | `api/workers/{id}/movements` | `Movements.View` | Individual accommodation history |
+
+### Maintenance (`Endpoints/MaintenanceEndpoints.cs`, `Endpoints/AttachmentEndpoints.cs`, `Endpoints/PublicEndpoints.cs`)
+
+| Method | Route | Permission | Purpose |
+|---|---|---|---|
+| GET | `api/maintenance` | `Maintenance.View` | Paged list (`assignedToMe`, `status`, `buildingCode`, `overdue`, search, sort) |
+| GET | `api/maintenance/technicians` | `Maintenance.View` | Users in the Technician role |
+| GET | `api/maintenance/{id}` | `Maintenance.View` | Detail with events and photos |
+| POST *idem* | `api/maintenance` | `Maintenance.Edit` | Create a request; `AffectsBedAvailability` moves the bed to Under Maintenance |
+| POST *idem* | `api/maintenance/{id}/status` | `Maintenance.Edit` | New → Assigned → InProgress → Completed, OnHold, Cancelled; completion releases the bed |
+| POST / GET | `api/attachments`, `api/attachments/{id}` | auth | Upload a photo (base64) / read metadata |
+| GET | `api/public/rooms/{token}` | anonymous, rate limited | Confirm the room behind a QR code |
+| POST | `api/public/rooms/{token}/issues` | anonymous, rate limited | Report a fault; returns the request number |
+
+### Preventive maintenance (`Endpoints/PreventiveMaintenanceEndpoints.cs`)
+
+| Method | Route | Permission | Purpose |
+|---|---|---|---|
+| GET | `api/maintenance/preventive/plans` | `Maintenance.View` | Plans (`buildingCode`, `category`, `includeInactive`) |
+| GET | `api/maintenance/preventive/plans/{id}` | `Maintenance.View` | One plan |
+| POST *idem* / PUT / DELETE | `api/maintenance/preventive/plans[/{id}]` | `Maintenance.Edit` | Create (schedules the first visit) / update (reschedules) / deactivate |
+| GET | `api/maintenance/preventive/occurrences` | `Maintenance.View` | Visits (`assignedToMe`, `status`, `open`, due range, `overdue`, `planId`) |
+| GET | `api/maintenance/preventive/occurrences/{id}` | `Maintenance.View` | One visit |
+| POST *idem* | `.../occurrences/{id}/start`, `/complete`, `/skip`, `/raise-request` | `Maintenance.Edit` | Visit workflow; complete and skip schedule the next visit |
+
+### Assets (`Endpoints/AssetEndpoints.cs`)
+
+| Method | Route | Permission | Purpose |
+|---|---|---|---|
+| GET | `api/assets` | `Assets.View` | Paged register (`buildingCode`, `roomId`, `category`, `status`, `includeDisposed`, search) |
+| GET | `api/assets/{id}` | `Assets.View` | Asset with its corrective requests |
+| POST *idem* / PUT | `api/assets`, `api/assets/{id}` | `Assets.Edit` | Create / update |
+| DELETE | `api/assets/{id}` | `Assets.Delete` | Delete when no history (409 otherwise) |
+
+### Dashboard and reports (`Endpoints/DashboardEndpoints.cs`, `Endpoints/ReportEndpoints.cs`, `Endpoints/ReportScheduleEndpoints.cs`)
+
+| Method | Route | Permission | Purpose |
+|---|---|---|---|
+| GET | `api/dashboard/summary` | `Dashboard.View` | The 12 indicators plus operational capacity and contractual gap; optional `buildingCode` |
+| GET | `api/reports` | `Reports.View` | Report catalogue with parameters and formats |
+| GET | `api/reports/{name}?format=pdf\|xlsx\|csv` | `Reports.Export` + the report's own permission | Run a report |
+| GET / POST *idem* / PUT / DELETE | `api/reports/schedules[/{id}]` | `Reports.Export` | Scheduled e-mail delivery |
+| POST | `api/reports/schedules/{id}/run` | `Reports.Export` | Render and e-mail now |
+
+Reports (`src/Accommodation.Api/Reports/Builders/`): `occupancy`, `workers` (`Workers.View`), `movements`
+(`Movements.View`), `accommodation-history` (`Movements.View`), `contracts` (`Contracts.View`),
+`expected-check-outs` (`Workers.View`), `maintenance` (`Maintenance.View`, includes costs),
+`preventive-maintenance` (`Maintenance.View`), `inventory-discrepancies` (`Inventory.View`), `assets`
+(`Assets.View`), `access-control-daily` (`AccessControl.View`).
+
+### Notifications (`Endpoints/NotificationEndpoints.cs`)
+
+| Method | Route | Permission | Purpose |
+|---|---|---|---|
+| GET | `api/notifications`, `api/notifications/unread-count` | auth | Inbox, unread count |
+| POST | `api/notifications/{id}/read`, `api/notifications/read-all` | auth | Mark read |
+
+### Access control (`Endpoints/AccessControlEndpoints.cs`)
+
+| Method | Route | Permission | Purpose |
+|---|---|---|---|
+| GET | `api/access-control/summary` | `AccessControl.View` | Mode, provider availability, pending/failed counts, last reconciliation |
+| GET / POST *idem* / PUT | `api/access-control/groups[/{id}]` | View / Edit | Door and restricted-area groups |
+| GET | `api/access-control/commands`, `.../commands/{id}` | `AccessControl.View` | Command log with filters |
+| POST | `.../commands/{id}/retry`, `/complete`, `/cancel` | `AccessControl.Edit` | Retry now; record manual completion; cancel |
+| POST | `api/access-control/run` | `AccessControl.Edit` | Run the dispatcher now including the daily sweep and reconciliation |
+
+### Administration (`Endpoints/AdminUserEndpoints.cs`, `AdminRoleEndpoints.cs`, `AuditEndpoints.cs`, `SettingsEndpoints.cs`)
+
+| Method | Route | Permission | Purpose |
+|---|---|---|---|
+| GET | `api/admin/users`, `api/admin/users/{id}` | `Users.View` | Paged users, detail |
+| POST *idem* / PUT | `api/admin/users[/{id}]` | `Users.Edit` | Create (initial password, roles, buildings) / update (MFA, validity) |
+| PUT | `api/admin/users/{id}/roles`, `/buildings`, `/active`, `/password` | `Users.Edit` | Roles (Administrator needs `*`), building access (inside caller's scope), suspend/activate, reset password |
+| GET | `api/admin/users/{id}/audit` | `Users.View` | A user's audit history |
+| GET | `api/admin/audit` | `Users.View` | Estate-wide audit log (scoped) |
+| GET | `api/admin/permissions` | `Roles.View` | Permission catalogue |
+| GET / POST *idem* / PUT / DELETE | `api/admin/roles[/{id}]` | View / Edit / Edit / Delete | Custom roles; system roles keep their name, Administrator is read-only |
+| GET / PUT | `api/settings` | `Settings.View` / `Settings.Edit` | Approval switches, reservation expiry, over-contract policy, contract warning days, access-control mode |
+
+### Import (`Endpoints/ImportEndpoints.cs`)
+
+| Method | Route | Permission | Purpose |
+|---|---|---|---|
+| GET | `api/import/datasets` | signed in | The datasets the caller may import, in cutover order |
+| GET | `api/import/{dataset}/template` | per dataset Edit permission | Download the XLSX template |
+| POST | `api/import/{dataset}` with `dryRun = true` (idempotent) | per dataset Edit permission | Dry run: per-row results and reconciliation of counts by building |
+| POST | `api/import/{dataset}` | per dataset Edit permission | Real run, applied in one transaction |
+
+One dataset each for: accommodation structure (site → bed), employers and contracts, workers with current bed
+assignment, assets, open maintenance requests. See section 8.
+
+---
+
+## 4. Screen lists
+
+### 4.1 Office web app (`src/Accommodation.Web/Components/Pages/`)
+
+Navigation: `Components/Layout/NavMenu.razor` (each entry wrapped in `AuthorizeView Policy="Feature.View"`).
+
+| Route | Page file | Permission | Content |
+|---|---|---|---|
+| `/login`, `/forgot-password` | `Account/Login.razor`, `Account/ForgotPassword.razor` | anonymous | Sign-in with MFA step (`LoginLayout`) |
+| `/` | `Home.razor` | signed in | Dashboard: 12 indicators, per-building occupancy, building filter |
+| `/profile`, `/notifications` | `Account/Profile.razor`, `Account/Notifications.razor` | signed in | Profile and e-mail switch; inbox (bell in `Shared/NotificationBell.razor`) |
+| `/inventory` | `Inventory/Buildings.razor` | `Inventory.View` | Buildings with bed counts |
+| `/inventory/{id}` | `Inventory/BuildingDetail.razor` | `Inventory.View` | Colour-coded bed map (five states), inventory counts list |
+| `/inventory/{id}/qr-labels` | `Inventory/QrLabels.razor` | `Inventory.View` | Printable room QR labels |
+| `/inventory/reports/{id}` | `Inventory/InventoryReportDetail.razor` | `Inventory.View` (resolve needs `Inventory.Edit`) | Count detail, per-line Confirm / Dismiss / Raise maintenance |
+| `/maintenance`, `/maintenance/{id}`, `/maintenance/new` | `Maintenance/MaintenanceList.razor`, `MaintenanceDetail.razor`, `NewMaintenance.razor` | `Maintenance.View` / `Maintenance.Edit` (new) | Corrective requests, status workflow, photos, technician assignment |
+| `/maintenance/preventive`, `/maintenance/preventive/visits/{id}` | `Maintenance/Preventive/PreventiveVisits.razor`, `PreventiveVisitDetail.razor` | `Maintenance.View` | Visits with checklist / start / complete / skip / raise request |
+| `/maintenance/preventive/plans`, `/maintenance/preventive/plans/new`, `/maintenance/preventive/plans/{id}` | `Maintenance/Preventive/PreventivePlans.razor`, `PreventivePlanEditor.razor` | `Maintenance.View` (save needs Edit) | Plans and editor |
+| `/assets`, `/assets/{id}` | `Assets/Assets.razor`, `Assets/AssetDetail.razor` (+ `AssetEditor.razor` dialog) | `Assets.View` | Register, detail with repair history |
+| `/workers` | `Workers/Workers.razor` (+ `WorkerEditor.razor`, `WorkerHistory.razor` dialogs) | `Workers.View` | Master data, bed assignment via `Shared/BedSelector.razor`, accommodation history |
+| `/workers/import` | `Workers/WorkerImport.razor` (hosts `Shared/ImportPanel.razor`) | `Workers.Edit` | Excel worker import with dry run |
+| `/movements` | `Movements/Movements.razor` (+ `MovementDialog.razor`, `BulkMovementDialog.razor`, `MovementDetail.razor`) | `Movements.View` | Approval queue, requests, bulk check-in/transfer, detail |
+| `/contracts` | `Contracts/Contracts.razor` (+ `ContractEditor.razor`, `EmployerEditor.razor`) | `Contracts.View` | Employers, contracts, expiring contracts with affected workers |
+| `/access-control`, `/access-control/groups` | `AccessControl/AccessCommands.razor`, `AccessGroups.razor` | `AccessControl.View` | Command log with retry / complete / cancel; door groups |
+| `/reports` | `Reports/Reports.razor` (+ `ReportParameterFields.razor`, `ReportSchedules.razor`, `ReportScheduleEditor.razor`) | `Reports.View` | Run PDF/XLSX/CSV; scheduled deliveries |
+| `/admin/users`, `/admin/users/new`, `/admin/users/{id}` | `Admin/Users.razor`, `Admin/UserEdit.razor` | `Users.View` | Users, roles, building access, suspension, validity, per-user audit |
+| `/admin/roles`, `/admin/roles/new`, `/admin/roles/{id}` | `Admin/Roles.razor`, `Admin/RoleEdit.razor` | `Roles.View` | Roles and permission matrix |
+| `/admin/audit` | `Admin/AuditLog.razor` | `Users.View` | Estate-wide audit log |
+| `/admin/settings` | `Admin/Settings.razor` | `Settings.View` | Approval switches, reservation expiry, over-contract policy, warning days, access-control mode |
+| `/admin/migration` | `Admin/DataMigration.razor` (hosts `Shared/ImportPanel.razor`) | `Settings.View` for the page; each import needs its dataset's Edit permission | Templates, dry-run reconciliation by building, cutover |
+| `/report/{Token}` | `Public/ReportIssue.razor` (`PublicLayout`) | anonymous | The form a room QR code opens |
+
+### 4.2 Mobile app (`src/Accommodation.Mobile/Components/Pages/`)
+
+Shell: bottom tabs on phones, rail on tablets, sidebar on desktop (`Components/Layout/MainLayout.razor`,
+`NavMenu.razor`). Offline banner, toasts, FAB, bottom sheets in `Components/Shared/`.
+
+| Route | Page file | Permission | Content |
+|---|---|---|---|
+| `/login`, `/forgot-password` | `Account/Login.razor`, `Account/ForgotPassword.razor` | anonymous | Sign-in, MFA, tokens in SecureStorage |
+| `/` | `Home.razor` | signed in | KPIs, assigned work, sync state |
+| `/inventory` | `Inventory/Buildings.razor` | `Inventory.View` | Buildings in scope (cached in SQLite) |
+| `/inventory/buildings/{BuildingId}` | `Inventory/Floors.razor` | `Inventory.View` | Floors |
+| `/inventory/floors/{FloorId}` | `Inventory/Rooms.razor` | `Inventory.View` | Rooms with derived state |
+| `/inventory/rooms/{RoomId}` | `Inventory/RoomInventory.razor` | `Inventory.Edit` | Room-by-room count: observed state, worker found, note, photos; queued for sync |
+| `/maintenance`, `/maintenance/{Id}`, `/maintenance/new` | `Maintenance/MaintenanceList.razor`, `MaintenanceDetail.razor`, `NewMaintenance.razor` | `Maintenance.View` / `Maintenance.Edit` | "Assigned to me" list, status changes, camera photos |
+| `/maintenance/preventive/{Id}` | `Maintenance/PreventiveDetail.razor` | `Maintenance.View` | Visit checklist, start / complete / skip |
+| `/scan` | `Scan.razor` (+ `ScanPage.xaml`) | `Maintenance.View` | Room QR scan → room → new request or inventory |
+| `/more`, `/more/sync`, `/more/reports` | `More/More.razor`, `SyncStatus.razor`, `Reports.razor` | signed in / `Reports.Export` | Language (EN/AR, RTL), theme, Hijri, sync queue, report download |
+
+---
+
+## 5. Roles and permissions matrix (as seeded)
+
+Source: `src/Accommodation.Api/Data/Seeding/DbSeeder.cs` (`SeedPermissionsAsync`, `SeedRolesAsync`) and
+`src/Accommodation.Contracts/Features.cs`. The catalogue is `Features.All × {View, Edit, Delete, Export}` plus
+`Workers.ViewSensitive`. System roles are kept in step with the catalogue at start-up (new permissions are added,
+nothing is removed); custom roles are managed under Administration › Roles. A user may hold several roles; the
+effective permission set is the union. Building scope is per user (`AllBuildings` or `UserBuildings`), not per role.
+
+| Feature | Administrator | Camp Manager | Technician | Inventory Clerk |
+|---|---|---|---|---|
+| Dashboard | * | View, Edit, Export | View | View |
+| Inventory | * | View, Edit, Export | View | View, Edit, Export |
+| Beds | * | View, Edit, Export | View | View, Edit |
+| Workers | * | View, Edit, Export, **ViewSensitive** | — | View |
+| Maintenance | * | View, Edit, Export | View, Edit | View, Edit |
+| Assets | * | View, Edit, Export | View | — |
+| Movements | * | View, Edit, Export | — | — |
+| Contracts | * | View, Edit, Export | — | — |
+| Reports | * | View, Export | View, Export | View, Export |
+| AccessControl | * | View, Edit, Export | — | — |
+| Users | * | — | — | — |
+| Roles | * | — | — | — |
+| Settings | * | — | — | — |
+| Delete (any feature) | * | — | — | — |
+
+`*` = `GrantsAllPermissions`, emitted as the single `*` permission claim. Administrators are the only users who
+can grant the Administrator role, and a scoped user administrator can only grant buildings inside their own scope
+(`AdminUserEndpoints.cs`). `Workers.ViewSensitive` unmasks national ID / Iqama in JSON and in reports; everyone
+else sees a masked value.
+
+---
+
+## 6. Approval workflows
+
+Rules live in `src/Accommodation.Api/Infrastructure/MovementService.cs`; switches in `SystemSettings`
+(Administration › Settings). Every write runs in one **serializable** transaction with retry on deadlock, and the
+filtered unique index on `Beds.WorkerId` backs "one bed per worker" at the database.
+
+### 6.1 Single movement: request → approval → execution
+
+```mermaid
+sequenceDiagram
+    actor R as Requester (Movements.Edit)
+    participant API as POST api/movements
+    participant MS as MovementService
+    participant DB as SQL Server (serializable tx)
+    participant N as NotificationService
+    participant AC as AccessControlService
+    actor A as Approver (Movements.Edit, not the requester)
+
+    R->>API: RequestMovementRequest (type, worker, toBed, reason, exceptionReason)
+    API->>MS: RequestAsync
+    MS->>DB: load worker, current bed, target bed (tracked)
+    MS->>MS: LoadAndCheck: scope, bed free, worker has no other bed, contract capacity
+    alt settings require approval for this type, or over-contract exception
+        MS->>DB: insert Movement(Requested, RequiresApproval = true)
+        MS->>N: MovementApprovalRequested → approvers in the building (not the requester)
+        A->>API: POST api/movements/{id}/approve (note)
+        API->>MS: ApproveAsync
+        MS->>MS: 403 if approver == requester (self-approval)
+        MS->>MS: LoadAndCheck again (409 if the bed or worker changed since the request)
+        MS->>DB: apply beds, Movement(Executed)
+        MS->>AC: OnMovementExecuted → queue Grant / Revoke commands
+        MS->>N: MovementDecided → requester
+    else no approval needed
+        MS->>DB: apply beds, Movement(Executed)
+        MS->>AC: OnMovementExecuted → queue Grant / Revoke commands
+    end
+    MS-->>R: MovementDto with the full trail
+```
+
+What "apply" does per type (`ApplyAsync`):
+
+| Type | Beds | Worker | Access commands |
+|---|---|---|---|
+| Reservation | target → Reserved for the worker until `ReservedUntil` (default now + `ReservationExpiryHours`, 48 h) | — | — |
+| CheckIn | target → Occupied; any other bed held for the worker is released | `CheckedInAt`, `IsActive = true` | Grant at the target building |
+| Transfer | current → Available (or keeps UnderMaintenance / OutOfService), target → Occupied | — | Revoke at the old building and Grant at the new one when the building changes |
+| CheckOut | current → Available | `CheckedInAt = null` | Revoke |
+| MoveOut | current released, other reservations released | `IsActive = false` | Revoke |
+
+Both locations are stored as text snapshots (`FromLocation`, `ToLocation`, e.g. `B1 / 105 / A`) so the history
+survives later changes to the estate. Key and card handover and the check-out inspection are recorded on the movement.
+
+### 6.2 Movement states
+
+```mermaid
+stateDiagram-v2
+    [*] --> Requested : request, approval required
+    [*] --> Executed : request, no approval required
+    Requested --> Approved : approve (not by requester)
+    Approved --> Executed : beds applied in the same transaction
+    Requested --> Rejected : reject (note)
+    Requested --> Cancelled : requester withdraws
+    Executed --> Cancelled : reservation released by hand
+    Executed --> Expired : reservation lapsed (MovementScheduler, every 10 min)
+    Rejected --> [*]
+    Cancelled --> [*]
+    Expired --> [*]
+    Executed --> [*] : corrected only by a new movement
+```
+
+### 6.3 Bulk check-in and transfer
+
+`POST api/movements/bulk` (≤ 200 items, each worker and bed at most once). Every item is validated first
+(`BuildAsync`), with per-item errors returned as `Items[i]` validation problems; nothing is written if any item
+fails. If any item needs approval, the whole batch waits (`RequiresApproval` on all, one `BatchId`, one
+notification per approver); otherwise all are executed in one transaction. Approval is per movement
+(`/approve` on each), so an approver can still reject one line of a batch.
+
+### 6.4 Reservation expiry
+
+```mermaid
+sequenceDiagram
+    participant S as MovementScheduler (10 min)
+    participant MS as MovementService.ExpireReservationsAsync
+    participant DB as SQL Server
+    participant N as NotificationService
+    S->>MS: now
+    MS->>DB: beds Reserved with ReservedUntil < now
+    loop each bed
+        MS->>DB: reservation movement → Expired ("Reservation expired")
+        MS->>N: ReservationExpired → requester
+        MS->>DB: bed → Available (ReservedForWorkerId, ReservedUntil cleared)
+    end
+```
+
+The `NotificationDispatcher` sweep also warns about reservations that are about to expire (`ReservationExpiring`).
+A worker who checks in elsewhere gives up any reservation still held for them.
+
+### 6.5 Over-contract policy
+
+`ContractService.CapacityAsync` compares the employer's contracted beds in force today with the beds its workers
+occupy or hold (reservations count). For a Reservation or CheckIn that would exceed the contract:
+
+| `OverContractPolicy` (Settings) | Behaviour |
+|---|---|
+| `Warn` (default) | Allowed as an exception: `ExceptionReason` is required, `OverContract = true`, and the movement always goes through approval regardless of the type switches. |
+| `Block` | Refused with 409 until the employer's contracted beds are raised. |
+
+`GET api/movements/capacity/{employerId}` lets the clients show the warning before the request is sent
+(`Movements/MovementDialog.razor`). The contract expiry warning window (`ContractExpiryWarningDays`, default 60)
+drives `GET api/contracts/expiring`, the dashboard's "contracts nearing expiry" and the daily notification sweep.
+
+### 6.6 Maintenance and inventory workflows (for completeness)
+
+* Corrective request: `New → Assigned → InProgress → Completed`, with `OnHold` and `Cancelled`; 409 on an invalid
+  transition. `AffectsBedAvailability` moves the bed to Under Maintenance on creation and releases it on completion
+  or cancellation, which changes operational capacity immediately. An open request against an asset holds the asset
+  `UnderMaintenance`.
+* Preventive visit: `Scheduled → InProgress → Completed | Skipped`; completing or skipping materialises the next
+  occurrence from the plan's frequency and interval, skipping slots already in the past.
+* Inventory count: lines with a discrepancy are resolved by the office (`Confirmed` applies the observed state,
+  `Dismissed` keeps the system, `RaiseMaintenance` opens a linked request); the report is `Resolved` once every
+  discrepancy line has an action.
+
+---
+
+## 7. Integration plan
+
+### 7.1 E-mail
+
+`src/Accommodation.Api/Infrastructure/Email.cs`: `IEmailSender` with one implementation, `SmtpEmailSender`
+(BCL `SmtpClient`). With no `Email:Host` configured it writes `.eml` files to `Email:PickupDirectory`
+(`App_Data/mail`), which is what development and the test host use. The SMTP password belongs in user-secrets or
+an environment variable (`Email:Password`), never in `appsettings`. Delivery failures throw and are retried by the
+dispatcher with backoff (1 min, 5 min, 15 min, then hourly). Used by in-app notification copies and by scheduled
+report delivery (`ReportScheduleRunner`, attachment per run, subject prefixed `[CPC Accommodation]`).
+
+Remaining: production SMTP host, port, TLS, sender address and credentials; the password-reset mail
+(`api/auth/forgot-password` is a neutral 200 today).
+
+### 7.2 Access-control platform
+
+Contract (`src/Accommodation.Api/Infrastructure/AccessControlProviders.cs`):
+
+```csharp
+public interface IAccessControlProvider
+{
+    Task<string> GrantAsync(AccessCredentialRequest request, CancellationToken ct);   // returns the platform reference
+    Task<string> RevokeAsync(AccessCredentialRequest request, CancellationToken ct);
+    Task<IReadOnlyList<ExternalCredential>> ListAsync(string groupCode, CancellationToken ct); // for reconciliation
+}
+public sealed record AccessCredentialRequest(Guid CommandId, string EmployeeNumber, string WorkerName, string GroupCode, string? GroupExternalId, string? BuildingCode);
+public sealed record ExternalCredential(string EmployeeNumber, string GroupCode);
+```
+
+`CommandId` is the idempotency key: implementations must be safe to call again with the same id, because the
+dispatcher retries. Biometric data never passes through this interface; enrolment and storage stay in the platform.
+
+Implementations:
+
+* `StubAccessControlProvider` — in-memory; records calls, can be told to fail; used by tests and demos
+  (`AccessControl:UseStub`).
+* `HttpAccessControlProvider` — skeleton JSON client to be adapted to the confirmed vendor:
+  `POST {base}/credentials/grant`, `POST {base}/credentials/revoke`, `GET {base}/credentials?group=`; API key as a
+  bearer token from `AccessControl:ApiKey` (user-secrets). Non-2xx throws, which the dispatcher turns into a retry.
+
+Flow (`src/Accommodation.Api/Infrastructure/AccessControlService.cs`):
+
+1. **Queue inside the movement transaction.** `OnMovementExecutedAsync` writes `AccessCommands` rows: Grant on
+   check-in, Revoke + Grant on a transfer between buildings, Revoke on check-out and move-out. One door group per
+   building (`AccessGroups`, created on first use); restricted groups are managed separately. An open command of
+   the same kind for the same worker and group is not queued twice.
+2. **Dispatch** (`AccessControlDispatcher`, every minute, mode `Api` only): sends due commands through the provider;
+   success → `Confirmed` with the platform reference; failure → `Attempts++`, `NextAttemptAt = now + backoff`
+   (1 min, 5 min, 15 min, 1 h, then 4 h), `Failed` after the limit. Operators can `retry`, `complete` by hand or
+   `cancel` from Access control › Commands.
+3. **Daily sweep**: workers still housed under an employer contract that has ended, with no other contract in
+   force, get a Revoke (`Trigger = ContractExpired`, one per worker and contract via `DedupeKey`).
+4. **Daily reconciliation**: `ListAsync` per building group is compared with the beds' occupants; a credential
+   whose holder no longer lives there gets a Revoke, an occupant without one gets a Grant
+   (`Trigger = Reconciliation`).
+5. **Manual fallback** (mode `Manual`, the default until the vendor is confirmed): nothing is sent; commands stay
+   `Pending` and the `access-control-daily` report (`Reports/Builders/AccessControlDailyReportBuilder.cs`) lists
+   the day's grants and revokes for the security desk, who confirm each with `POST .../commands/{id}/complete`
+   (status `ManuallyCompleted`, with their name and note). This report can be scheduled by e-mail like any other.
+
+Remaining: vendor and licence confirmation, the real request/response mapping in `HttpAccessControlProvider`,
+mapping of `AccessGroups.ExternalId`, and a connectivity check for the summary's `ProviderAvailable`.
+
+### 7.3 Notifications
+
+`src/Accommodation.Api/Infrastructure/NotificationService.cs` creates in-app rows (and queues the e-mail copy when
+the user has `EmailNotifications` on) for: request assigned to a technician, request overdue, movement approval
+requested (approvers in the building, not the requester), movement decided (requester), reservation expiring and
+expired, contract expiring (`Contracts.View` holders, once per end date) and expired, preventive visit overdue,
+scheduled report delivered. Dedupe keys make the sweeps idempotent. The web app shows the bell and `/notifications`;
+e-mail links are made absolute with `Notifications:OfficeBaseUrl`.
+
+### 7.4 Not in scope of the initial release (per the prompt)
+
+Billing and ZATCA, spare-parts inventory and purchasing, employer portal, automated HR integration, additional
+access-control platforms, formal inspection rounds. The design keeps the seams for them (employer and worker
+entities, `IAccessControlProvider`, the report catalogue) but none is started.
+
+---
+
+## 8. Migration plan
+
+### 8.1 Templates
+
+One XLSX template per dataset, generated by `src/Accommodation.Api/Infrastructure/Import/ImportTemplates.cs` and
+downloadable from the web pages `Admin/DataMigration.razor` (all datasets) and `Workers/WorkerImport.razor`
+(workers only). Shared DTOs: `src/Accommodation.Contracts/Import/ImportContracts.cs`.
+
+| Dataset | Sheet columns (summary) | Target tables |
+|---|---|---|
+| Accommodation structure | Site code/name/city; building code/name; floor number/name; room number, type, capacity; bed code | `Sites`, `Buildings`, `Floors`, `Rooms`, `Beds` (room `QrToken` generated) |
+| Employers and contracts | Employer code/name; contract number, start, end, contracted beds, allocated building codes | `Employers`, `EmployerContracts`, `ContractBuilding` |
+| Workers and current assignments | Employee number, full name, nationality, national ID / Iqama, phone, employer code, expected check-out, building / room / bed of the current bed | `Workers`, `Beds.WorkerId` (+ an executed `CheckIn` movement with reason "Migrated from Excel"; no access-control command is queued, the daily reconciliation covers migrated occupants) |
+| Assets | Tag, name, category, serial, manufacturer, model, purchase date and cost, warranty end, building / room / bed, status | `Assets` |
+| Open maintenance requests | Building / room / bed, category, priority, description, reported at, due at, technician employee number, cost | `MaintenanceRequests` + first `MaintenanceEvent` |
+
+### 8.2 Import rules (`Infrastructure/Import/ImportService.cs`, `Endpoints/ImportEndpoints.cs`)
+
+* `POST api/import/{dataset}` in dry-run mode parses the file and returns per-row results (row number, key,
+  outcome and messages) and a **reconciliation of counts by building** (by employer for contracts) — so the trial can be
+  compared with the source system before cutover. The dry run applies the rows inside a transaction and rolls it back,
+  so database constraints are checked too; nothing is written.
+* The real run applies the same file in **one transaction**; any row error rolls everything back and returns the
+  same per-row report.
+* Workers: a national ID / Iqama that appears twice in the file, or already exists in the database, is **rejected**
+  (duplicate-ID rule); an employee number that already exists **links** to the existing worker (master data updated,
+  no duplicate row) rather than creating a second one. `POST`/`PUT api/workers` enforce the same national-ID
+  uniqueness (409). Housing a worker counts against the employer's contracted beds exactly like a check-in, so
+  employers and contracts are imported before workers.
+* Lookups are by business code (building code, room number, bed code, employer code, employee number), never by GUID.
+* Required permission: the Edit permission of the dataset's feature (`Settings.Edit` for the structure, `Contracts.Edit`,
+  `Workers.Edit`, `Assets.Edit`, `Maintenance.Edit`); rows for buildings outside the caller's scope are rejected.
+
+### 8.3 Trial migration and cutover checklist
+
+1. Agree the source extracts and their formats (see Open decisions) and fill the five templates from them.
+2. Load the **test environment** (`test-db` / `test-api` launch profiles locally, or the staging site) in order:
+   structure → employers and contracts → workers and assignments → assets → open requests.
+3. For each dataset run the dry run, fix the file until it has zero errors, then run for real.
+4. **Reconcile counts by building**: beds per state, workers housed per building and per employer, contracted vs
+   occupied per employer, open requests per building — against the source system and against
+   `GET api/dashboard/summary` and the `occupancy`, `workers`, `contracts` and `maintenance` reports.
+5. Walk the bed map of two buildings room by room with the camp team; run one mobile inventory count per building
+   and resolve the discrepancies — the result is the first acceptance of the migrated data.
+6. Freeze movements in the old process; take the final extracts; repeat steps 3–4 on the production database
+   (`Seed:DemoData` off, `Seed:Enabled` on for the first administrator only, then off).
+7. Print the room QR labels (`/inventory/{id}/qr-labels`) and distribute; create users, roles and building
+   access; set Administration › Settings (approvals, reservation hours, over-contract policy, access-control mode).
+8. Back up the database and the attachments folder; test the restore on the test server; go live.
+
+---
+
+## 9. Phased implementation plan
+
+| Phase | Scope | Status |
+|---|---|---|
+| 0 — Foundations | Solution layout, Contracts, EF Core model and migrations, seeder, JWT + refresh + admin MFA, permission policies, building scope, problem details, idempotency, audit interceptor and log, health endpoints, deployment templates | **Delivered** |
+| 1 — Inventory and maintenance (field first) | Site → bed hierarchy with five states, bed map, mobile inventory count with offline cache and sync, discrepancy resolution, corrective maintenance with photos, technician assignment, statuses, overdue, repair cost, QR scan | **Delivered** |
+| 2 — Workers, employers, contracts | Worker and employer master data, masking of identity data, contracts with bed limits and expiry window, capacity arithmetic | **Delivered** |
+| 3 — Movements | Reservation with expiry, check-in, transfer, check-out, move-out; configurable approvals, no self-approval, over-contract policy, bulk movements, key/card handover, check-out inspection, full history | **Delivered** |
+| 4 — Reports and dashboard | 12 indicators, operational capacity and contractual gap, 11 reports in PDF/XLSX/CSV, scheduled e-mail delivery | **Delivered** |
+| 5 — Preventive maintenance and assets | Plans, occurrences, checklists, hourly scheduler, asset register with automatic UnderMaintenance | **Delivered** |
+| 6 — Notifications | In-app inbox and e-mail copies, sweeps for overdue/expiring conditions, user preference | **Delivered** |
+| 7 — Access control | Provider abstraction, command log, dispatcher with backoff, contract-expiry revokes, daily reconciliation, manual fallback report, groups | **Delivered** (stub provider; vendor client is a skeleton) |
+| 8 — Excel import and migration | Five templates, dry run with per-row results and reconciliation by building, transactional run, duplicate national ID rejection, linking of existing employee numbers, web pages, tests | **Delivered** |
+| 9 — Production readiness | Production SMTP settings and sender; password-reset mail; real MFA code delivery (the API accepts any 6-digit code today); real access-control vendor contract in `HttpAccessControlProvider`; Arabic shaping for PDF (XLSX/CSV already carry Arabic); font resolver for Linux hosting; hardening of rate limits | Not started |
+| 10 — Mobile distribution | Target platforms confirmed; signing; store or MDM distribution (Android APK/AAB via MDM or Play private channel; iOS via Apple Business Manager / TestFlight; Windows MSIX if wanted); API base URL per environment; crash and update strategy | Not started |
+| 11 — UAT and go-live | Run T01–T16 on the staging site with the migrated trial data; training; cutover checklist (section 8.3); daily backups and tested restore; separate test and production environments | Not started |
+
+Items outside the initial release (billing/ZATCA, spare parts, employer portal, HR integration, more access-control
+platforms, inspection rounds) are not scheduled.
+
+### 9.1 Gaps against the functional scope found while writing this document
+
+These are requirements in the prompt that the code does not implement yet and that are not part of the import
+change; they should be planned into phase 9 or deferred explicitly:
+
+* **Accommodation setup through the UI/API.** There are no endpoints to create or edit sites, buildings, floors,
+  rooms or beds (bulk bed creation included); the hierarchy comes from the seeder and from the
+  structure import. Room types and capacity exist in the model.
+* **Bed recommendations** (by employer, worker category, shift, filling existing rooms first) — not implemented;
+  `Shared/BedSelector.razor` lists free beds only.
+* **Worker identity expiry date, documents and configurable expiry alerts** — `Workers` has no ID expiry date or
+  document store, and the notification sweep has no ID-expiry trigger.
+* **Worker lookup by identity number or bed code** — `GET api/workers` searches name and employee number only.
+* **Employer contacts** — `Employers` has code and name only.
+* **Dashboard filters by site and employer** — the summary filters by building only (the demo estate has one site).
+* **Occupancy-rate denominator** — implemented as operational capacity (section 10); to be confirmed.
+
+---
+
+## 10. Open decisions
+
+| # | Decision | Current position in the code | Needed from |
+|---|---|---|---|
+| 1 | **Access-control vendor and API licence** | Mode `Manual` by default; `HttpAccessControlProvider` assumes `credentials/grant`, `credentials/revoke`, `credentials?group=` with a bearer API key. The daily manual report is the fallback. | CPC security / vendor: platform name, API availability and licence cost, group model, whether the API is idempotent by reference |
+| 2 | **Hosting** | IIS in-process or Kestrel behind a reverse proxy; SQL Server; sticky sessions needed for Blazor Server with more than one web node; attachments on a shared folder. `deploy/` has publish script and templates. | CPC IT: on-premises vs cloud, SQL Server edition, certificates, backup tooling, who runs migrations |
+| 3 | **Approval authorities** | Approval is per movement type (five switches) and granted to anyone with `Movements.Edit` other than the requester; over-contract exceptions always need approval. No approval limits by amount, employer or building. | Camp management: who approves what, whether approvals should be a separate permission or role, escalation and SLA |
+| 4 | **Existing data formats** | Five XLSX templates (section 8); lookups by business codes. | Data owners: current source (spreadsheets, HR export, access-control export), identity formats (national ID vs Iqama, 10 digits), employee-number uniqueness across employers |
+| 5 | **Expected user volumes** | Designed for one company, several buildings, > 3,000 beds; 200-item bulk batches; Blazor Server circuits hold server memory per open tab. | CPC: concurrent office users, number of field devices, number of technicians, peak check-in days |
+| 6 | **.NET MAUI scope and distribution** | Android, iOS, Mac Catalyst and Windows targets build; scope is inventory, maintenance, preventive visits, scanning, reports. No store or MDM path chosen; API URL in `AppConfig.cs`. | CPC: device fleet (Android-only?), MDM in use, whether movements (check-in by scan) belong on mobile, offline duration |
+| 7 | **Occupancy-rate denominator** | Occupied ÷ operational capacity (total − under maintenance − out of service), rounded to 0.1 %. | Confirm, or switch to total beds / contracted beds |
+| 8 | **MFA delivery** | Challenge flow exists; any 6-digit code is accepted in this phase. | Choose authenticator app (TOTP), SMS or e-mail OTP |
+| 9 | **Arabic PDF** | MigraDoc does not shape Arabic; PDF text is Latin only, XLSX/CSV carry Arabic. | Accept for release, or add a shaping layer / alternative PDF engine |
+| 10 | **Hijri display** | Optional secondary line in both clients (Umm al-Qura). | Default on or off per user |
