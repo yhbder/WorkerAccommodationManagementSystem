@@ -115,6 +115,9 @@ public static class MaintenanceEndpoints
         if (request.Description.Length > 2000)
             throw ApiProblemException.Validation(nameof(request.Description), "Description must be at most 2000 characters.");
 
+        // The bed row is locked before it is read, so a hold never lands on a bed a check-in is taking at the same time.
+        return await db.WithLockedBedsAsync(_ => Task.FromResult<IEnumerable<Guid>?>(request.BedId is { } lockBed ? [lockBed] : null), async _ =>
+        {
         var building = await scope.EnsureAsync(request.BuildingId, ct);
         Room? room = null;
         Bed? bed = null;
@@ -156,6 +159,7 @@ public static class MaintenanceEndpoints
         mr.Building = building; mr.Room = room; mr.Bed = bed; mr.Asset = asset;
         var photos = await db.Attachments.AsNoTracking().Where(a => a.EntityType == AttachmentEntity && a.EntityId == mr.Id).ToListAsync(ct);
         return Results.Created($"/api/maintenance/{mr.Id}", mr.ToDto(photos, storage, now));
+        }, ct);
     }
 
     private static async Task<IResult> ChangeStatusAsync(Guid id, ChangeMaintenanceStatusRequest request, HttpContext http, AppDbContext db,
@@ -170,6 +174,14 @@ public static class MaintenanceEndpoints
             r.Events.Add(e);
         }
 
+        // Completing or cancelling releases the bed hold: the bed row is locked first, so the release sees the bed as a
+        // check-in or check-out that ran meanwhile left it, instead of overwriting it with a stale copy.
+        return await db.WithLockedBedsAsync(async c =>
+        {
+            var heldBed = await db.MaintenanceRequests.AsNoTracking().Where(r => r.Id == id && r.AffectsBedAvailability).Select(r => r.BedId).FirstOrDefaultAsync(c);
+            return heldBed is { } b ? [b] : null;
+        }, async _ =>
+        {
         var mr = await db.MaintenanceRequests
             .Include(r => r.Building).Include(r => r.Room).Include(r => r.Bed).Include(r => r.Technician).Include(r => r.Events).Include(r => r.Asset)
             .FirstOrDefaultAsync(r => r.Id == id, ct);
@@ -240,6 +252,7 @@ public static class MaintenanceEndpoints
 
         var photos = await db.Attachments.AsNoTracking().Where(a => a.EntityType == AttachmentEntity && a.EntityId == mr.Id).OrderBy(a => a.UploadedAt).ToListAsync(ct);
         return Results.Ok(mr.ToDto(photos, storage, now));
+        }, ct);
     }
 
     private static MaintenanceStatus[] Allowed(MaintenanceStatus from) => from switch

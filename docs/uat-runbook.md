@@ -171,17 +171,17 @@ national ID (Camp Manager or Administrator sees the unmasked value).
    "This national ID appears twice in the file."; row (c) status **Linked [رُبط]**. **Reconciliation by group** shows
    the building of row (a) with Created = 1 (unit "Housed workers" when a bed was given). **Run import** is disabled
    (hover: "Check the file first; the import runs only for a file that passed without errors.").
-4. Remove row (b). Add row (d): a new employee number whose National ID equals the existing worker's national ID.
+4. Remove rows (b) and (c): a row that still carries the existing worker's own national ID turns the duplicate into an in-file one ("This national ID appears twice in the file."). Add row (d): a new employee number whose National ID equals the existing worker's national ID.
    **Choose the .xlsx file** → **Check file**.
    *Expected:* row (d) **Error** with "National ID already belongs to employee &lt;number&gt;."; nothing written.
 5. Leave row (d) in and try to run: *Expected:* **Run import** stays disabled; the worker count on `/workers` is
    unchanged.
-6. Remove row (d) so only (a) and (c) remain. **Check file**. *Expected:* blue banner "The file is valid. Nothing was
+6. Remove row (d) and put row (c) back so only (a) and (c) remain. **Check file**. *Expected:* blue banner "The file is valid. Nothing was
    written; review the counts, then run the import."; tiles Created = 1, Linked = 1, Error = 0.
 7. Press **Run import [تشغيل الاستيراد]**; the confirmation reads "This will create 1 record(s) and update or link 1.
    Continue?" → **Run import**.
    *Expected:* green banner "Import done: 1 created, 1 updated or linked." and the same toast. On `/workers` the count
-   is +1; searching the existing employee number shows the new Phone; the new worker shows the bed given in the file
+   is +1; search the existing employee number and open its pencil (**Edit worker**): **Phone** shows the new value (the list has no Phone column); the new worker shows the bed given in the file
    (or **No bed**).
 8. Single-worker rule: on `/workers` press **New worker [عامل جديد]**, fill Employee number, Full name, Employer and
    the **National ID / Iqama [الهوية / الإقامة]** of an existing worker → **Save**.
@@ -225,7 +225,7 @@ administrator EMP0002 approves.
    *Expected:* toast "Contract saved"; the row's **Gap** reads 0 and the KPI **Contractual gap** drops accordingly.
 3. Sign in as EMP3001. **Movements [الحركات]** (`/movements`) → **New movement [حركة جديدة]**. In **Worker** type the
    name or employee number of the bed-less worker and pick them. **Type** = **Check-in [تسجيل دخول]**.
-   *Expected:* a yellow alert under the type: "&lt;employer&gt;: Contracted beds n · Occupied n · Reserved n · Free
+   *Expected:* a yellow alert under **Target bed**: "&lt;employer&gt;: Contracted beds n · Occupied n · Reserved n · Free
    contracted beds 0" and the text "The employer has no contracted bed left. The movement is allowed as an exception:
    give a reason; it will need approval." A field **Exception reason [سبب الاستثناء]** appears. The **Check-in** button
    is disabled until a bed is chosen and a reason is typed.
@@ -247,7 +247,7 @@ administrator EMP0002 approves.
    "Employer has no contracted bed left" to any direct attempt.)
 8. Bulk path: **Bulk check-in / transfer [تسكين / نقل جماعي]** with a worker of that employer → **Check-in (1)**.
    *Expected:* under Warn the dialog shows the per-worker error and the **Exception reason** field; under Block the
-   error names the employer's contracted beds and nothing is written.
+   error names the employer's contracted beds and nothing is written (the **Exception reason** field is still offered, but a reason does not help under Block).
 9. Reset: set the policy back to **Warn**, restore the contract's **Contracted beds**, and check the extra worker out
    (`/movements` → **New movement** → **Check-out**).
 
@@ -329,8 +329,8 @@ added, see T07). A worker without a bed exists. Note the API's reservation sweep
    under **Target bed**. Press **Reservation**.
    *Expected:* toast "&lt;MV&gt; executed"; the row shows type Reservation, status **Executed**, **To** = the bed's
    location (e.g. `B1 / 105 / A`).
-2. Open `/inventory` → the building → the room card. *Expected:* the bed tile is **Reserved [محجوز]** and shows the
-   worker's name; the **Reserved** tile count at the top went up by one.
+2. Open `/inventory` → the building → the room card. *Expected:* the bed tile is **Reserved [محجوز]** (the tile shows the state only; the
+   worker is named on the movement); the **Reserved** tile count at the top went up by one.
 3. Open the movement row. *Expected:* **Reserved until** shows the chosen time; the footer offers **Cancel
    reservation [إلغاء الحجز]** (do not press it yet).
 4. Check the same worker in elsewhere: **New movement** → pick the worker (a reserved bed is not "their bed", so the
@@ -498,7 +498,7 @@ allowed: a movement is approved by someone other than the user who requested it.
    Approved · EMP0002 · note / Executed · EMP0002; beds moved. EMP3001 receives "&lt;MV2&gt; approved".
 7. Cancel by requester: EMP3001 requests MV3 and presses **Cancel request [إلغاء الطلب]** in its detail.
    *Expected:* toast "Movement cancelled"; status **Cancelled**.
-8. From the Workers page: `/workers` → red person icon (**Deactivate**) on a housed worker → confirm.
+8. From the Workers page, as an administrator (the icon needs Workers.Delete, which the Camp Manager does not hold): `/workers` → red person icon (**Deactivate**) on a housed worker → confirm.
    *Expected (Move-outs ticked):* blue toast "The movement was recorded and is waiting for approval under
    Movements."; the worker stays active and housed until an approver approves the **Move-out** in `/movements`.
 9. Exception reason: see T02 steps 3–4 — an over-contract exception always requires **Exception reason** and always
@@ -600,7 +600,7 @@ reports; Camp Manager EMP3001 or Technician EMP1001 sees the request.
    button **Report another problem**.
 4. Office: sign in as EMP3001, `/maintenance`. *Expected:* the new MR at the top, **Building** = that room, status
    **New**, the description typed; opening it (`/maintenance/{id}`) shows **Reported by** = the name typed (or the
-   anonymous default), the photos and the timeline entry "Request created". Technician EMP1001 sees it once assigned.
+   anonymous default), the photos and the timeline entry "Reported through the room QR code". Technician EMP1001 sees it once assigned (a technician's `/maintenance` list has **Assigned to me** on by default; switch it off to see the whole building).
 5. Validation: submit the form with an empty description. *Expected:* field error, nothing sent. Submit more than 10
    reports within a minute from the same device. *Expected:* "Too many reports from this device; please wait a minute
    and try again."
@@ -694,7 +694,7 @@ completed or skipped (and an hourly safety net keeps exactly one open visit per 
    *Expected:* toast "Plan saved"; the plan row shows **Frequency** Monthly, **Next due** = today, **Technician**, and
    under **Visits** "1 open · 0 completed".
 2. `/maintenance/preventive` (**Preventive visits [الزيارات الوقائية]**). *Expected:* one row for the plan with
-   **Status** **Scheduled [مجدولة]**, **Due** today, **Checklist** 0 / 3. The row was created by the system, not by a
+   **Status** **Scheduled [مجدولة]**, **Due** today 11:00 (visits fall due at 08:00 UTC; created later in the day the row already carries the red **Overdue** mark), **Checklist** 0 / 3. The row was created by the system, not by a
    user.
 3. As EMP1001 open the visit (`/maintenance/preventive/visits/{id}`; with **Assigned to me** on, the list shows it).
    Press **Start visit [بدء الزيارة]** → toast "Visit started", status **In progress**, **Started** time. Tick the
@@ -702,7 +702,7 @@ completed or skipped (and an hourly safety net keeps exactly one open visit per 
    *Expected:* toast "Visit completed"; status **Completed**; **Completed** time and name; **Next due** shown one month
    ahead.
 4. Back on `/maintenance/preventive` (switch **Open only** on). *Expected:* a new **Scheduled** visit for the same plan
-   due one month after the first; the plan row reads "1 open · 1 completed"; the link **Visits of this plan** lists
+   due one month after the first; the plan row reads "1 open · 1 completed"; the visits count link (**1 open · 1 completed**) lists
    both.
 5. Skip path: open the new visit → **Skip visit [تجاوز الزيارة]** → **Reason for skipping** → **Skip visit**.
    *Expected:* toast "Visit skipped"; status **Skipped**; another **Scheduled** visit appears for the following period.
@@ -710,8 +710,8 @@ completed or skipped (and an hourly safety net keeps exactly one open visit per 
    (optional), **Priority**, **Description**, **Affects bed availability** → **Raise a request**.
    *Expected:* toast "Request raised"; the visit shows **Linked request** `MR-…`; the request in `/maintenance` exists
    once (pressing again shows no second request because the card disappears once linked).
-7. Overdue: as EMP3001 edit the plan (`/maintenance/preventive/plans/{id}`), set **Start date** to a week ago → **Save**
-   (toast "Plan saved"; saving reschedules the not-yet-started visit). *Expected:* the open visit now shows **Overdue**
+7. Overdue: as EMP3001 create a second plan (**New plan**, **Start date** a week ago, **Technician** EMP1001) → **Create**
+   (toast "Plan saved"). Editing the start date of a plan that already has a completed or skipped visit does not move its next visit: the next due date follows the last closed visit. *Expected:* the new plan's first visit shows **Overdue**
    in red; within a minute EMP1001's `/notifications` gets "Preventive visit overdue: AC filter cleaning".
 8. Deactivate: on the plan page press **Deactivate plan [إيقاف الخطة]** → confirm ("Deactivate this plan? Its history
    is kept and the scheduled visit is removed."). *Expected:* toast "Plan deactivated"; the open visit is gone; history
@@ -770,8 +770,8 @@ Camp Manager EMP3001 (all buildings) are the subjects. Replace B1/B2 with two st
    lists B1 only; **More** shows "My buildings: B1".
 8. Scoped administration: as EMP0001 create a role "B1 user admin" (`/admin/roles/new`) with **Users** View + Edit
    only; create a user with that role and building access B1 only. Sign in as that user → `/admin/users/new` →
-   **Building access**: *Expected:* the **Access to all buildings** switch is disabled and only B1 can be ticked; the
-   **Administrator** role checkbox is disabled (only administrators grant it); an attempt to grant B2 is refused by the
+   **Building access**: *Expected:* the **Access to all buildings** switch is disabled and only B1 is listed; the
+   **Roles** card appears only when the user also holds Roles View (there the **Administrator** checkbox is disabled; not exercised in the dry run); an attempt to grant B2 is refused by the
    API.
 9. Restore EMP1002's scope if it was changed and remove the temporary role/user.
 
@@ -815,7 +815,7 @@ for every building against the source system (technical design 8.3 step 4).
    nearing expiry** = `/contracts` **Expiring soon**; **Expected check-outs (30 days)** = `/reports` → **Expected
    check-outs** with **Window (days)** 30; **Open maintenance requests** and **Overdue requests** (hint) = `/maintenance`
    with **Status** not Completed/Cancelled and **Overdue only**.
-4. **Site** selector (shown when more than one site exists): pick a site. *Expected:* the **Building** list narrows to
+4. **Site** selector (shown when more than one site exists; the demo estate has one site, so it is hidden): pick a site. *Expected:* the **Building** list narrows to
    that site's buildings and all tiles re-total.
 5. **Employer** selector: pick one employer. *Expected:* **Occupied beds** = that employer's housed workers (compare
    with `/contracts` → people icon **Housed workers**, or `/reports` → **Worker roster** with **Employer code**);
@@ -945,13 +945,13 @@ only.
    **End date** to yesterday → **Save**. On `/access-control` press **Run now [تشغيل الآن]** (runs the dispatcher
    including the daily expiry sweep and reconciliation). *Expected:* toast "Dispatcher ran: pending commands sent,
    expiry sweep and reconciliation done"; one **Revoke** per housed worker of that employer with Trigger **Contract
-   expired [انتهاء العقد]**; the contract row shows **Expired**. Restore the end date afterwards.
-9. Reconciliation: after **Run now** the KPI hint shows "Last reconciliation &lt;time&gt;"; rows with Trigger
+   expired [انتهاء العقد]**; on `/contracts` switch on **Include inactive**: the contract row shows **Expired** (expired contracts leave the default list). Restore the end date afterwards.
+9. Reconciliation: it needs a platform, so the hint "Last reconciliation &lt;time&gt;" under **Completed today** appears only after a **Run now** in **Vendor API** mode (step 10), never in Manual mode; rows with Trigger
    **Reconciliation [مطابقة]** appear only where the platform's view differed from the beds (none expected in Manual
    mode with a consistent estate).
 10. Vendor API mode (stub): `/admin/settings` → **Mode** = **Vendor API [واجهة المورّد]** with **Vendor API base URL**
     empty → **Save**. *Expected on `/access-control`:* the Mode KPI turns red with the hint "API mode but no base
-    URL". Enter a URL and save; create a check-in; wait one minute. *Expected:* the command is sent by the dispatcher
+    URL" (not when `AccessControl:UseStub` is on, as in the dry run: the stub counts as a configured platform). Enter a URL and save; create a check-in; wait one minute. *Expected:* the command is sent by the dispatcher
     and ends **Confirmed** (stub) or **Pending/Failed** with "n attempt(s) so far" and the last error; the circular
     arrow (**Retry**) re-queues it (toast "Command queued for sending"); retries back off 1 min, 5 min, 15 min, 1 h,
     4 h. Switch back to **Manual**.
@@ -997,7 +997,7 @@ changes and movements.
    any session EMP0002 had open is signed out; opening the same link again shows "This reset link is invalid or has
    expired. Request a new one." Sign in with the new password (then set it back through `/admin/users/{EMP0002}` →
    **Set new password** if required).
-3. **Lockout.** `/login` as EMP3001 with a wrong password five times. *Expected:* after the fifth attempt "Too many
+3. **Lockout.** `/login` as EMP3001 with a wrong password five times. *Expected:* the fifth wrong password still answers "Incorrect user or password."; the sixth attempt (and any within 15 minutes) answers "Too many
    wrong passwords: the account is locked for a short while. Try again later or ask your administrator to reset the
    password." (15 minutes). As EMP0001 open `/admin/users/{EMP3001}` → card **Set new password [تعيين كلمة مرور
    جديدة]** → type a new password → **Save** → toast "Password changed" → EMP3001 signs in at once. The user's **Audit
@@ -1022,7 +1022,7 @@ changes and movements.
    on the mobile app an expired account is signed out when its token refreshes.
 8. **Identity data by role.** Sign in as EMP2001 (no **View sensitive data**): `/workers`. *Expected:* the **National
    ID / Iqama** column is masked and the filter bar shows "Masked: you do not hold Workers.ViewSensitive"; the
-   **Documents** button is absent; **Edit worker** shows the masked value with the same note; the **Worker roster**
+   **Documents** button is absent (and the pencil: the Inventory Clerk holds no Workers.Edit, so the masked value in **Edit worker** is only seen by an editor without View sensitive data); the **Worker roster**
    report (`/reports`) is masked too. As EMP3001: full national IDs, the **Documents [المستندات]** icon opens the
    dialog with **Upload a document** (PDF or image, 10 MB), **Download** and **Delete**; a document uploaded here is
    served through the API only (its URL is not under `/files`).
@@ -1074,9 +1074,9 @@ Dark) and the switch **Show Hijri dates** (hint shows today's Hijri date).
 | B9 | `/movements` and its three dialogs | Types, statuses, handover/inspection labels, over-contract warning text, self-approval hint | | |
 | B10 | `/contracts` | KPIs, "n days left", Housed workers dialog, dates with Hijri | | |
 | B11 | `/access-control`, `/access-control/groups` | Command types, triggers, statuses, "Mark as done" text | | |
-| B12 | `/reports` | Report names and parameter labels; download a PDF while in Arabic: Arabic text shaped and ordered correctly (not reversed or disconnected letters); XLSX/CSV carry Arabic unchanged | | |
+| B12 | `/reports` | Report names and parameter labels; download a PDF while in Arabic: report titles and column headers stay English in this version; Arabic data (worker names, notes) is shaped and ordered correctly (not reversed or disconnected letters); XLSX/CSV carry Arabic unchanged | | |
 | B13 | `/admin/users`, `/admin/roles`, `/admin/audit`, `/admin/settings`, `/admin/migration` | Permission matrix action names; audit action names; settings hints; migration dataset names and row messages | | |
-| B14 | `/notifications`, `/profile` | Titles and bodies readable; "Mark all as read" | | |
+| B14 | `/notifications`, `/profile` | Titles and bodies readable (they are generated by the API in English); "Mark all as read" | | |
 | B15 | Mobile: Home, Inventory, Room count, Maintenance, Scan, More | Bottom tabs mirrored; bottom sheets; offline banner text; Hijri under dates in request detail | | |
 | B16 | Dark theme (web moon/sun icon; mobile Appearance) | Legibility of state colours and badges in dark mode, both languages | | |
 
@@ -1143,9 +1143,25 @@ translation. Status: New → Confirmed → Fixed → Retested (Pass/Fail) → Cl
 
 | ID | T-case / step | Severity | Description (what was done, what happened, what was expected) | Screenshot ref. | Reported by / date | Status |
 |---|---|---|---|---|---|---|
-| D-001 | | | | | | |
-| D-002 | | | | | | |
-| D-003 | | | | | | |
+| D-001 | T04 step 1 | S2 | New movement → Reservation: the **Reserved until** typed into the field was discarded and every reservation fell back to the configured expiry (48 h). Cause: the `datetime-local` input was bound with `@bind:format="yyyy-MM-ddTHH:mm"`, but Blazor's JavaScript sends the value with seconds (`…T14:55:00`), which that format rejects. | — | Dry run, 8 Dec 2026 | Fixed (`src/Accommodation.Web/Components/Pages/Movements/MovementDialog.razor`: format removed); retested, the detail shows the typed time |
+| D-002 | T12 step 4 | S2 | Opening `/admin/users`, `/movements` or `/workers` by URL without the permission redirected to `/access-denied?ReturnUrl=…`, a route without a page: "Page not found" instead of **Access denied**. | — | Dry run, 8 Dec 2026 | Fixed (`src/Accommodation.Web/Components/Pages/AccessDeniedPage.razor` added) |
+| D-003 | T16 step 2 | S3 | The reset page showed "This reset link is invalid or has expired" when the API had refused the new password for policy reasons (no digit). | — | Dry run, 8 Dec 2026 | Fixed (`src/Accommodation.Web/Services/Auth/AccountService.cs`, resource `Reset.PasswordPolicy`); retested |
+| D-004 | T03 step 6, T04 step 6 | S3 | The unread badge on `/notifications` read "After" / "بعد" (resource `New` held the audit label). | — | Dry run, 8 Dec 2026 | Fixed (`SharedResource.resx`, `SharedResource.ar.resx`) |
+| D-005 | T03 step 6 (identity-expiry notifications) | S3 | The notification link `/workers?search=<employee no.>` opened the unfiltered workers list. | — | Dry run, 8 Dec 2026 | Fixed (`Components/Pages/Workers/Workers.razor` reads the `search` query parameter) |
+| D-006 | T15 step 7, T14 step 11, T11 step 10 | S3 | Report parameters showed their raw names `date`, `openOnly`, `includeDisposed`, `reportId` instead of labels. | — | Dry run, 8 Dec 2026 | Fixed (`Param.*` resources, both languages) |
+| D-007 | T16 step 5 | S3 | The permission matrix row for access control read "Feature.AccessControl". | — | Dry run, 8 Dec 2026 | Fixed (resource `Feature.AccessControl`, both languages) |
+| D-008 | T15 step 6 | S3 | The cancel-command confirmation had two buttons both labelled "Cancel". | — | Dry run, 8 Dec 2026 | Fixed (`Components/Pages/AccessControl/AccessCommands.razor`, resource `CancelCommand` = "Cancel the command") |
+| D-009 | B1 (`/reset-password`) | S3 | The two password inputs of the reset page were right-to-left in Arabic (the login inputs stay LTR). | — | Dry run, 8 Dec 2026 | Fixed (`Components/Pages/Account/ResetPassword.razor`: `ltr` class) |
+| D-010 | T04 step 1 | S3 | The **Room** list of the bed picker counts Reserved beds as available ("104 · 2/4 Available" while one of the two is Reserved); a bed reserved for another worker cannot be chosen, so the count is only misleading. | — | Dry run, 8 Dec 2026 | Open – `src/Accommodation.Web/Components/Shared/BedSelector.razor` line 55 counts `Available or Reserved` |
+| D-011 | T15 steps 5–6 | S3 | KPI **Completed today** counts a cancelled command as completed (1 → 2 after step 6). | — | Dry run, 8 Dec 2026 | Open – access-control summary in `src/Accommodation.Api/Endpoints/AccessControlEndpoints.cs`; decide whether Cancelled belongs in the count |
+| D-012 | T08 step 5 | S3 | The batch approval notification reads "1 CheckIn movements await approval" for a single item. | — | Dry run, 8 Dec 2026 | Open – `src/Accommodation.Api/Infrastructure/NotificationService.cs` line 96 |
+| D-013 | T14 step 11 | S3 | The Inventory discrepancies report lists the lines but neither the resolution action, the resolver nor the linked request. | — | Dry run, 8 Dec 2026 | Open – `src/Accommodation.Api/Reports/Builders/InventoryDiscrepanciesReportBuilder.cs` |
+| D-014 | T16 step 9 | S3 | The audit log shows the lock event as the raw name "AccountLocked"; the **What** filter has no "Account locked" and **Record type** offers no Movement, Access command, Contract or Notification entry although such rows exist. | — | Dry run, 8 Dec 2026 | Open – `src/Accommodation.Web/Components/Pages/Admin/AuditLog.razor` and resources |
+| D-015 | T11 step 10 | S3 | The Preventive maintenance report prints the category as "HVAC" where the UI says "Air conditioning". | — | Dry run, 8 Dec 2026 | Open – `src/Accommodation.Api/Reports/Builders/PreventiveMaintenanceReportBuilder.cs` (enum name instead of label) |
+| D-016 | T02 step 8 | S3 | Under the **Block** policy the bulk dialog still offers the **Exception reason** field although the API refuses regardless. | — | Dry run, 8 Dec 2026 | Open – `src/Accommodation.Web/Components/Pages/Movements/BulkMovementDialog.razor` |
+| D-017 | B6, B14 | S3 | Server-generated texts (maintenance timeline such as "Status changed to InProgress", "Bed C set to Under maintenance"; notification titles and bodies) are English in the Arabic UI. | — | Dry run, 8 Dec 2026 | Open – `src/Accommodation.Api/Endpoints/MaintenanceEndpoints.cs` line 231, `Infrastructure/NotificationService.cs`; design decision (texts are stored, not rendered) |
+| D-018 | T14 step 7 | S3 | The **Inventory counts** table on `/inventory` renders nine empty placeholder rows under the single count. | — | Dry run, 8 Dec 2026 | Open – `src/Accommodation.Web/Components/Pages/Inventory/Buildings.razor` (QuickGrid with `ItemsPerPage = 10`) |
+| D-019 | T04 step 2 | S3 | A Reserved bed tile does not name the worker the bed is held for (`BedDto` carries no reserved-for name); the runbook wording was adjusted meanwhile. | — | Dry run, 8 Dec 2026 | Open – `src/Accommodation.Contracts/Inventory/InventoryContracts.cs` + `src/Accommodation.Api/Endpoints/InventoryEndpoints.cs` + `Components/Pages/Inventory/BuildingDetail.razor` |
 
 Known items to log at the start of UAT (found while writing this runbook from the code):
 
@@ -1154,3 +1170,60 @@ Known items to log at the start of UAT (found while writing this runbook from th
 | D-000a | T05 step 5, T04 step 6, T07 step 4 | S3 | Links to `/movements/{id}` (from the access-command list and from movement notifications) opened "Page not found" | Fixed before UAT (8 Dec 2026): the route opens the Movements page with the movement's detail dialog |
 | D-000b | T03 note | S3 | The dashboard tile "Contracts nearing expiry" and the Contracts page switch "Expiring only" used a fixed 60-day window regardless of the **Contract expiry warning (days)** setting | Fixed before UAT (8 Dec 2026): both follow the setting; the tile shows "Within N days" |
 | D-000c | T15 step 7 | S3 | The reports "Daily access grants and revokes" and "Asset register" had no Arabic name in the Reports list | Fixed before UAT (8 Dec 2026): names and hints added in both languages |
+
+---
+
+## 6. Dry run, 8 December 2026
+
+Executed end to end on one developer machine from the built binaries of commit `7fbc148` plus the fixes listed under
+D-001 to D-009 (API on `https://localhost:7281`, web on `https://localhost:7381`, scratch database `CpcAccommodation_Uat`,
+`Seed:DemoData` on, `Auth:MfaAcceptAnyCode` off so every MFA code and reset link was read from the `.eml` pickup folder,
+`AccessControl:UseStub` on). The first administrator EMP0001 was seeded with a generated password; EMP0002, EMP3001,
+EMP2001, EMP1001 and EMP1002 were created through **Users → New user** (section 1.4), the test users of T12 step 8 and
+T16 step 7 likewise. Buildings `01` and `03` were created in **Estate setup** as T05 asks. Passwords were generated
+for the run and are not recorded. Setting changes between steps of one T-case were made through the Settings page
+except where noted. The API test suite was run after the dry run on `CpcAccommodation_Tests_Uat`, with the same day's row-locking and import-numbering changes (technical design 11.1) present in the tree: 150 passed, 0 failed, 2 min 42 s.
+
+### 6.1 Results per T-case
+
+| Test | Result | Notes |
+|---|---|---|
+| T01 | Pass | Steps 3–9 as expected once step 4 was corrected (a file that still contains row (c) reports the in-file duplicate first). `/workers` 49 → 50; audit shows the Created and the Changed (Phone) entries. |
+| T02 | Pass | Warn: yellow alert, exception reason required, MV-2026-0052 waited for approval; self-approval refused; approved by EMP0002 after the bed was free again (see T06); Block refuses with the red alert, also in the bulk dialog; Warn in the bulk dialog asked for the reason and queued the batch. Policy flips between steps 7 and 8 were made through `PUT api/settings` instead of the Settings page. |
+| T03 | Pass | KPI and badge for DLT (45 days left), filter, Housed workers dialog (14 = 14/24), dashboard tile 1, notification and its `.eml` copy, XLSX report with the window of 60 days. The "Change the setting to 10" note was not exercised. |
+| T04 | Pass after D-001 | Reservation, bed map (tile shows the state only, D-019), check-in elsewhere released the hold, second reservation refused, expiry by the sweep (Expired, "Reservation expired", notification + e-mail), manual cancellation, default expiry of 1 h. **Reserved until** was discarded until D-001 was fixed. |
+| T05 | Pass | Check-in 01/105/A, transfer to 03/210/C executed (approvals off), both bed maps, history dialog and `GET api/workers/{id}/movements`, Grant ACC-01 / Revoke ACC-01 + Grant ACC-03 with triggers, groups auto-created, Movements PDF. |
+| T06 | Pass | Steps 1–2 exercised with two simultaneous API requests from EMP0001 and EMP3001 to the same bed (one Executed, one 409 "Bed is occupied") rather than two browser windows; step 3 (type list), step 4 (bulk over-selection), step 5 (stale approval: 409 "Bed is not available … UnderMaintenance" and 409 "Bed is occupied", nothing half-applied), step 6 (Bed audit rows only for executed changes). |
+| T07 | Pass | Transfer waited, pending count, requester's Approve disabled with the hint, both administrators notified and the requester not, reject with note, approve by the second user with the full trail (MV-2026-0052), requester cancel, deactivation of a housed worker recorded as a Move-out awaiting approval (as administrator, see correction), audit. |
+| T08 | Pass | Planned assignment in list order, over-selection blocked, 3 check-ins executed with the badge and three Grants, all-or-nothing batch with one over-contract worker (3 waited together, "3 CheckIn movements await approval"), bulk transfer of 2 with Revoke/Grant, Movements XLSX. |
+| T09 | Pass | Labels page (print CSS hides bar, sidebar and links), public form, receipt MR-2026-0011 with photo, office view, validation, rate limit (the 11th report within a minute answers 429), unknown token. Step 7 (mobile scan) not exercised. |
+| T10 | Pass | Bed Under maintenance; tiles and dashboard moved by one (capacity 34 → 33); assignment with notification; completion by the technician with cost, note and photo restored everything; cancellation and the public-form flag release the bed; occupancy PDF matches the dashboard. Mobile part of step 5 not exercised. |
+| T11 | Pass | First visit created on the start date (already Overdue because visits fall due at 08:00 UTC), start/complete with checklist, next visit one month later, skip, raised request linked once, overdue flag + notification (on a fresh plan, see correction), deactivation, XLSX report. Step 9 (mobile) not exercised. |
+| T12 | Pass after D-002 | Scope assigned and audited, sidebar and lists limited to B1, 403 "Building outside your scope" on the B2 URLs, B2 request "not found", B1 request updatable, reports limited to B1, EMP2001 sees B1+B2, scoped administrator: all-buildings switch disabled, B2 grant refused by the API (403). Missing-permission URLs showed "Page not found" until D-002 was fixed. Mobile part of step 7 not exercised. |
+| T13 | Pass | Building figures equal the bed map (40 = 4+26+3+4+3 at the time; capacity 33; 78.8 %), estate figures (82 beds, 22 rooms, contracted 77, gap 27 = contracts KPI, expiring 1, check-outs 4 = report, open/overdue 19/4 = list), employer filter (GLF 13 = 13/13), occupancy XLSX/PDF per building and floor. Step 4 (site selector) not exercised: one site. Step 8 is for the trial migration. |
+| T14 | Partly | Steps 1–6 (device) not exercised: the count of B2/302 was submitted with `POST api/inventory/reports` as EMP2001 with an Idempotency-Key (a replay returned the same report). Steps 7–11 on the web pass: list row, detail, partial resolution ("1 line(s) resolved", "2 · 1 open"), full resolution with a raised request (bed 302/C released), report (D-013 for the missing resolution columns). |
+| T15 | Pass | Command log and groups (new group saved), grant/revoke/grant on check-in/transfer/check-out, Mark as done and Cancel (D-008, D-011), daily PDF, 13 "Contract expired" revokes after Run now (row visible under Include inactive), reconciliation ran in Vendor API mode (stub) with the "Last reconciliation" hint, stub confirmed every command. Retries/back-off not exercised: the stub never fails. |
+| T16 | Pass after D-003 | MFA with the mailed code (wrong code rejected), reset by link (single-use), lockout after five wrong passwords and unlock by **Set new password**, throttling (21st attempt 429), custom role and matrix, two roles on EMP2001, suspension and expiry (423/403 from the API, mapped to the two messages), masked IDs for EMP2001 and the masked roster, audit log with IP, Before/After and `***`, sign-out audited. Step 7's "signed out on its next action" and the mobile token refresh not exercised. |
+| B1–B14, B16 | Pass | Arabic labels match the brackets of this runbook on every screen listed; RTL build, mirrored sidebar, Arabic digits, Hijri line on and off, dark theme, language switch keeps the session and the page. Report titles stay English (B12 corrected); server texts in notifications and timelines are English (D-017). |
+| B15 (mobile) | Not exercised | See 6.3. |
+
+### 6.2 Corrections made to this runbook
+
+* T01 step 4: remove row (c) as well before adding row (d), otherwise the duplicate is reported as an in-file one; step 6 puts (c) back; step 7 reads the new Phone in **Edit worker** (the list has no Phone column).
+* T02 step 3: the over-contract alert sits under **Target bed**, not under the type; step 8: the Exception reason field is still shown under Block.
+* T04 step 2: the Reserved tile shows the state only (the worker is on the movement).
+* T07 step 8: the Deactivate icon needs Workers.Delete, so the step is done as an administrator.
+* T09 step 4: the timeline entry reads "Reported through the room QR code"; a technician's list has **Assigned to me** on by default.
+* T11 step 2: visits fall due at 08:00 UTC, so a plan created later in the day already shows Overdue; step 4: the visits link is the count link; step 7: the overdue check uses a fresh plan because the next due of a plan with history follows the last closed visit.
+* T12 step 8: the Roles card is only shown to a user with Roles View.
+* T13 step 4: the site selector is hidden with one site.
+* T15 step 8: the expired contract is listed under **Include inactive**; step 9: reconciliation (and its hint) only exists in Vendor API mode; step 10: the "no base URL" hint cannot appear with the stub on.
+* T16 step 3: the lockout message appears from the sixth attempt; step 8: the Inventory Clerk has no pencil, the masked Edit worker value needs an editor without View sensitive data.
+* Section 3, B12: report titles and headers are English, Arabic data is shaped; B14: notification texts are English.
+* Section 5: D-001 to D-019 logged; D-001 to D-009 fixed in the web app during the dry run.
+
+### 6.3 Not exercised in the dry run
+
+* Mobile steps (T09 step 7, T10 step 5 offline, T11 step 9, T12 step 7 mobile, T14 steps 1–6, B15): the Windows build of the field app was built, started against the dry-run API (it called `GET api/public/app-version`) and showed its sign-in page, but desktop control of the app was not granted during the run, so nothing was driven on it. Android/iOS were not available.
+* A real SMTP relay (every mail went to the pickup folder) and the access-control vendor platform (the stub answered instead; retries and back-off therefore untested).
+* T06 steps 1–2 with two browser windows (replaced by two simultaneous API requests), T13 step 4 (one site), T13 step 8 and section 4.2 (trial migration), T16 step 7's live-session sign-out, and the "set the window to 10" note of T03.

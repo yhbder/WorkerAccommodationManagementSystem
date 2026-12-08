@@ -136,6 +136,10 @@ else
     private WorkerDocuments? _documents;
     private ConfirmDialog? _confirm;
 
+    /// <summary>Pre-fills the search box from /workers?search=…, the link used by identity-expiry notifications.</summary>
+    [SupplyParameterFromQuery(Name = "search")]
+    public string? SearchQuery { get; set; }
+
     protected override async Task OnInitializedAsync()
     {
         var user = (await AuthState.GetAuthenticationStateAsync()).User;
@@ -146,6 +150,7 @@ else
         _canViewMovements = user.Can(Features.Movements, PermissionAction.View);
         _buildings = await Api.GetMyBuildingsAsync();
         _employers = await Api.GetEmployersAsync();
+        if (!string.IsNullOrWhiteSpace(SearchQuery)) _search = SearchQuery.Trim();
         await LoadAsync();
     }
 

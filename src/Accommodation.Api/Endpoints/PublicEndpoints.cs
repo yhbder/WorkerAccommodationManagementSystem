@@ -57,6 +57,16 @@ public static class PublicEndpoints
     private static async Task<IResult> ReportAsync(string token, PublicIssueRequest request, AppDbContext db, AttachmentStorage storage,
         Microsoft.Extensions.Options.IOptions<PublicFormOptions> options, TimeProvider clock, CancellationToken ct)
     {
+        // A report that puts a bed under maintenance locks that bed row first (see RowLocks).
+        return await db.WithLockedBedsAsync(async c =>
+        {
+            if (string.IsNullOrWhiteSpace(request.BedCode)) return null;
+            var code = request.BedCode.Trim();
+            var r = await FindRoomAsync(token, db, c);
+            var b = r?.Beds.FirstOrDefault(x => string.Equals(x.Code, code, StringComparison.OrdinalIgnoreCase));
+            return b is null ? null : [b.Id];
+        }, async _ =>
+        {
         var room = await FindRoomAsync(token, db, ct);
         if (room is null) return Results.Problem(title: "Unknown room code", statusCode: 404);
 
@@ -134,6 +144,7 @@ public static class PublicEndpoints
 
         await MaintenanceEndpoints.SaveWithNumberAsync(db, [mr], now, ct);
         return Results.Created($"/api/maintenance/{mr.Id}", new PublicIssueReceiptDto(mr.Number, now, room.Building.Code, room.Number, decoded.Count));
+        }, ct);
     }
 
     private static Task<Room?> FindRoomAsync(string token, AppDbContext db, CancellationToken ct) =>

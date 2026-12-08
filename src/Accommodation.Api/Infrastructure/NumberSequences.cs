@@ -31,27 +31,49 @@ public static class NumberSequences
         if (connection.State != ConnectionState.Open) { await db.Database.OpenConnectionAsync(ct); opened = true; }
         try
         {
-            await using var cmd = connection.CreateCommand();
-            cmd.Transaction = db.Database.CurrentTransaction?.GetDbTransaction();
-            cmd.CommandText = "UPDATE [NumberSequences] SET [Next] = CASE WHEN [Next] <= @floor THEN @floor + 1 + @count ELSE [Next] + @count END " +
-                              "OUTPUT inserted.[Next] - @count WHERE [Prefix] = @prefix";
-            Add(cmd, "@count", count);
-            Add(cmd, "@floor", floor);
-            Add(cmd, "@prefix", prefix);
-            if (await cmd.ExecuteScalarAsync(ct) is int first) return first;
-
-            var start = floor + 1;
-            cmd.CommandText = "INSERT INTO [NumberSequences] ([Prefix], [Next]) VALUES (@prefix, @next)";
-            cmd.Parameters.Clear();
-            Add(cmd, "@prefix", prefix);
-            Add(cmd, "@next", start + count);
-            await cmd.ExecuteNonQueryAsync(ct);
-            return start;
+            return await AllocateAsync(connection, db.Database.CurrentTransaction?.GetDbTransaction(), prefix, count, floor, ct);
         }
         finally
         {
             if (opened) await db.Database.CloseConnectionAsync();
         }
+    }
+
+    /// <summary>
+    /// Reserves numbers on a connection and transaction of its own, committed at once, for a caller whose own
+    /// transaction runs long (the Excel import): the counter row is then held for milliseconds instead of the whole
+    /// run, so check-ins and new requests never queue behind an import. Numbers reserved by a run that later rolls
+    /// back are simply never used.
+    /// </summary>
+    public static async Task<int> NextDetachedAsync(AppDbContext db, string prefix, int count, Func<CancellationToken, Task<int>> highestInUse, CancellationToken ct)
+    {
+        var floor = await highestInUse(ct);
+        await using var connection = new SqlConnection(db.Database.GetConnectionString());
+        await connection.OpenAsync(ct);
+        await using var tx = await connection.BeginTransactionAsync(IsolationLevel.ReadCommitted, ct);
+        var first = await AllocateAsync(connection, tx, prefix, count, floor, ct);
+        await tx.CommitAsync(ct);
+        return first;
+    }
+
+    private static async Task<int> AllocateAsync(DbConnection connection, DbTransaction? transaction, string prefix, int count, int floor, CancellationToken ct)
+    {
+        await using var cmd = connection.CreateCommand();
+        cmd.Transaction = transaction;
+        cmd.CommandText = "UPDATE [NumberSequences] SET [Next] = CASE WHEN [Next] <= @floor THEN @floor + 1 + @count ELSE [Next] + @count END " +
+                          "OUTPUT inserted.[Next] - @count WHERE [Prefix] = @prefix";
+        Add(cmd, "@count", count);
+        Add(cmd, "@floor", floor);
+        Add(cmd, "@prefix", prefix);
+        if (await cmd.ExecuteScalarAsync(ct) is int first) return first;
+
+        var start = floor + 1;
+        cmd.CommandText = "INSERT INTO [NumberSequences] ([Prefix], [Next]) VALUES (@prefix, @next)";
+        cmd.Parameters.Clear();
+        Add(cmd, "@prefix", prefix);
+        Add(cmd, "@next", start + count);
+        await cmd.ExecuteNonQueryAsync(ct);
+        return start;
     }
 
     /// <summary>Formats "{prefix}{n:0000}" for <paramref name="count"/> numbers from <paramref name="first"/>.</summary>

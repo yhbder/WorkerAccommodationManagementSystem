@@ -664,13 +664,16 @@ public sealed class ImportService(AppDbContext db, BuildingScope scope, IHttpCon
     /// <summary>
     /// Reserves up to <paramref name="count"/> numbers from the prefix's counter (<see cref="NumberSequences"/>), the
     /// same source the live check-in and maintenance paths use, so an import never hands out a number a concurrent
-    /// request is about to take. Numbers reserved for rows that end up not housing anyone are left unused.
+    /// request is about to take. The reservation is made on a connection of its own and committed at once: the
+    /// import's serializable transaction may run for a minute, and holding the counter that long would make every
+    /// check-in and new request wait for it. Numbers reserved for rows that end up not housing anyone, or by a run
+    /// that rolls back (errors, dry run), are left unused.
     /// </summary>
     private async Task<Func<string>> NextNumbersAsync(string prefix, IQueryable<string> numbers, int count, DateTimeOffset now, CancellationToken ct)
     {
         var p = $"{prefix}-{now.Year}-";
         if (count == 0) return () => throw new InvalidOperationException("No numbers were reserved for this import.");
-        var next = await NumberSequences.NextAsync(db, p, count,
+        var next = await NumberSequences.NextDetachedAsync(db, p, count,
             async c => NumberSequences.Tail(await numbers.Where(n => n.StartsWith(p)).MaxAsync(n => (string?)n, c), p), ct);
         return () => $"{p}{next++:0000}";
     }

@@ -59,7 +59,7 @@
                 {
                     <div class="col-md-6">
                         <label class="form-label" for="mv-until">@L["ReservedUntil"] <span class="text-body-secondary small">(@L["Optional"])</span></label>
-                        <input id="mv-until" type="datetime-local" class="form-control ltr" @bind="_reservedUntil" @bind:format="yyyy-MM-ddTHH:mm" />
+                        <input id="mv-until" type="datetime-local" class="form-control ltr" @bind="_reservedUntil" />
                         <div class="form-text">@L["ReservedUntilHint"]</div>
                     </div>
                 }

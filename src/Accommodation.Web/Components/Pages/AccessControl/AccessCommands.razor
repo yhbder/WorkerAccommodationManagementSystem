@@ -255,7 +255,7 @@ else
 
     private async Task CancelAsync(AccessCommandDto c)
     {
-        if (_confirm is null || !await _confirm.ShowAsync(L["Cancel"], string.Format(L["CancelCommandConfirm"], c.WorkerName, c.GroupCode), L["Cancel"], danger: true)) return;
+        if (_confirm is null || !await _confirm.ShowAsync(L["Cancel"], string.Format(L["CancelCommandConfirm"], c.WorkerName, c.GroupCode), L["CancelCommand"], danger: true)) return;
         var r = await Api.CancelAccessCommandAsync(c.Id, null);
         if (!r.Ok) { Toasts.Error(r.Message ?? L["Error.Generic"]); return; }
         await QueryAsync();

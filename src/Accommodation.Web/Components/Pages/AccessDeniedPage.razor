@@ -1,0 +1,6 @@
+@page "/access-denied"
+@attribute [Authorize]
+
+@* Target of the cookie middleware's AccessDeniedPath (a direct URL to a screen the user may not open); in-app
+   navigation renders the same component from Routes.razor. *@
+<AccessDenied />

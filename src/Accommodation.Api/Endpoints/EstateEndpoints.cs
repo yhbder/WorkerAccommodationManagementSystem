@@ -246,7 +246,8 @@ public static class EstateEndpoints
         return Results.Ok(new RoomDto(room.Id, room.FloorId, room.BuildingId, room.Number, room.Type, room.Capacity, room.Beds.Count(b => b.Status == BedStatus.Occupied), Mapping.RoomStatus(room.Beds), room.QrToken));
     }
 
-    private static async Task<IResult> DeleteRoomAsync(Guid id, AppDbContext db, BuildingScope scope, CancellationToken ct)
+    private static Task<IResult> DeleteRoomAsync(Guid id, AppDbContext db, BuildingScope scope, CancellationToken ct) =>
+        db.WithLockedBedsAsync(async c => (IEnumerable<Guid>?)await db.Beds.AsNoTracking().Where(b => b.RoomId == id).Select(b => b.Id).ToListAsync(c), async _ =>
     {
         var room = await db.Rooms.Include(x => x.Building).Include(x => x.Beds).FirstOrDefaultAsync(x => x.Id == id, ct) ?? throw ApiProblemException.NotFound("Room not found");
         EnsureScope(scope, room.Building);
@@ -257,7 +258,7 @@ public static class EstateEndpoints
         db.Rooms.Remove(room);
         await db.SaveChangesAsync(ct);
         return Results.NoContent();
-    }
+    }, ct);
 
     private static string ValidateRoom(SaveRoomRequest r)
     {
@@ -285,7 +286,9 @@ public static class EstateEndpoints
         return Results.Created($"/api/estate/beds/{bed.Id}", new BedDto(bed.Id, id, bed.Code, bed.Status, null, null, null, null));
     }
 
-    private static async Task<IResult> UpdateBedAsync(Guid id, SaveBedRequest r, AppDbContext db, BuildingScope scope, TimeProvider clock, CancellationToken ct)
+    private static Task<IResult> UpdateBedAsync(Guid id, SaveBedRequest r, AppDbContext db, BuildingScope scope, TimeProvider clock, CancellationToken ct) =>
+        // The bed row is locked first: "in use" is judged on the committed state, not on a copy a check-in may have overtaken.
+        db.WithLockedBedsAsync(_ => Task.FromResult<IEnumerable<Guid>?>([id]), async _ =>
     {
         var bed = await db.Beds.Include(b => b.Room).ThenInclude(x => x.Building).Include(b => b.Worker).ThenInclude(w => w!.Employer)
             .FirstOrDefaultAsync(b => b.Id == id, ct) ?? throw ApiProblemException.NotFound("Bed not found");
@@ -300,9 +303,10 @@ public static class EstateEndpoints
         else if (bed.Status != r.Status) { bed.Status = r.Status; bed.StatusChangedAt = clock.GetUtcNow(); }
         await db.SaveChangesAsync(ct);
         return Results.Ok(new BedDto(bed.Id, bed.RoomId, bed.Code, bed.Status, bed.WorkerId, bed.Worker?.FullName, bed.Worker?.EmployeeNumber, bed.Worker?.Employer.Name));
-    }
+    }, ct);
 
-    private static async Task<IResult> DeleteBedAsync(Guid id, AppDbContext db, BuildingScope scope, CancellationToken ct)
+    private static Task<IResult> DeleteBedAsync(Guid id, AppDbContext db, BuildingScope scope, CancellationToken ct) =>
+        db.WithLockedBedsAsync(_ => Task.FromResult<IEnumerable<Guid>?>([id]), async _ =>
     {
         var bed = await db.Beds.Include(b => b.Room).ThenInclude(x => x.Building).FirstOrDefaultAsync(b => b.Id == id, ct) ?? throw ApiProblemException.NotFound("Bed not found");
         EnsureScope(scope, bed.Room.Building);
@@ -310,7 +314,7 @@ public static class EstateEndpoints
         db.Beds.Remove(bed);
         await db.SaveChangesAsync(ct);
         return Results.NoContent();
-    }
+    }, ct);
 
     private static string ValidateBed(SaveBedRequest r)
     {

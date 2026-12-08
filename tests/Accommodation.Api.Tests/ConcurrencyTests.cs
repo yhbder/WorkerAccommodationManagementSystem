@@ -5,6 +5,7 @@ using Accommodation.Api.Data;
 using Accommodation.Contracts;
 using Accommodation.Contracts.Employers;
 using Accommodation.Contracts.Inventory;
+using Accommodation.Contracts.Maintenance;
 using Accommodation.Contracts.Movements;
 using Accommodation.Contracts.Workers;
 using Microsoft.EntityFrameworkCore;
@@ -193,6 +194,83 @@ public sealed class ConcurrencyTests(ApiFactory factory)
     }
 
     /// <summary>Waits until some request is blocked by <paramref name="spid"/>'s locks (the approval waiting for the bed).</summary>
+    [Fact]
+    public async Task A_maintenance_hold_that_waited_for_a_check_in_leaves_the_occupied_bed_alone()
+    {
+        // Bed writers outside the movement workflow lock the bed row too. A "bed under maintenance" request raised
+        // while a check-in into the same bed is committing must wait for it and then see the bed occupied, instead
+        // of stamping UnderMaintenance over the fresh check-in from a copy it read before waiting.
+        var admin = await factory.AsAsync(TestUsers.Admin);
+        var faisal = await factory.AsAsync(TestUsers.Faisal);
+        var building = await faisal.BuildingAsync("B2");
+        var bed = (await NewBedsAsync(faisal, 1)).Single();
+        var employer = await NewEmployerAsync(faisal);
+        var occupant = await NewWorkerAsync(faisal, employer);
+
+        await using var competing = new Microsoft.Data.SqlClient.SqlConnection(ApiFactory.ConnectionString);
+        await competing.OpenAsync();
+        await using var tx = (Microsoft.Data.SqlClient.SqlTransaction)await competing.BeginTransactionAsync();
+        await using (var take = new Microsoft.Data.SqlClient.SqlCommand(
+            "UPDATE [Beds] SET [Status] = N'Occupied', [WorkerId] = @w WHERE [Id] = @b; SELECT @@SPID;", competing, tx))
+        {
+            take.Parameters.AddWithValue("@w", occupant.Id);
+            take.Parameters.AddWithValue("@b", bed.Id);
+            var spid = Convert.ToInt32(await take.ExecuteScalarAsync());
+
+            var hold = admin.PostAsync("api/maintenance",
+                new CreateMaintenanceRequest(building.Id, bed.RoomId, bed.Id, MaintenanceCategory.Electrical, MaintenancePriority.Normal, "Socket sparking", true, null),
+                Guid.NewGuid().ToString());
+            await WaitUntilBlockedByAsync(spid);
+            await tx.CommitAsync();
+
+            using var created = await hold;
+            Assert.Equal(HttpStatusCode.Created, created.StatusCode);
+            var request = await created.ReadAsync<MaintenanceRequestDto>();
+            Assert.True(request.AffectsBedAvailability);
+        }
+
+        var after = (await faisal.SnapshotAsync(building.Id)).Beds.Single(b => b.Id == bed.Id);
+        Assert.Equal(BedStatus.Occupied, after.Status);
+        Assert.Equal(occupant.Id, after.WorkerId);
+    }
+
+    [Fact]
+    public async Task Numbers_reserved_for_an_import_do_not_hold_up_a_check_in()
+    {
+        // The import reserves its movement numbers on a connection of its own, so its long serializable transaction
+        // never holds the counter row: a check-in raised while an import is running gets its number at once, above
+        // the block the import reserved.
+        var faisal = await factory.AsAsync(TestUsers.Faisal);
+        var beds = await NewBedsAsync(faisal, 2);
+        var employer = await NewEmployerAsync(faisal);
+        var first = await NewWorkerAsync(faisal, employer);
+        var second = await NewWorkerAsync(faisal, employer);
+        var prefix = $"MV-{DateTime.UtcNow.Year}-";
+
+        using var scope = factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var reservedFrom = 0;
+        string? duringNumber = null;
+        await db.Database.CreateExecutionStrategy().ExecuteAsync(async () =>
+        {
+            await using var importLike = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable);
+            reservedFrom = await Accommodation.Api.Infrastructure.NumberSequences.NextDetachedAsync(db, prefix, 5, _ => Task.FromResult(0), CancellationToken.None);
+
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+            using var during = await faisal.PostAsync("api/movements", new RequestMovementRequest(MovementType.CheckIn, first.Id, beds[0].Id, "During import", null, null), Guid.NewGuid().ToString())
+                .WaitAsync(timeout.Token);
+            Assert.Equal(HttpStatusCode.Created, during.StatusCode);
+            duringNumber = (await during.ReadAsync<MovementDto>()).Number;
+            await importLike.RollbackAsync();
+        });
+
+        var tail = int.Parse(duringNumber![prefix.Length..]);
+        Assert.True(tail >= reservedFrom + 5, $"{duringNumber} fell inside the block reserved from {reservedFrom}");
+        using var later = await CheckInAsync(faisal, second.Id, beds[1].Id);
+        Assert.Equal(HttpStatusCode.Created, later.StatusCode);
+        Assert.True(int.Parse((await later.ReadAsync<MovementDto>()).Number[prefix.Length..]) > tail);
+    }
+
     private static async Task WaitUntilBlockedByAsync(int spid)
     {
         await using var probe = new Microsoft.Data.SqlClient.SqlConnection(ApiFactory.ConnectionString);

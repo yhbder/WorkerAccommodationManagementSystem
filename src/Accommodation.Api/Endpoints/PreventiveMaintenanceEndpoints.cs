@@ -352,6 +352,9 @@ public static class PreventiveMaintenanceEndpoints
     private static async Task<IResult> RaiseRequestAsync(Guid id, RaiseRequestFromOccurrenceRequest request, HttpContext http, AppDbContext db,
         BuildingScope scope, AttachmentStorage storage, TimeProvider clock, CancellationToken ct)
     {
+        // A request that puts a bed under maintenance locks that bed row first (see RowLocks).
+        return await db.WithLockedBedsAsync(_ => Task.FromResult<IEnumerable<Guid>?>(request.BedId is { } lockBed ? [lockBed] : null), async _ =>
+        {
         var o = await LoadForWriteAsync(id, db, scope, ct);
         if (o is null) return Results.Problem(title: "Preventive occurrence not found", statusCode: 404);
         if (o.MaintenanceRequest is not null)
@@ -433,6 +436,7 @@ public static class PreventiveMaintenanceEndpoints
         mr.Building = plan.Building; mr.Room = room; mr.Bed = bed;
         mr.Technician = technicianId is null ? null : await db.Users.FirstOrDefaultAsync(u => u.Id == technicianId, ct);   // tracked: the idempotency filter saves after us
         return Results.Created($"/api/maintenance/{mr.Id}", mr.ToDto(photos, storage, now));
+        }, ct);
     }
 
 

@@ -238,6 +238,10 @@
   <data name="Param.from" xml:space="preserve"><value>From date</value></data>
   <data name="Param.to" xml:space="preserve"><value>To date</value></data>
   <data name="Param.unresolvedOnly" xml:space="preserve"><value>Unresolved discrepancies only</value></data>
+  <data name="Param.date" xml:space="preserve"><value>Date</value></data>
+  <data name="Param.openOnly" xml:space="preserve"><value>Open commands only</value></data>
+  <data name="Param.includeDisposed" xml:space="preserve"><value>Include disposed assets</value></data>
+  <data name="Param.reportId" xml:space="preserve"><value>Inventory count</value></data>
   <data name="Param.employerCode" xml:space="preserve"><value>Employer code</value></data>
   <data name="Param.unassignedOnly" xml:space="preserve"><value>Workers without a bed only</value></data>
   <data name="User" xml:space="preserve"><value>User</value></data>
@@ -302,6 +306,7 @@
   <data name="Feature.Users" xml:space="preserve"><value>Users</value></data>
   <data name="Feature.Roles" xml:space="preserve"><value>Roles</value></data>
   <data name="Feature.Settings" xml:space="preserve"><value>Settings</value></data>
+  <data name="Feature.AccessControl" xml:space="preserve"><value>Access control</value></data>
 
   <data name="AuditHistory" xml:space="preserve"><value>Audit history</value></data>
   <data name="AuditHistoryHint" xml:space="preserve"><value>Actions this user performed and changes made to their account, newest first.</value></data>
@@ -312,7 +317,7 @@
   <data name="System" xml:space="preserve"><value>System</value></data>
   <data name="LoadMore" xml:space="preserve"><value>Load more</value></data>
   <data name="Old" xml:space="preserve"><value>Before</value></data>
-  <data name="New" xml:space="preserve"><value>After</value></data>
+  <data name="New" xml:space="preserve"><value>New</value></data>
   <data name="Audit.Created" xml:space="preserve"><value>Created</value></data>
   <data name="Audit.Modified" xml:space="preserve"><value>Changed</value></data>
   <data name="Audit.Deleted" xml:space="preserve"><value>Deleted</value></data>
@@ -758,6 +763,7 @@
   <data name="CommandCompleted" xml:space="preserve"><value>Command marked as done</value></data>
   <data name="CommandQueued" xml:space="preserve"><value>Command queued for sending</value></data>
   <data name="CancelCommandConfirm" xml:space="preserve"><value>Cancel the command for {0} in {1}?</value></data>
+  <data name="CancelCommand" xml:space="preserve"><value>Cancel the command</value></data>
   <data name="RunDispatcher" xml:space="preserve"><value>Run now</value></data>
   <data name="DispatcherRan" xml:space="preserve"><value>Dispatcher ran: pending commands sent, expiry sweep and reconciliation done</value></data>
   <data name="ImportFromExcel" xml:space="preserve"><value>Import from Excel</value></data>
@@ -879,6 +885,7 @@
   <data name="Notification.IdentityExpiring" xml:space="preserve"><value>Identity expiring</value></data>
   <data name="ResetPasswordHint" xml:space="preserve"><value>Pick a password of at least 8 characters with letters and digits. Every signed-in session of the account is closed.</value></data>
   <data name="Reset.InvalidLink" xml:space="preserve"><value>This reset link is invalid or has expired. Request a new one.</value></data>
+  <data name="Reset.PasswordPolicy" xml:space="preserve"><value>The password must be at least 8 characters and contain letters and digits.</value></data>
   <data name="ResetDone" xml:space="preserve"><value>Your password was changed. Sign in with the new one.</value></data>
   <data name="ConfirmPassword" xml:space="preserve"><value>Confirm password</value></data>
   <data name="SetNewPassword" xml:space="preserve"><value>Set the new password</value></data>

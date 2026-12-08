@@ -212,6 +212,10 @@ public static class InventoryEndpoints
         if (request.Lines.Any(l => l.Note is { Length: > 1000 }))
             throw ApiProblemException.Validation(nameof(request.Lines), "A line note must be at most 1000 characters.");
 
+        // Confirming a line changes beds: their rows are locked first, so the confirmation works on the committed
+        // state and a check-in that ran meanwhile is not overwritten by what the clerk saw earlier.
+        return await db.WithLockedBedsAsync(async c => (IEnumerable<Guid>?)await db.InventoryReportLines.AsNoTracking().Where(l => l.ReportId == id).Select(l => l.BedId).ToListAsync(c), async _ =>
+        {
         var report = await db.InventoryReports.Include(r => r.Building).Include(r => r.Room).Include(r => r.Lines)
             .FirstOrDefaultAsync(r => r.Id == id, ct);
         if (report is null) return Results.Problem(title: "Report not found", statusCode: 404);
@@ -280,6 +284,7 @@ public static class InventoryEndpoints
 
         await MaintenanceEndpoints.SaveWithNumberAsync(db, raised, now, ct);
         return Results.Ok(await DetailAsync(id, db, storage, ct));
+        }, ct);
     }
 
     /// <summary>

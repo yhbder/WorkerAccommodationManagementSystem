@@ -495,13 +495,7 @@ public sealed class MovementService(AppDbContext db, BuildingScope scope, Contra
     // employer, worker, beds) so two movements cannot deadlock on each other. A second movement for the same
     // worker, bed or employer waits for the first to commit and then reads the committed state.
 
-    private async Task LockAsync(string table, IEnumerable<Guid> ids, CancellationToken ct)
-    {
-        var list = ids.Distinct().OrderBy(id => id).ToList();
-        if (list.Count == 0) return;
-        var placeholders = string.Join(", ", list.Select((_, i) => "{" + i + "}"));
-        await db.Database.ExecuteSqlRawAsync($"SELECT [Id] FROM [{table}] WITH (UPDLOCK, ROWLOCK, HOLDLOCK) WHERE [Id] IN ({placeholders})", list.Cast<object>(), ct);
-    }
+    private Task LockAsync(string table, IEnumerable<Guid> ids, CancellationToken ct) => RowLocks.LockAsync(db, table, ids, ct);
 
     /// <summary>Locks the workers' employers, the workers, their current beds and the target beds, in that order.</summary>
     private async Task LockWorkersAndBedsAsync(IReadOnlyList<Guid> workerIds, IEnumerable<Guid> targetBedIds, CancellationToken ct)

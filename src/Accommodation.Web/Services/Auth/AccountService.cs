@@ -73,7 +73,15 @@ public sealed class AccountService(IHttpClientFactory http, TokenSessionStore st
             using var resp = await http.CreateClient(TokenRefresher.PlainClientName)
                 .PostAsJsonAsync("api/auth/reset-password", new ResetPasswordRequest(token, newPassword), ApiJson.Options, ct);
             if (resp.IsSuccessStatusCode) return null;
-            return resp.StatusCode == HttpStatusCode.BadRequest ? "Reset.InvalidLink" : "Login.ServerError";
+            if (resp.StatusCode != HttpStatusCode.BadRequest) return "Login.ServerError";
+            // 400 is either a bad/expired token or a password that fails the policy; tell the user which.
+            try
+            {
+                var problem = await resp.Content.ReadFromJsonAsync<System.Text.Json.JsonElement>(cancellationToken: ct);
+                if (problem.TryGetProperty("errors", out var errors) && errors.TryGetProperty("NewPassword", out _)) return "Reset.PasswordPolicy";
+            }
+            catch (System.Text.Json.JsonException) { }
+            return "Reset.InvalidLink";
         }
         catch (HttpRequestException) { return "Login.NoConnection"; }
     }

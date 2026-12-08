@@ -238,6 +238,10 @@
   <data name="Param.from" xml:space="preserve"><value>من تاريخ</value></data>
   <data name="Param.to" xml:space="preserve"><value>إلى تاريخ</value></data>
   <data name="Param.unresolvedOnly" xml:space="preserve"><value>الفروقات غير المعالجة فقط</value></data>
+  <data name="Param.date" xml:space="preserve"><value>التاريخ</value></data>
+  <data name="Param.openOnly" xml:space="preserve"><value>الأوامر المفتوحة فقط</value></data>
+  <data name="Param.includeDisposed" xml:space="preserve"><value>شمول الأصول المستبعدة</value></data>
+  <data name="Param.reportId" xml:space="preserve"><value>عملية الجرد</value></data>
   <data name="Param.employerCode" xml:space="preserve"><value>رمز جهة العمل</value></data>
   <data name="Param.unassignedOnly" xml:space="preserve"><value>العمال بدون سرير فقط</value></data>
   <data name="User" xml:space="preserve"><value>المستخدم</value></data>
@@ -302,6 +306,7 @@
   <data name="Feature.Users" xml:space="preserve"><value>المستخدمون</value></data>
   <data name="Feature.Roles" xml:space="preserve"><value>الأدوار</value></data>
   <data name="Feature.Settings" xml:space="preserve"><value>الإعدادات</value></data>
+  <data name="Feature.AccessControl" xml:space="preserve"><value>التحكم في الدخول</value></data>
 
   <data name="AuditHistory" xml:space="preserve"><value>سجل التدقيق</value></data>
   <data name="AuditHistoryHint" xml:space="preserve"><value>الإجراءات التي قام بها هذا المستخدم والتغييرات على حسابه، الأحدث أولًا.</value></data>
@@ -312,7 +317,7 @@
   <data name="System" xml:space="preserve"><value>النظام</value></data>
   <data name="LoadMore" xml:space="preserve"><value>تحميل المزيد</value></data>
   <data name="Old" xml:space="preserve"><value>قبل</value></data>
-  <data name="New" xml:space="preserve"><value>بعد</value></data>
+  <data name="New" xml:space="preserve"><value>جديد</value></data>
   <data name="Audit.Created" xml:space="preserve"><value>إنشاء</value></data>
   <data name="Audit.Modified" xml:space="preserve"><value>تعديل</value></data>
   <data name="Audit.Deleted" xml:space="preserve"><value>حذف</value></data>
@@ -758,6 +763,7 @@
   <data name="CommandCompleted" xml:space="preserve"><value>تم تعليم الأمر كمنفذ</value></data>
   <data name="CommandQueued" xml:space="preserve"><value>تمت جدولة الأمر للإرسال</value></data>
   <data name="CancelCommandConfirm" xml:space="preserve"><value>هل تريد إلغاء الأمر للعامل {0} في {1}؟</value></data>
+  <data name="CancelCommand" xml:space="preserve"><value>إلغاء الأمر</value></data>
   <data name="RunDispatcher" xml:space="preserve"><value>تشغيل الآن</value></data>
   <data name="DispatcherRan" xml:space="preserve"><value>تم التشغيل: أُرسلت الأوامر المعلقة وتمت مطابقة انتهاء العقود</value></data>
   <data name="ImportFromExcel" xml:space="preserve"><value>استيراد من إكسل</value></data>
@@ -879,6 +885,7 @@
   <data name="Notification.IdentityExpiring" xml:space="preserve"><value>انتهاء الهوية</value></data>
   <data name="ResetPasswordHint" xml:space="preserve"><value>اختر كلمة مرور من 8 أحرف على الأقل تحوي حروفاً وأرقاماً. تُغلق كل جلسات الحساب المفتوحة.</value></data>
   <data name="Reset.InvalidLink" xml:space="preserve"><value>رابط إعادة التعيين غير صالح أو منتهٍ. اطلب رابطاً جديداً.</value></data>
+  <data name="Reset.PasswordPolicy" xml:space="preserve"><value>يجب أن تتكون كلمة المرور من 8 أحرف على الأقل وتحتوي على حروف وأرقام.</value></data>
   <data name="ResetDone" xml:space="preserve"><value>تم تغيير كلمة المرور. سجّل الدخول بالجديدة.</value></data>
   <data name="ConfirmPassword" xml:space="preserve"><value>تأكيد كلمة المرور</value></data>
   <data name="SetNewPassword" xml:space="preserve"><value>تعيين كلمة المرور الجديدة</value></data>
