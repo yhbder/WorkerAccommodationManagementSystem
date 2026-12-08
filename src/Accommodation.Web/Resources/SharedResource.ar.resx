@@ -702,4 +702,57 @@
   <data name="DayOfMonth" xml:space="preserve"><value>يوم الشهر</value></data>
   <data name="DayN" xml:space="preserve"><value>اليوم {0}</value></data>
   <data name="InvalidTime" xml:space="preserve"><value>أدخل الوقت بصيغة HH:mm</value></data>
+  <data name="AccessControl" xml:space="preserve"><value>التحكم في الدخول</value></data>
+  <data name="AccessControlSubtitle" xml:space="preserve"><value>ما أُبلغت به منصة التحكم في الدخول وما لا يزال على مكتب الأمن تطبيقه</value></data>
+  <data name="AccessCommands" xml:space="preserve"><value>الأوامر</value></data>
+  <data name="AccessGroups" xml:space="preserve"><value>المجموعات</value></data>
+  <data name="AccessGroup" xml:space="preserve"><value>المجموعة</value></data>
+  <data name="AccessGroupsSubtitle" xml:space="preserve"><value>مجموعات الصلاحيات في المنصة: مجموعة لأبواب كل مبنى إضافة إلى المناطق المقيدة</value></data>
+  <data name="NewAccessGroup" xml:space="preserve"><value>مجموعة جديدة</value></data>
+  <data name="EditAccessGroup" xml:space="preserve"><value>تعديل المجموعة</value></data>
+  <data name="NoAccessGroups" xml:space="preserve"><value>لا توجد مجموعات دخول</value></data>
+  <data name="NoAccessGroupsHint" xml:space="preserve"><value>تُنشأ المجموعات تلقائياً لكل مبنى عند أول استخدام.</value></data>
+  <data name="AccessGroupSaved" xml:space="preserve"><value>تم حفظ المجموعة</value></data>
+  <data name="Restricted" xml:space="preserve"><value>مقيدة</value></data>
+  <data name="EstateWide" xml:space="preserve"><value>على مستوى المجمع</value></data>
+  <data name="ExternalId" xml:space="preserve"><value>معرّف المنصة</value></data>
+  <data name="OpenCommands" xml:space="preserve"><value>أوامر مفتوحة</value></data>
+  <data name="AccessControlMode" xml:space="preserve"><value>الوضع</value></data>
+  <data name="AccessControlMode.Manual" xml:space="preserve"><value>يدوي</value></data>
+  <data name="AccessControlMode.Api" xml:space="preserve"><value>واجهة المورّد</value></data>
+  <data name="AccessControlModeHint.Manual" xml:space="preserve"><value>تبقى الأوامر معلقة؛ ينفذ مكتب الأمن تقرير المنح والإلغاء اليومي ويؤكد كل أمر هنا.</value></data>
+  <data name="AccessControlModeHint.Api" xml:space="preserve"><value>تُرسل الأوامر إلى المنصة تلقائياً مع إعادة المحاولة ومطابقة يومية.</value></data>
+  <data name="AccessControlBaseUrl" xml:space="preserve"><value>عنوان واجهة المورّد</value></data>
+  <data name="AccessControlBaseUrlHint" xml:space="preserve"><value>يُحفظ مفتاح الواجهة في مخزن أسرار الخادم وليس هنا.</value></data>
+  <data name="AccessControlSettingsHint" xml:space="preserve"><value>الأبواب تتبع الأسرّة: الدخول يمنح، النقل ينقل، والخروج وانتهاء العقد يلغيان. تبقى البيانات الحيوية في المنصة.</value></data>
+  <data name="ProviderNotConfigured" xml:space="preserve"><value>وضع الواجهة بدون عنوان</value></data>
+  <data name="AccessCommandStatus.Pending" xml:space="preserve"><value>معلق</value></data>
+  <data name="AccessCommandStatus.Confirmed" xml:space="preserve"><value>مؤكد</value></data>
+  <data name="AccessCommandStatus.Failed" xml:space="preserve"><value>فشل</value></data>
+  <data name="AccessCommandStatus.ManuallyCompleted" xml:space="preserve"><value>نُفذ يدوياً</value></data>
+  <data name="AccessCommandStatus.Cancelled" xml:space="preserve"><value>ملغى</value></data>
+  <data name="AccessCommandType.Grant" xml:space="preserve"><value>منح</value></data>
+  <data name="AccessCommandType.Revoke" xml:space="preserve"><value>إلغاء</value></data>
+  <data name="AccessTrigger.CheckIn" xml:space="preserve"><value>تسجيل دخول</value></data>
+  <data name="AccessTrigger.Transfer" xml:space="preserve"><value>نقل</value></data>
+  <data name="AccessTrigger.CheckOut" xml:space="preserve"><value>تسجيل خروج</value></data>
+  <data name="AccessTrigger.MoveOut" xml:space="preserve"><value>مغادرة نهائية</value></data>
+  <data name="AccessTrigger.ContractExpired" xml:space="preserve"><value>انتهاء العقد</value></data>
+  <data name="AccessTrigger.Reconciliation" xml:space="preserve"><value>مطابقة</value></data>
+  <data name="AccessTrigger.Manual" xml:space="preserve"><value>يدوي</value></data>
+  <data name="CompletedToday" xml:space="preserve"><value>أُنجزت اليوم</value></data>
+  <data name="LastReconciliation" xml:space="preserve"><value>آخر مطابقة {0}</value></data>
+  <data name="AccessSearchHint" xml:space="preserve"><value>الرقم الوظيفي أو الاسم أو المجموعة أو الحركة</value></data>
+  <data name="Trigger" xml:space="preserve"><value>السبب</value></data>
+  <data name="Raised" xml:space="preserve"><value>أُنشئ</value></data>
+  <data name="NoAccessCommands" xml:space="preserve"><value>لا توجد أوامر دخول</value></data>
+  <data name="NoAccessCommandsHint" xml:space="preserve"><value>تُنشئها عمليات الدخول والنقل والخروج تلقائياً.</value></data>
+  <data name="AttemptsSoFar" xml:space="preserve"><value>{0} محاولة حتى الآن</value></data>
+  <data name="MarkDone" xml:space="preserve"><value>تعليم كمنفذ</value></data>
+  <data name="MarkDoneText" xml:space="preserve"><value>أكّد أن أمر {0} للعامل {1} في {2} تم تطبيقه في منصة التحكم في الدخول.</value></data>
+  <data name="CommandCompleted" xml:space="preserve"><value>تم تعليم الأمر كمنفذ</value></data>
+  <data name="CommandQueued" xml:space="preserve"><value>تمت جدولة الأمر للإرسال</value></data>
+  <data name="CancelCommandConfirm" xml:space="preserve"><value>هل تريد إلغاء الأمر للعامل {0} في {1}؟</value></data>
+  <data name="RunDispatcher" xml:space="preserve"><value>تشغيل الآن</value></data>
+  <data name="DispatcherRan" xml:space="preserve"><value>تم التشغيل: أُرسلت الأوامر المعلقة وتمت مطابقة انتهاء العقود</value></data>
 </root>

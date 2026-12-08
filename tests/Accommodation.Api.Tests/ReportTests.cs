@@ -9,7 +9,7 @@ public sealed class ReportTests(ApiFactory factory)
     public static TheoryData<string, string> ReportsAndFormats()
     {
         var data = new TheoryData<string, string>();
-        foreach (var name in new[] { "occupancy", "maintenance", "preventive-maintenance", "inventory-discrepancies", "workers", "movements", "accommodation-history", "contracts", "expected-check-outs", "assets" })
+        foreach (var name in new[] { "occupancy", "maintenance", "preventive-maintenance", "inventory-discrepancies", "workers", "movements", "accommodation-history", "contracts", "expected-check-outs", "assets", "access-control-daily" })
             foreach (var format in new[] { "pdf", "xlsx", "csv" })
                 data.Add(name, format);
         return data;
@@ -20,7 +20,7 @@ public sealed class ReportTests(ApiFactory factory)
     {
         var faisal = await factory.AsAsync(TestUsers.Faisal);
         var defs = await faisal.GetAsync<List<ReportDefinitionDto>>("api/reports");
-        Assert.Equal(["accommodation-history", "assets", "contracts", "expected-check-outs", "inventory-discrepancies", "maintenance", "movements", "occupancy", "preventive-maintenance", "workers"], defs.Select(d => d.Name).ToArray());
+        Assert.Equal(["access-control-daily", "accommodation-history", "assets", "contracts", "expected-check-outs", "inventory-discrepancies", "maintenance", "movements", "occupancy", "preventive-maintenance", "workers"], defs.Select(d => d.Name).ToArray());
         Assert.Contains(defs.Single(d => d.Name == "movements").Parameters, p => p is { Name: "type", Type: "MovementType" });
         Assert.Contains("Contracts.View", defs.Single(d => d.Name == "contracts").RequiredPermissions);
         Assert.Contains(defs.Single(d => d.Name == "assets").Parameters, p => p is { Name: "status", Type: "AssetStatus" });

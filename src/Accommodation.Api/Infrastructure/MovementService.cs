@@ -17,7 +17,7 @@ namespace Accommodation.Api.Infrastructure;
 /// unique index on Bed.WorkerId backs that at the database). Deadlocks and number collisions are retried from scratch.
 /// </summary>
 public sealed class MovementService(AppDbContext db, BuildingScope scope, ContractService contracts, IHttpContextAccessor accessor,
-    NotificationService notifications, TimeProvider clock, ILogger<MovementService> log)
+    NotificationService notifications, AccessControlService access, TimeProvider clock, ILogger<MovementService> log)
 {
     private const int MaxAttempts = 3;
     private ClaimsPrincipal User => accessor.HttpContext?.User ?? new ClaimsPrincipal();
@@ -332,6 +332,8 @@ public sealed class MovementService(AppDbContext db, BuildingScope scope, Contra
                 worker.IsActive = false;
                 break;
         }
+        // Doors follow beds: grant at the new building, revoke at the old one (queued in this transaction).
+        await access.OnMovementExecutedAsync(m, worker, current, target, ct);
         m.Status = MovementStatus.Executed;
         m.ExecutedAt = now;
         m.ExecutedByUserId = User.UserId() is var id && id != Guid.Empty ? id : null;

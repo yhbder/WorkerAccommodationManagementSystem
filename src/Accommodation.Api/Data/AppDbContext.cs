@@ -18,6 +18,8 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
     public DbSet<Asset> Assets => Set<Asset>();
     public DbSet<Notification> Notifications => Set<Notification>();
     public DbSet<ReportSchedule> ReportSchedules => Set<ReportSchedule>();
+    public DbSet<AccessGroup> AccessGroups => Set<AccessGroup>();
+    public DbSet<AccessCommand> AccessCommands => Set<AccessCommand>();
     public DbSet<PreventivePlan> PreventivePlans => Set<PreventivePlan>();
     public DbSet<PreventiveOccurrence> PreventiveOccurrences => Set<PreventiveOccurrence>();
     public DbSet<InventoryReport> InventoryReports => Set<InventoryReport>();
@@ -237,5 +239,6 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
         b.ConfigureMovementsAndContracts();
         b.ConfigureAssets();
         b.ConfigureNotifications();
+        b.ConfigureAccessControl();
     }
 }

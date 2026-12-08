@@ -37,6 +37,11 @@ public static class SettingsEndpoints
         s.ReservationExpiryHours = request.ReservationExpiryHours;
         s.OverContractPolicy = request.OverContractPolicy;
         s.ContractExpiryWarningDays = request.ContractExpiryWarningDays;
+        var baseUrl = string.IsNullOrWhiteSpace(request.AccessControlBaseUrl) ? null : request.AccessControlBaseUrl.Trim();
+        if (baseUrl is { Length: > 300 } || (baseUrl is not null && !Uri.TryCreate(baseUrl, UriKind.Absolute, out _)))
+            throw ApiProblemException.Validation(nameof(request.AccessControlBaseUrl), "Enter an absolute URL such as https://access.vendor.local/api.");
+        s.AccessControlMode = request.AccessControlMode;
+        s.AccessControlBaseUrl = baseUrl;
         s.UpdatedAt = clock.GetUtcNow();
         s.UpdatedByName = http.User.DisplayName();
         await db.SaveChangesAsync(ct);
@@ -45,5 +50,5 @@ public static class SettingsEndpoints
 
     private static SystemSettingsDto ToDto(SystemSettings s) =>
         new(s.ApproveReservations, s.ApproveCheckIns, s.ApproveTransfers, s.ApproveCheckOuts, s.ApproveMoveOuts,
-            s.ReservationExpiryHours, s.OverContractPolicy, s.ContractExpiryWarningDays, s.UpdatedAt, s.UpdatedByName);
+            s.ReservationExpiryHours, s.OverContractPolicy, s.ContractExpiryWarningDays, s.UpdatedAt, s.UpdatedByName, s.AccessControlMode, s.AccessControlBaseUrl);
 }

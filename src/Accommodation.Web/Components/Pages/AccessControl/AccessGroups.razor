@@ -1,0 +1,155 @@
+@page "/access-control/groups"
+@attribute [Authorize(Policy = "AccessControl.View")]
+@inject AccommodationApiClient Api
+@inject ToastService Toasts
+@inject AuthenticationStateProvider AuthState
+@inject IStringLocalizer<SharedResource> L
+
+@* Credential groups in the platform: one per building's doors plus restricted areas. *@
+<PageHeader Title="@L["AccessControl"]" Subtitle="@L["AccessGroupsSubtitle"]">
+    <Actions>
+        @if (_canEdit)
+        {
+            <button type="button" class="btn btn-primary" @onclick="() => Open(null)"><i class="bi bi-plus-lg me-1" aria-hidden="true"></i>@L["NewAccessGroup"]</button>
+        }
+    </Actions>
+</PageHeader>
+
+<ul class="nav nav-pills mb-3 gap-1">
+    <li class="nav-item"><NavLink class="nav-link" href="/access-control" Match="NavLinkMatch.All"><i class="bi bi-list-check me-1" aria-hidden="true"></i>@L["AccessCommands"]</NavLink></li>
+    <li class="nav-item"><NavLink class="nav-link" href="/access-control/groups"><i class="bi bi-collection me-1" aria-hidden="true"></i>@L["AccessGroups"]</NavLink></li>
+</ul>
+
+@if (_groups is null)
+{
+    <Loading />
+}
+else if (_groups.Count == 0)
+{
+    <EmptyState Icon="bi-collection" Title="@L["NoAccessGroups"]" Text="@L["NoAccessGroupsHint"]" />
+}
+else
+{
+    <div class="card table-card">
+        <div class="table-responsive">
+            <table class="table table-hover align-middle mb-0">
+                <thead><tr><th>@L["Code"]</th><th>@L["Name"]</th><th>@L["Building"]</th><th>@L["ExternalId"]</th><th>@L["Status"]</th><th class="text-end">@L["OpenCommands"]</th><th></th></tr></thead>
+                <tbody>
+                    @foreach (var g in _groups)
+                    {
+                        <tr class="@(g.IsActive ? "" : "text-body-secondary")">
+                            <td class="ltr fw-semibold">@g.Code</td>
+                            <td>@g.Name @if (g.IsRestricted) { <span class="badge text-bg-warning ms-1">@L["Restricted"]</span> }</td>
+                            <td>@(g.BuildingCode is null ? L["EstateWide"] : $"{g.BuildingCode} · {g.BuildingName}")</td>
+                            <td class="ltr small">@(g.ExternalId ?? "—")</td>
+                            <td><StatusBadge Active="g.IsActive" Small="true" /></td>
+                            <td class="text-end ltr">@g.PendingCommands</td>
+                            <td class="text-end">
+                                @if (_canEdit)
+                                {
+                                    <button type="button" class="btn btn-outline-primary btn-sm" @onclick="() => Open(g)" title="@L["Edit"]"><i class="bi bi-pencil" aria-hidden="true"></i></button>
+                                }
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    </div>
+}
+
+<Modal Open="_open" OpenChanged="v => _open = v" Title="@(_id is null ? L["NewAccessGroup"] : L["EditAccessGroup"])">
+    <ChildContent>
+        <EditForm EditContext="_ctx" OnValidSubmit="SaveAsync" FormName="access-group" id="access-group-form">
+            <DataAnnotationsValidator />
+            <div class="row g-3">
+                <div class="col-md-5">
+                    <label class="form-label" for="g-code">@L["Code"]</label>
+                    <InputText id="g-code" class="form-control ltr" @bind-Value="Model.Code" placeholder="ACC-B1" />
+                    <ValidationMessage For="() => Model.Code" />
+                </div>
+                <div class="col-md-7">
+                    <label class="form-label" for="g-name">@L["Name"]</label>
+                    <InputText id="g-name" class="form-control" @bind-Value="Model.Name" />
+                    <ValidationMessage For="() => Model.Name" />
+                </div>
+                <div class="col-md-7">
+                    <label class="form-label" for="g-building">@L["Building"]</label>
+                    <select id="g-building" class="form-select" @bind="_buildingId">
+                        <option value="">@L["EstateWide"]</option>
+                        @foreach (var b in _buildings) { <option value="@b.Id">@b.Code · @b.Name</option> }
+                    </select>
+                </div>
+                <div class="col-md-5">
+                    <label class="form-label" for="g-ext">@L["ExternalId"] <span class="text-body-secondary small">(@L["Optional"])</span></label>
+                    <InputText id="g-ext" class="form-control ltr" @bind-Value="Model.ExternalId" />
+                </div>
+                <div class="col-6"><div class="form-check form-switch"><InputCheckbox id="g-restricted" class="form-check-input" @bind-Value="Model.IsRestricted" /><label class="form-check-label" for="g-restricted">@L["Restricted"]</label></div></div>
+                <div class="col-6"><div class="form-check form-switch"><InputCheckbox id="g-active" class="form-check-input" @bind-Value="Model.IsActive" /><label class="form-check-label" for="g-active">@L["Active"]</label></div></div>
+            </div>
+            @if (_error is not null) { <div class="alert alert-danger py-2 mt-3 mb-0">@_error</div> }
+        </EditForm>
+    </ChildContent>
+    <Footer>
+        <button type="button" class="btn btn-outline-secondary" @onclick="() => _open = false">@L["Cancel"]</button>
+        <button type="submit" form="access-group-form" class="btn btn-primary" disabled="@_busy">@L["Save"]</button>
+    </Footer>
+</Modal>
+
+@code {
+    private List<AccessGroupDto>? _groups;
+    private List<BuildingDto> _buildings = [];
+    private bool _canEdit, _open, _busy;
+    private Guid? _id;
+    private string _buildingId = "";
+    private string? _error;
+    private GroupModel Model { get; set; } = new();
+    private EditContext _ctx = new(new GroupModel());
+
+    protected override async Task OnInitializedAsync()
+    {
+        _canEdit = (await AuthState.GetAuthenticationStateAsync()).User.Can(Features.AccessControl, PermissionAction.Edit);
+        _buildings = await Api.GetMyBuildingsAsync();
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync() => _groups = await Api.GetAccessGroupsAsync();
+
+    private void Open(AccessGroupDto? g)
+    {
+        _id = g?.Id; _error = null;
+        Model = g is null ? new GroupModel() : new GroupModel { Code = g.Code, Name = g.Name, ExternalId = g.ExternalId, IsRestricted = g.IsRestricted, IsActive = g.IsActive };
+        _buildingId = g?.BuildingId?.ToString() ?? "";
+        _ctx = new EditContext(Model);
+        _open = true;
+    }
+
+    private async Task SaveAsync()
+    {
+        _busy = true; _error = null;
+        var request = new SaveAccessGroupRequest(Model.Code.Trim(), Model.Name.Trim(), Guid.TryParse(_buildingId, out var b) ? b : null, Model.IsRestricted, Model.IsActive, Model.ExternalId);
+        var r = _id is null ? await Api.CreateAccessGroupAsync(request) : await Api.UpdateAccessGroupAsync(_id.Value, request);
+        _busy = false;
+        if (!r.Ok) { _error = r.Message; return; }
+        _open = false;
+        Toasts.Success(L["AccessGroupSaved"]);
+        await LoadAsync();
+    }
+
+    public sealed class GroupModel
+    {
+        [Required(ErrorMessageResourceType = typeof(ValidationText), ErrorMessageResourceName = nameof(ValidationText.Required))]
+        [MaxLength(50, ErrorMessageResourceType = typeof(ValidationText), ErrorMessageResourceName = nameof(ValidationText.MaxLength))]
+        public string Code { get; set; } = "";
+
+        [Required(ErrorMessageResourceType = typeof(ValidationText), ErrorMessageResourceName = nameof(ValidationText.Required))]
+        [MaxLength(200, ErrorMessageResourceType = typeof(ValidationText), ErrorMessageResourceName = nameof(ValidationText.MaxLength))]
+        public string Name { get; set; } = "";
+
+        [MaxLength(100, ErrorMessageResourceType = typeof(ValidationText), ErrorMessageResourceName = nameof(ValidationText.MaxLength))]
+        public string? ExternalId { get; set; }
+
+        public bool IsRestricted { get; set; }
+        public bool IsActive { get; set; } = true;
+    }
+}

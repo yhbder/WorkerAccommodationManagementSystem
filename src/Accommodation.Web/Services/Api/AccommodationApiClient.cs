@@ -1,5 +1,6 @@
 using System.Net.Http.Json;
 using Accommodation.Contracts.Assets;
+using Accommodation.Contracts.AccessControl;
 using Accommodation.Contracts.Admin;
 using Accommodation.Contracts.Auth;
 using Accommodation.Contracts.Common;
@@ -229,6 +230,34 @@ public sealed class AccommodationApiClient(HttpClient http)
 
     public Task<ApiResult<ReportScheduleDto>> RunReportScheduleAsync(Guid id, CancellationToken ct = default) =>
         SendAsync<object, ReportScheduleDto>(HttpMethod.Post, $"api/reports/schedules/{id}/run", new { }, null, ct);
+
+    // ---- Access control -----------------------------------------------------------------------------------
+    public Task<ApiResult<AccessControlSummaryDto>> GetAccessControlSummaryAsync(CancellationToken ct = default) =>
+        GetResultAsync<AccessControlSummaryDto>("api/access-control/summary", ct);
+
+    public async Task<List<AccessGroupDto>> GetAccessGroupsAsync(CancellationToken ct = default) =>
+        await GetAsync<List<AccessGroupDto>>("api/access-control/groups", ct) ?? [];
+
+    public Task<ApiResult<AccessGroupDto>> CreateAccessGroupAsync(SaveAccessGroupRequest request, CancellationToken ct = default) =>
+        SendAsync<SaveAccessGroupRequest, AccessGroupDto>(HttpMethod.Post, "api/access-control/groups", request, Guid.NewGuid(), ct);
+
+    public Task<ApiResult<AccessGroupDto>> UpdateAccessGroupAsync(Guid id, SaveAccessGroupRequest request, CancellationToken ct = default) =>
+        SendAsync<SaveAccessGroupRequest, AccessGroupDto>(HttpMethod.Put, $"api/access-control/groups/{id}", request, null, ct);
+
+    public Task<ApiResult<PagedResult<AccessCommandDto>>> GetAccessCommandsAsync(AccessCommandFilter filter, CancellationToken ct = default) =>
+        GetResultAsync<PagedResult<AccessCommandDto>>($"api/access-control/commands?{filter.ToQuery()}", ct);
+
+    public Task<ApiResult<AccessCommandDto>> RetryAccessCommandAsync(Guid id, CancellationToken ct = default) =>
+        SendAsync<object, AccessCommandDto>(HttpMethod.Post, $"api/access-control/commands/{id}/retry", new { }, null, ct);
+
+    public Task<ApiResult<AccessCommandDto>> CompleteAccessCommandAsync(Guid id, string? note, CancellationToken ct = default) =>
+        SendAsync<CompleteAccessCommandRequest, AccessCommandDto>(HttpMethod.Post, $"api/access-control/commands/{id}/complete", new CompleteAccessCommandRequest(note), null, ct);
+
+    public Task<ApiResult<AccessCommandDto>> CancelAccessCommandAsync(Guid id, string? note, CancellationToken ct = default) =>
+        SendAsync<CompleteAccessCommandRequest, AccessCommandDto>(HttpMethod.Post, $"api/access-control/commands/{id}/cancel", new CompleteAccessCommandRequest(note), null, ct);
+
+    public Task<ApiResult<object>> RunAccessControlAsync(CancellationToken ct = default) =>
+        SendAsync<object, object>(HttpMethod.Post, "api/access-control/run", new { }, null, ct);
 
     // ---- Settings -------------------------------------------------------------------------------------
     public Task<ApiResult<SystemSettingsDto>> GetSettingsAsync(CancellationToken ct = default) =>

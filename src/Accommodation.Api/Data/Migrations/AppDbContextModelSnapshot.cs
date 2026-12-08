@@ -16,7 +16,7 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261207213815_AddNotifications";
+    public override string LastMigrationId => "20261207220023_AddAccessControl";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -26,6 +26,160 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
             .HasAnnotation("Relational:MaxIdentifierLength", 128);
 
         SqlServerModelBuilderExtensions.UseIdentityColumns(modelBuilder);
+
+        modelBuilder.Entity("Accommodation.Api.Data.Entities.AccessCommand", b =>
+            {
+                b.Property<Guid>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uniqueidentifier");
+
+                b.Property<Guid>("AccessGroupId")
+                    .HasColumnType("uniqueidentifier");
+
+                b.Property<int>("Attempts")
+                    .HasColumnType("int");
+
+                b.Property<DateTimeOffset?>("CompletedAt")
+                    .HasColumnType("datetimeoffset");
+
+                b.Property<string>("CompletedByName")
+                    .HasMaxLength(200)
+                    .HasColumnType("nvarchar(200)");
+
+                b.Property<Guid?>("CompletedByUserId")
+                    .HasColumnType("uniqueidentifier");
+
+                b.Property<string>("CompletionNote")
+                    .HasMaxLength(2000)
+                    .HasColumnType("nvarchar(2000)");
+
+                b.Property<DateTimeOffset>("CreatedAt")
+                    .HasColumnType("datetimeoffset");
+
+                b.Property<Guid?>("CreatedByUserId")
+                    .HasColumnType("uniqueidentifier");
+
+                b.Property<DateTime>("CreatedOnUtc")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("datetime2")
+                    .HasDefaultValueSql("SYSUTCDATETIME()");
+
+                b.Property<string>("DedupeKey")
+                    .HasMaxLength(120)
+                    .HasColumnType("nvarchar(120)");
+
+                b.Property<string>("ExternalReference")
+                    .HasMaxLength(200)
+                    .HasColumnType("nvarchar(200)");
+
+                b.Property<string>("LastError")
+                    .HasMaxLength(1000)
+                    .HasColumnType("nvarchar(1000)");
+
+                b.Property<Guid?>("ModifiedByUserId")
+                    .HasColumnType("uniqueidentifier");
+
+                b.Property<DateTime?>("ModifiedOnUtc")
+                    .HasColumnType("datetime2");
+
+                b.Property<Guid?>("MovementId")
+                    .HasColumnType("uniqueidentifier");
+
+                b.Property<DateTimeOffset?>("NextAttemptAt")
+                    .HasColumnType("datetimeoffset");
+
+                b.Property<DateTimeOffset?>("SentAt")
+                    .HasColumnType("datetimeoffset");
+
+                b.Property<string>("Status")
+                    .IsRequired()
+                    .HasMaxLength(30)
+                    .HasColumnType("nvarchar(30)");
+
+                b.Property<string>("Trigger")
+                    .IsRequired()
+                    .HasMaxLength(30)
+                    .HasColumnType("nvarchar(30)");
+
+                b.Property<string>("Type")
+                    .IsRequired()
+                    .HasMaxLength(20)
+                    .HasColumnType("nvarchar(20)");
+
+                b.Property<Guid>("WorkerId")
+                    .HasColumnType("uniqueidentifier");
+
+                b.HasKey("Id");
+
+                b.HasIndex("AccessGroupId");
+
+                b.HasIndex("CreatedAt");
+
+                b.HasIndex("DedupeKey")
+                    .IsUnique()
+                    .HasFilter("[DedupeKey] IS NOT NULL");
+
+                b.HasIndex("MovementId");
+
+                b.HasIndex("Status", "NextAttemptAt");
+
+                b.HasIndex("WorkerId", "CreatedAt");
+
+                b.ToTable("AccessCommands");
+            });
+
+        modelBuilder.Entity("Accommodation.Api.Data.Entities.AccessGroup", b =>
+            {
+                b.Property<Guid>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uniqueidentifier");
+
+                b.Property<Guid?>("BuildingId")
+                    .HasColumnType("uniqueidentifier");
+
+                b.Property<string>("Code")
+                    .IsRequired()
+                    .HasMaxLength(50)
+                    .HasColumnType("nvarchar(50)");
+
+                b.Property<Guid?>("CreatedByUserId")
+                    .HasColumnType("uniqueidentifier");
+
+                b.Property<DateTime>("CreatedOnUtc")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("datetime2")
+                    .HasDefaultValueSql("SYSUTCDATETIME()");
+
+                b.Property<string>("ExternalId")
+                    .HasMaxLength(100)
+                    .HasColumnType("nvarchar(100)");
+
+                b.Property<bool>("IsActive")
+                    .HasColumnType("bit");
+
+                b.Property<bool>("IsRestricted")
+                    .HasColumnType("bit");
+
+                b.Property<Guid?>("ModifiedByUserId")
+                    .HasColumnType("uniqueidentifier");
+
+                b.Property<DateTime?>("ModifiedOnUtc")
+                    .HasColumnType("datetime2");
+
+                b.Property<string>("Name")
+                    .IsRequired()
+                    .HasMaxLength(200)
+                    .HasColumnType("nvarchar(200)");
+
+                b.HasKey("Id");
+
+                b.HasIndex("BuildingId");
+
+                b.HasIndex("Code")
+                    .IsUnique();
+
+                b.ToTable("AccessGroups");
+            });
 
         modelBuilder.Entity("Accommodation.Api.Data.Entities.AppUser", b =>
             {
@@ -1639,6 +1793,15 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                 b.Property<int>("Id")
                     .HasColumnType("int");
 
+                b.Property<string>("AccessControlBaseUrl")
+                    .HasMaxLength(300)
+                    .HasColumnType("nvarchar(300)");
+
+                b.Property<string>("AccessControlMode")
+                    .IsRequired()
+                    .HasMaxLength(20)
+                    .HasColumnType("nvarchar(20)");
+
                 b.Property<bool>("ApproveCheckIns")
                     .HasColumnType("bit");
 
@@ -1812,6 +1975,42 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                 b.HasIndex("EmployerId");
 
                 b.ToTable("Workers");
+            });
+
+        modelBuilder.Entity("Accommodation.Api.Data.Entities.AccessCommand", b =>
+            {
+                b.HasOne("Accommodation.Api.Data.Entities.AccessGroup", "AccessGroup")
+                    .WithMany()
+                    .HasForeignKey("AccessGroupId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired();
+
+                b.HasOne("Accommodation.Api.Data.Entities.Movement", "Movement")
+                    .WithMany()
+                    .HasForeignKey("MovementId")
+                    .OnDelete(DeleteBehavior.Restrict);
+
+                b.HasOne("Accommodation.Api.Data.Entities.Worker", "Worker")
+                    .WithMany()
+                    .HasForeignKey("WorkerId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired();
+
+                b.Navigation("AccessGroup");
+
+                b.Navigation("Movement");
+
+                b.Navigation("Worker");
+            });
+
+        modelBuilder.Entity("Accommodation.Api.Data.Entities.AccessGroup", b =>
+            {
+                b.HasOne("Accommodation.Api.Data.Entities.Building", "Building")
+                    .WithMany()
+                    .HasForeignKey("BuildingId")
+                    .OnDelete(DeleteBehavior.Restrict);
+
+                b.Navigation("Building");
             });
 
         modelBuilder.Entity("Accommodation.Api.Data.Entities.Asset", b =>

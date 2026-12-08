@@ -3,6 +3,7 @@ using Accommodation.Api.Data.Entities;
 using Accommodation.Api.Endpoints;
 using Accommodation.Contracts;
 using Accommodation.Contracts.Assets;
+using Accommodation.Contracts.AccessControl;
 using Accommodation.Api.Infrastructure;
 using Accommodation.Contracts.Maintenance;
 using Accommodation.Contracts.Movements;
@@ -33,6 +34,7 @@ public sealed class DbSeeder(AppDbContext db, IOptions<SeedOptions> options, IPa
         await SeedSettingsAsync(ct);
         if (_opt.DemoData && !await db.Sites.AnyAsync(ct)) await SeedEstateAsync(ct);
         if (_opt.DemoData && !await db.Assets.AnyAsync(ct)) await SeedAssetsAsync(ct);
+        if (!await db.AccessGroups.AnyAsync(ct)) await SeedAccessGroupsAsync(ct);
         if (_opt.DemoData && !await db.EmployerContracts.AnyAsync(ct)) await SeedContractsAsync(ct);
         await SeedUsersAsync(ct);
         if (_opt.DemoData && !await db.MaintenanceRequests.AnyAsync(ct)) await SeedMaintenanceAsync(ct);
@@ -510,6 +512,17 @@ public sealed class DbSeeder(AppDbContext db, IOptions<SeedOptions> options, IPa
     }
 
     // ---- Settings, contracts and movements --------------------------------------------------------
+    /// <summary>One door group per building plus a shared restricted area; codes are what the platform is keyed on.</summary>
+    private async Task SeedAccessGroupsAsync(CancellationToken ct)
+    {
+        var buildings = await db.Buildings.OrderBy(b => b.Code).ToListAsync(ct);
+        foreach (var b in buildings)
+            db.AccessGroups.Add(new AccessGroup { Id = Guid.NewGuid(), Code = $"ACC-{b.Code}", Name = $"{b.Name} doors", BuildingId = b.Id });
+        db.AccessGroups.Add(new AccessGroup { Id = Guid.NewGuid(), Code = "ACC-PLANT", Name = "Plant rooms and roof (restricted)", IsRestricted = true });
+        await db.SaveChangesAsync(ct);
+        log.LogInformation("Seeded {Count} access groups", buildings.Count + 1);
+    }
+
     private async Task SeedSettingsAsync(CancellationToken ct)
     {
         if (await db.SystemSettings.AnyAsync(s => s.Id == SystemSettings.SingletonId, ct)) return;

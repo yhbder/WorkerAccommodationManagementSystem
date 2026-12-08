@@ -19,11 +19,12 @@ public static class Features
     public const string Users = "Users";
     public const string Roles = "Roles";
     public const string Settings = "Settings";
+    public const string AccessControl = "AccessControl";
 
     public static readonly IReadOnlyList<string> All =
     [
         Dashboard, Inventory, Beds, Workers, Maintenance, Assets,
-        Movements, Contracts, Reports, Users, Roles, Settings
+        Movements, Contracts, Reports, Users, Roles, Settings, AccessControl
     ];
 
     public static string Permission(string feature, PermissionAction action) => $"{feature}.{action}";

@@ -35,6 +35,8 @@ public sealed class ApiFactory : WebApplicationFactory<Program>
                 ["Seed:DemoData"] = "true",
                 ["PublicForm:RequestsPerMinute"] = "1000",
                 ["Notifications:DispatcherEnabled"] = "false",
+                ["AccessControl:DispatcherEnabled"] = "false",
+                ["AccessControl:UseStub"] = "true",
                 ["Email:PickupDirectory"] = Path.Combine(AttachmentsRoot, "mail"),
                 ["Logging:LogLevel:Default"] = "Warning"
             };

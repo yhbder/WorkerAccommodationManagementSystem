@@ -1,0 +1,263 @@
+@page "/access-control"
+@attribute [Authorize(Policy = "AccessControl.View")]
+@inject AccommodationApiClient Api
+@inject ToastService Toasts
+@inject AuthenticationStateProvider AuthState
+@inject IStringLocalizer<SharedResource> L
+
+@* The command log: what the access-control platform has been told (or what the security desk still has to do). *@
+<PageHeader Title="@L["AccessControl"]" Subtitle="@L["AccessControlSubtitle"]">
+    <Actions>
+        @if (_canEdit)
+        {
+            <button type="button" class="btn btn-outline-primary" @onclick="RunAsync" disabled="@_running">
+                @if (_running) { <span class="spinner-border spinner-border-sm me-1"></span> } else { <i class="bi bi-arrow-repeat me-1" aria-hidden="true"></i> }
+                @L["RunDispatcher"]
+            </button>
+        }
+    </Actions>
+</PageHeader>
+
+<ul class="nav nav-pills mb-3 gap-1">
+    <li class="nav-item"><NavLink class="nav-link" href="/access-control" Match="NavLinkMatch.All"><i class="bi bi-list-check me-1" aria-hidden="true"></i>@L["AccessCommands"]</NavLink></li>
+    <li class="nav-item"><NavLink class="nav-link" href="/access-control/groups"><i class="bi bi-collection me-1" aria-hidden="true"></i>@L["AccessGroups"]</NavLink></li>
+</ul>
+
+@if (_summary is { } s)
+{
+    <div class="row g-3 mb-3">
+        <div class="col-sm-6 col-xl-3"><Kpi Icon="@(s.Mode == AccessControlMode.Api ? "bi-cloud-check" : "bi-person-workspace")" IconClass="@(s.Mode == AccessControlMode.Api && !s.ProviderAvailable ? "bg-danger-subtle text-danger" : "bg-primary-subtle text-primary")" Value="@L[$"AccessControlMode.{s.Mode}"]" Label="@L["AccessControlMode"]" Hint="@(s.Mode == AccessControlMode.Api && !s.ProviderAvailable ? L["ProviderNotConfigured"] : null)" /></div>
+        <div class="col-sm-6 col-xl-3"><Kpi Icon="bi-hourglass-split" IconClass="bg-warning-subtle text-warning-emphasis" Value="@s.Pending.ToString()" Label="@L["AccessCommandStatus.Pending"]" /></div>
+        <div class="col-sm-6 col-xl-3"><Kpi Icon="bi-exclamation-octagon" IconClass="@(s.Failed > 0 ? "bg-danger-subtle text-danger" : "bg-success-subtle text-success")" Value="@s.Failed.ToString()" Label="@L["AccessCommandStatus.Failed"]" /></div>
+        <div class="col-sm-6 col-xl-3"><Kpi Icon="bi-check2-circle" IconClass="bg-success-subtle text-success" Value="@s.CompletedToday.ToString()" Label="@L["CompletedToday"]" Hint="@(s.LastReconciliationAt is { } at ? string.Format(L["LastReconciliation"], at.LocalDateTime.ToString("g", CultureInfo.CurrentCulture)) : null)" /></div>
+    </div>
+}
+
+<div class="card mb-3">
+    <div class="card-body filter-bar">
+        <div>
+            <label class="form-label small" for="acsearch">@L["Search"]</label>
+            <input id="acsearch" class="form-control" placeholder="@L["AccessSearchHint"]" @bind="_filter.Search" @bind:event="oninput" @bind:after="DebouncedLoadAsync" />
+        </div>
+        <div>
+            <label class="form-label small" for="acstatus">@L["Status"]</label>
+            <select id="acstatus" class="form-select" @bind="_status" @bind:after="LoadAsync">
+                <option value="">@L["All"]</option>
+                @foreach (var st in Enum.GetValues<AccessCommandStatus>()) { <option value="@st">@L[$"AccessCommandStatus.{st}"]</option> }
+            </select>
+        </div>
+        <div>
+            <label class="form-label small" for="actype">@L["Type"]</label>
+            <select id="actype" class="form-select" @bind="_type" @bind:after="LoadAsync">
+                <option value="">@L["All"]</option>
+                @foreach (var t in Enum.GetValues<AccessCommandType>()) { <option value="@t">@L[$"AccessCommandType.{t}"]</option> }
+            </select>
+        </div>
+        <div>
+            <label class="form-label small" for="acbuilding">@L["Building"]</label>
+            <select id="acbuilding" class="form-select" @bind="_filter.BuildingCode" @bind:after="LoadAsync">
+                <option value="">@L["AllBuildings"]</option>
+                @foreach (var b in _buildings) { <option value="@b.Code">@b.Code · @b.Name</option> }
+            </select>
+        </div>
+        <div>
+            <label class="form-label small" for="acfrom">@L["From"]</label>
+            <input id="acfrom" type="date" class="form-control ltr" @bind="_filter.From" @bind:after="LoadAsync" />
+        </div>
+        <button type="button" class="btn btn-outline-secondary" @onclick="ClearAsync">@L["ClearFilters"]</button>
+    </div>
+</div>
+
+@if (_result is null)
+{
+    <Loading />
+}
+else if (!_result.Ok)
+{
+    <ApiError Status="_result.Status" Message="@_result.Message" OnRetry="LoadAsync" />
+}
+else if (_result.Value!.TotalCount == 0)
+{
+    <EmptyState Icon="bi-shield-check" Title="@L["NoAccessCommands"]" Text="@L["NoAccessCommandsHint"]" />
+}
+else
+{
+    var page = _result.Value!;
+    <div class="card table-card">
+        <div class="table-responsive">
+            <table class="table table-hover align-middle mb-0">
+                <thead>
+                    <tr>
+                        <th>@L["Type"]</th>
+                        <th>@L["Worker"]</th>
+                        <th>@L["AccessGroup"]</th>
+                        <th>@L["Trigger"]</th>
+                        <th>@L["Raised"]</th>
+                        <th>@L["Status"]</th>
+                        <th></th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var c in page.Items)
+                    {
+                        <tr>
+                            <td class="text-nowrap"><i class="bi @StatusCss.Icon(c.Type) me-1" aria-hidden="true"></i>@L[$"AccessCommandType.{c.Type}"]</td>
+                            <td>
+                                <div class="fw-semibold">@c.WorkerName</div>
+                                <div class="small text-body-secondary ltr">@c.WorkerEmployeeNumber</div>
+                            </td>
+                            <td>
+                                <span class="ltr">@c.GroupCode</span>
+                                <div class="small text-body-secondary">@c.GroupName</div>
+                            </td>
+                            <td class="small">
+                                @L[$"AccessTrigger.{c.Trigger}"]
+                                @if (c.MovementNumber is not null) { <div><a class="ltr" href="/movements/@c.MovementId">@c.MovementNumber</a></div> }
+                            </td>
+                            <td class="small text-nowrap"><DateText Offset="c.CreatedAt" Format="g" /></td>
+                            <td>
+                                <StatusBadge Access="c.Status" Small="true" />
+                                @if (c.Status == AccessCommandStatus.Pending && c.Attempts > 0) { <div class="small text-warning-emphasis">@string.Format(L["AttemptsSoFar"], c.Attempts)</div> }
+                                @if (c.LastError is not null && c.Status is AccessCommandStatus.Pending or AccessCommandStatus.Failed) { <div class="small text-danger text-truncate" style="max-width: 16rem;" title="@c.LastError">@c.LastError</div> }
+                                @if (c.CompletedByName is not null) { <div class="small text-body-secondary">@c.CompletedByName · <DateText Offset="c.CompletedAt" Format="g" /></div> }
+                                @if (c.CompletionNote is not null) { <div class="small text-body-secondary">@c.CompletionNote</div> }
+                            </td>
+                            <td class="text-end">
+                                @if (_canEdit && c.Status is AccessCommandStatus.Pending or AccessCommandStatus.Failed)
+                                {
+                                    <div class="btn-group btn-group-sm">
+                                        <button type="button" class="btn btn-outline-success" @onclick="() => OpenComplete(c)" title="@L["MarkDone"]"><i class="bi bi-check2" aria-hidden="true"></i></button>
+                                        @if (c.Status == AccessCommandStatus.Failed || c.Attempts > 0)
+                                        {
+                                            <button type="button" class="btn btn-outline-primary" @onclick="() => RetryAsync(c)" title="@L["Retry"]"><i class="bi bi-arrow-clockwise" aria-hidden="true"></i></button>
+                                        }
+                                        <button type="button" class="btn btn-outline-danger" @onclick="() => CancelAsync(c)" title="@L["Cancel"]"><i class="bi bi-x-lg" aria-hidden="true"></i></button>
+                                    </div>
+                                }
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+        <div class="paginator">
+            <span>@string.Format(L["Showing"], page.Items.Count, page.TotalCount)</span>
+            <div class="d-flex gap-1">
+                <button type="button" @onclick="() => PageAsync(-1)" disabled="@(_filter.Skip == 0)" aria-label="@L["Back"]"><i class="bi bi-chevron-left flip-rtl"></i></button>
+                <button type="button" @onclick="() => PageAsync(1)" disabled="@(_filter.Skip + _filter.Take >= page.TotalCount)" aria-label="@L["Open"]"><i class="bi bi-chevron-right flip-rtl"></i></button>
+            </div>
+        </div>
+    </div>
+}
+
+<Modal Open="_completeOpen" OpenChanged="v => _completeOpen = v" Title="@L["MarkDone"]">
+    <ChildContent>
+        @if (_completing is { } cc)
+        {
+            <p>@string.Format(L["MarkDoneText"], L[$"AccessCommandType.{cc.Type}"].Value.ToLowerInvariant(), cc.WorkerName, cc.GroupCode)</p>
+            <label class="form-label" for="ac-note">@L["Note"] <span class="text-body-secondary small">(@L["Optional"])</span></label>
+            <textarea id="ac-note" class="form-control" rows="2" @bind="_note"></textarea>
+        }
+    </ChildContent>
+    <Footer>
+        <button type="button" class="btn btn-outline-secondary" @onclick="() => _completeOpen = false">@L["Cancel"]</button>
+        <button type="button" class="btn btn-success" @onclick="CompleteAsync" disabled="@_busy">@L["MarkDone"]</button>
+    </Footer>
+</Modal>
+<ConfirmDialog @ref="_confirm" />
+
+@code {
+    private readonly AccessCommandFilter _filter = new() { Take = 25 };
+    private ApiResult<PagedResult<AccessCommandDto>>? _result;
+    private AccessControlSummaryDto? _summary;
+    private List<BuildingDto> _buildings = [];
+    private string _status = "", _type = "";
+    private bool _canEdit, _running, _busy, _completeOpen;
+    private AccessCommandDto? _completing;
+    private string? _note;
+    private ConfirmDialog? _confirm;
+    private CancellationTokenSource? _debounce;
+
+    protected override async Task OnInitializedAsync()
+    {
+        _canEdit = (await AuthState.GetAuthenticationStateAsync()).User.Can(Features.AccessControl, PermissionAction.Edit);
+        _buildings = await Api.GetMyBuildingsAsync();
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        _filter.Skip = 0;
+        await QueryAsync();
+    }
+
+    private async Task QueryAsync()
+    {
+        _filter.Status = Enum.TryParse<AccessCommandStatus>(_status, out var s) ? s : null;
+        _filter.Type = Enum.TryParse<AccessCommandType>(_type, out var t) ? t : null;
+        var summary = Api.GetAccessControlSummaryAsync();
+        _result = await Api.GetAccessCommandsAsync(_filter);
+        var sr = await summary;
+        if (sr.Ok) _summary = sr.Value;
+    }
+
+    private async Task DebouncedLoadAsync()
+    {
+        _debounce?.Cancel();
+        _debounce = new CancellationTokenSource();
+        try { await Task.Delay(300, _debounce.Token); } catch (TaskCanceledException) { return; }
+        await LoadAsync();
+    }
+
+    private async Task PageAsync(int direction)
+    {
+        _filter.Skip = Math.Max(0, _filter.Skip + direction * _filter.Take);
+        await QueryAsync();
+    }
+
+    private async Task ClearAsync()
+    {
+        _filter.Search = null; _filter.BuildingCode = null; _filter.From = null; _status = ""; _type = "";
+        await LoadAsync();
+    }
+
+    private async Task RunAsync()
+    {
+        _running = true;
+        var r = await Api.RunAccessControlAsync();
+        _running = false;
+        if (!r.Ok) { Toasts.Error(r.Message ?? L["Error.Generic"]); return; }
+        Toasts.Success(L["DispatcherRan"]);
+        await QueryAsync();
+    }
+
+    private async Task RetryAsync(AccessCommandDto c)
+    {
+        var r = await Api.RetryAccessCommandAsync(c.Id);
+        if (!r.Ok) { Toasts.Error(r.Message ?? L["Error.Generic"]); return; }
+        Toasts.Success(L["CommandQueued"]);
+        await QueryAsync();
+    }
+
+    private void OpenComplete(AccessCommandDto c) { _completing = c; _note = null; _completeOpen = true; }
+
+    private async Task CompleteAsync()
+    {
+        if (_completing is null) return;
+        _busy = true;
+        var r = await Api.CompleteAccessCommandAsync(_completing.Id, _note);
+        _busy = false;
+        if (!r.Ok) { Toasts.Error(r.Message ?? L["Error.Generic"]); return; }
+        _completeOpen = false;
+        Toasts.Success(L["CommandCompleted"]);
+        await QueryAsync();
+    }
+
+    private async Task CancelAsync(AccessCommandDto c)
+    {
+        if (_confirm is null || !await _confirm.ShowAsync(L["Cancel"], string.Format(L["CancelCommandConfirm"], c.WorkerName, c.GroupCode), L["Cancel"], danger: true)) return;
+        var r = await Api.CancelAccessCommandAsync(c.Id, null);
+        if (!r.Ok) { Toasts.Error(r.Message ?? L["Error.Generic"]); return; }
+        await QueryAsync();
+    }
+}

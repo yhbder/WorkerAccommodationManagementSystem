@@ -702,4 +702,57 @@
   <data name="DayOfMonth" xml:space="preserve"><value>Day of month</value></data>
   <data name="DayN" xml:space="preserve"><value>day {0}</value></data>
   <data name="InvalidTime" xml:space="preserve"><value>Enter a time as HH:mm</value></data>
+  <data name="AccessControl" xml:space="preserve"><value>Access control</value></data>
+  <data name="AccessControlSubtitle" xml:space="preserve"><value>What the access-control platform has been told, and what the security desk still has to apply</value></data>
+  <data name="AccessCommands" xml:space="preserve"><value>Commands</value></data>
+  <data name="AccessGroups" xml:space="preserve"><value>Groups</value></data>
+  <data name="AccessGroup" xml:space="preserve"><value>Group</value></data>
+  <data name="AccessGroupsSubtitle" xml:space="preserve"><value>Credential groups in the platform: one per building's doors plus restricted areas</value></data>
+  <data name="NewAccessGroup" xml:space="preserve"><value>New group</value></data>
+  <data name="EditAccessGroup" xml:space="preserve"><value>Edit group</value></data>
+  <data name="NoAccessGroups" xml:space="preserve"><value>No access groups</value></data>
+  <data name="NoAccessGroupsHint" xml:space="preserve"><value>Groups are created automatically for each building on first use.</value></data>
+  <data name="AccessGroupSaved" xml:space="preserve"><value>Group saved</value></data>
+  <data name="Restricted" xml:space="preserve"><value>Restricted</value></data>
+  <data name="EstateWide" xml:space="preserve"><value>Estate-wide</value></data>
+  <data name="ExternalId" xml:space="preserve"><value>Platform id</value></data>
+  <data name="OpenCommands" xml:space="preserve"><value>Open commands</value></data>
+  <data name="AccessControlMode" xml:space="preserve"><value>Mode</value></data>
+  <data name="AccessControlMode.Manual" xml:space="preserve"><value>Manual</value></data>
+  <data name="AccessControlMode.Api" xml:space="preserve"><value>Vendor API</value></data>
+  <data name="AccessControlModeHint.Manual" xml:space="preserve"><value>Commands wait as pending; the security desk works the daily grant/revoke report and confirms each one here.</value></data>
+  <data name="AccessControlModeHint.Api" xml:space="preserve"><value>Commands are sent to the platform automatically with retries and a daily reconciliation.</value></data>
+  <data name="AccessControlBaseUrl" xml:space="preserve"><value>Vendor API base URL</value></data>
+  <data name="AccessControlBaseUrlHint" xml:space="preserve"><value>The API key is kept in the server's secret store, not here.</value></data>
+  <data name="AccessControlSettingsHint" xml:space="preserve"><value>Doors follow beds: check-in grants, transfer moves, check-out and contract expiry revoke. Biometric data stays in the platform.</value></data>
+  <data name="ProviderNotConfigured" xml:space="preserve"><value>API mode but no base URL</value></data>
+  <data name="AccessCommandStatus.Pending" xml:space="preserve"><value>Pending</value></data>
+  <data name="AccessCommandStatus.Confirmed" xml:space="preserve"><value>Confirmed</value></data>
+  <data name="AccessCommandStatus.Failed" xml:space="preserve"><value>Failed</value></data>
+  <data name="AccessCommandStatus.ManuallyCompleted" xml:space="preserve"><value>Done by hand</value></data>
+  <data name="AccessCommandStatus.Cancelled" xml:space="preserve"><value>Cancelled</value></data>
+  <data name="AccessCommandType.Grant" xml:space="preserve"><value>Grant</value></data>
+  <data name="AccessCommandType.Revoke" xml:space="preserve"><value>Revoke</value></data>
+  <data name="AccessTrigger.CheckIn" xml:space="preserve"><value>Check-in</value></data>
+  <data name="AccessTrigger.Transfer" xml:space="preserve"><value>Transfer</value></data>
+  <data name="AccessTrigger.CheckOut" xml:space="preserve"><value>Check-out</value></data>
+  <data name="AccessTrigger.MoveOut" xml:space="preserve"><value>Move-out</value></data>
+  <data name="AccessTrigger.ContractExpired" xml:space="preserve"><value>Contract expired</value></data>
+  <data name="AccessTrigger.Reconciliation" xml:space="preserve"><value>Reconciliation</value></data>
+  <data name="AccessTrigger.Manual" xml:space="preserve"><value>Manual</value></data>
+  <data name="CompletedToday" xml:space="preserve"><value>Completed today</value></data>
+  <data name="LastReconciliation" xml:space="preserve"><value>Last reconciliation {0}</value></data>
+  <data name="AccessSearchHint" xml:space="preserve"><value>Employee number, name, group or movement</value></data>
+  <data name="Trigger" xml:space="preserve"><value>Trigger</value></data>
+  <data name="Raised" xml:space="preserve"><value>Raised</value></data>
+  <data name="NoAccessCommands" xml:space="preserve"><value>No access commands</value></data>
+  <data name="NoAccessCommandsHint" xml:space="preserve"><value>Check-ins, transfers and check-outs create them automatically.</value></data>
+  <data name="AttemptsSoFar" xml:space="preserve"><value>{0} attempt(s) so far</value></data>
+  <data name="MarkDone" xml:space="preserve"><value>Mark as done</value></data>
+  <data name="MarkDoneText" xml:space="preserve"><value>Confirm that the {0} for {1} in {2} was applied in the access-control platform.</value></data>
+  <data name="CommandCompleted" xml:space="preserve"><value>Command marked as done</value></data>
+  <data name="CommandQueued" xml:space="preserve"><value>Command queued for sending</value></data>
+  <data name="CancelCommandConfirm" xml:space="preserve"><value>Cancel the command for {0} in {1}?</value></data>
+  <data name="RunDispatcher" xml:space="preserve"><value>Run now</value></data>
+  <data name="DispatcherRan" xml:space="preserve"><value>Dispatcher ran: pending commands sent, expiry sweep and reconciliation done</value></data>
 </root>

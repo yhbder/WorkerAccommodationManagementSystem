@@ -1,4 +1,5 @@
 using Accommodation.Contracts;
+using Accommodation.Contracts.AccessControl;
 using Accommodation.Contracts.Assets;
 using Accommodation.Contracts.Employers;
 using Accommodation.Contracts.Maintenance;
@@ -112,6 +113,18 @@ public static class StatusCss
         _ => "bi-box-seam"
     };
 
+    public static string For(AccessCommandStatus s) => s switch
+    {
+        AccessCommandStatus.Pending => "status-reserved",
+        AccessCommandStatus.Confirmed => "status-available",
+        AccessCommandStatus.ManuallyCompleted => "status-available",
+        AccessCommandStatus.Failed => "status-maintenance",
+        AccessCommandStatus.Cancelled => "status-out-of-service",
+        _ => "status-out-of-service"
+    };
+
+    public static string Icon(AccessCommandType t) => t == AccessCommandType.Grant ? "bi-door-open" : "bi-door-closed";
+
     public static string For(MaintenancePriority p) => p switch
     {
         MaintenancePriority.Urgent => "text-danger fw-semibold",
@@ -159,6 +172,7 @@ public static class StatusCss
         Features.Users => "bi-person-badge",
         Features.Roles => "bi-shield-lock",
         Features.Settings => "bi-gear",
+        Features.AccessControl => "bi-shield-check",
         _ => "bi-circle"
     };
 }

@@ -62,6 +62,26 @@ else
                             </div>
                         </div>
                     </div>
+                    <div class="card mb-3">
+                        <div class="card-header fw-semibold"><i class="bi bi-shield-check me-2" aria-hidden="true"></i>@L["AccessControl"]</div>
+                        <div class="card-body">
+                            <p class="small text-body-secondary">@L["AccessControlSettingsHint"]</p>
+                            <div class="row g-3">
+                                <div class="col-md-4">
+                                    <label class="form-label" for="s-acmode">@L["AccessControlMode"]</label>
+                                    <InputSelect id="s-acmode" class="form-select" @bind-Value="Model.AccessControlMode">
+                                        @foreach (var m in Enum.GetValues<AccessControlMode>()) { <option value="@m">@L[$"AccessControlMode.{m}"]</option> }
+                                    </InputSelect>
+                                    <div class="form-text">@L[$"AccessControlModeHint.{Model.AccessControlMode}"]</div>
+                                </div>
+                                <div class="col-md-8">
+                                    <label class="form-label" for="s-acurl">@L["AccessControlBaseUrl"]</label>
+                                    <InputText id="s-acurl" class="form-control ltr" @bind-Value="Model.AccessControlBaseUrl" placeholder="https://access.vendor.local/api" disabled="@(Model.AccessControlMode != AccessControlMode.Api)" />
+                                    <div class="form-text">@L["AccessControlBaseUrlHint"]</div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
                 </fieldset>
                 @if (_error is not null) { <div class="alert alert-danger py-2 mb-3">@_error</div> }
                 @if (_canEdit)
@@ -109,7 +129,7 @@ else
     {
         _busy = true; _error = null;
         var r = await Api.SaveSettingsAsync(new SaveSystemSettingsRequest(Model.ApproveReservations, Model.ApproveCheckIns, Model.ApproveTransfers, Model.ApproveCheckOuts, Model.ApproveMoveOuts,
-            Model.ReservationExpiryHours, Model.OverContractPolicy, Model.ContractExpiryWarningDays));
+            Model.ReservationExpiryHours, Model.OverContractPolicy, Model.ContractExpiryWarningDays, Model.AccessControlMode, Model.AccessControlBaseUrl));
         _busy = false;
         if (!r.Ok) { _error = r.Message; return; }
         _result = r;
@@ -133,11 +153,15 @@ else
         [Range(1, 365, ErrorMessageResourceType = typeof(ValidationText), ErrorMessageResourceName = nameof(ValidationText.Range))]
         public int ContractExpiryWarningDays { get; set; } = 60;
 
+        public AccessControlMode AccessControlMode { get; set; }
+        public string? AccessControlBaseUrl { get; set; }
+
         public static SettingsModel From(SystemSettingsDto s) => new()
         {
             ApproveReservations = s.ApproveReservations, ApproveCheckIns = s.ApproveCheckIns, ApproveTransfers = s.ApproveTransfers,
             ApproveCheckOuts = s.ApproveCheckOuts, ApproveMoveOuts = s.ApproveMoveOuts, ReservationExpiryHours = s.ReservationExpiryHours,
-            OverContractPolicy = s.OverContractPolicy, ContractExpiryWarningDays = s.ContractExpiryWarningDays
+            OverContractPolicy = s.OverContractPolicy, ContractExpiryWarningDays = s.ContractExpiryWarningDays,
+            AccessControlMode = s.AccessControlMode, AccessControlBaseUrl = s.AccessControlBaseUrl
         };
     }
 }

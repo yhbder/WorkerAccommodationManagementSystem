@@ -106,6 +106,7 @@ builder.Services.AddScoped<IReportBuilder, AccommodationHistoryReportBuilder>();
 builder.Services.AddScoped<IReportBuilder, ContractsReportBuilder>();
 builder.Services.AddScoped<IReportBuilder, ExpectedCheckOutsReportBuilder>();
 builder.Services.AddScoped<IReportBuilder, AssetsReportBuilder>();
+builder.Services.AddScoped<IReportBuilder, AccessControlDailyReportBuilder>();
 builder.Services.AddSingleton<IReportRenderer, PdfRenderer>();
 builder.Services.AddSingleton<IReportRenderer, XlsxRenderer>();
 builder.Services.AddSingleton<IReportRenderer, CsvRenderer>();
@@ -126,6 +127,15 @@ builder.Services.AddScoped<NotificationService>();
 builder.Services.AddScoped<ReportScheduleRunner>();
 builder.Services.AddSingleton<NotificationDispatcher>();
 builder.Services.AddHostedService(sp => sp.GetRequiredService<NotificationDispatcher>());   // every minute: sweeps, e-mails, due schedules
+
+// --- Access control: vendor API behind IAccessControlProvider, command log with retries, manual fallback ----
+builder.Services.AddOptions<AccessControlOptions>().BindConfiguration(AccessControlOptions.Section);
+builder.Services.AddHttpClient(HttpAccessControlProvider.ClientName);
+builder.Services.AddSingleton<StubAccessControlProvider>();
+builder.Services.AddTransient<HttpAccessControlProvider>();
+builder.Services.AddScoped<AccessControlService>();
+builder.Services.AddSingleton<AccessControlDispatcher>();
+builder.Services.AddHostedService(sp => sp.GetRequiredService<AccessControlDispatcher>());   // every minute: send commands; daily: expiry revokes + reconciliation
 
 // --- OpenAPI / Swagger --------------------------------------------------------------------------
 builder.Services.AddEndpointsApiExplorer();
@@ -212,6 +222,7 @@ app.MapDashboard();
 app.MapReports();
 app.MapReportSchedules();
 app.MapNotifications();
+app.MapAccessControl();
 app.MapAdminUsers();
 app.MapAdminRoles();
 app.MapWorkerAdmin();

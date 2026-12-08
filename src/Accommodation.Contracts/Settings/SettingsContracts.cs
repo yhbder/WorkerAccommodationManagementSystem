@@ -1,3 +1,5 @@
+using Accommodation.Contracts.AccessControl;
+
 namespace Accommodation.Contracts.Settings;
 
 /// <summary>What happens when a reservation or check-in would take an employer past its contracted beds.</summary>
@@ -22,7 +24,9 @@ public sealed record SystemSettingsDto(
     /// <summary>Contracts ending within this many days are flagged as expiring (the proposal uses 60).</summary>
     int ContractExpiryWarningDays,
     DateTimeOffset? UpdatedAt,
-    string? UpdatedBy);
+    string? UpdatedBy,
+    AccessControlMode AccessControlMode = AccessControlMode.Manual,
+    string? AccessControlBaseUrl = null);
 
 public sealed record SaveSystemSettingsRequest(
     bool ApproveReservations,
@@ -32,4 +36,6 @@ public sealed record SaveSystemSettingsRequest(
     bool ApproveMoveOuts,
     int ReservationExpiryHours,
     OverContractPolicy OverContractPolicy,
-    int ContractExpiryWarningDays);
+    int ContractExpiryWarningDays,
+    AccessControlMode AccessControlMode = AccessControlMode.Manual,
+    string? AccessControlBaseUrl = null);

@@ -22,6 +22,9 @@
     <AuthorizeView Policy="Contracts.View">
         <NavLink class="nav-link" href="/contracts"><i class="bi bi-file-earmark-text"></i><span>@L["Contracts"]</span></NavLink>
     </AuthorizeView>
+    <AuthorizeView Policy="AccessControl.View">
+        <NavLink class="nav-link" href="/access-control"><i class="bi bi-shield-check"></i><span>@L["AccessControl"]</span></NavLink>
+    </AuthorizeView>
     <AuthorizeView Policy="Reports.View">
         <NavLink class="nav-link" href="/reports"><i class="bi bi-file-earmark-bar-graph"></i><span>@L["Reports"]</span></NavLink>
     </AuthorizeView>

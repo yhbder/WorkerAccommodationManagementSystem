@@ -92,6 +92,9 @@ public sealed class SystemSettings : AuditableEntity
     public int ReservationExpiryHours { get; set; } = 48;
     public OverContractPolicy OverContractPolicy { get; set; } = OverContractPolicy.Warn;
     public int ContractExpiryWarningDays { get; set; } = 60;
+    /// <summary>Manual until the vendor platform and licence are confirmed; then Api with the base URL below.</summary>
+    public Accommodation.Contracts.AccessControl.AccessControlMode AccessControlMode { get; set; } = Accommodation.Contracts.AccessControl.AccessControlMode.Manual;
+    public string? AccessControlBaseUrl { get; set; }
     public DateTimeOffset? UpdatedAt { get; set; }
     public string? UpdatedByName { get; set; }
 
