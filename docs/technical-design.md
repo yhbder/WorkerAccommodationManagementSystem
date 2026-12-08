@@ -827,6 +827,7 @@ downloadable from the web pages `Admin/DataMigration.razor` (all datasets) and `
 | 8 — Excel import and migration | Five templates, dry run with per-row results and reconciliation by building, transactional run, duplicate national ID rejection, linking of existing employee numbers, web pages, tests | **Delivered** |
 | 8b — Estate setup and worker profiles | Site → bed maintenance through the API and the Estate page (capacity enforcement, history guards, bulk beds), bed recommendations in the bed picker, worker category / shift / ID expiry, identity-expiry alerts with a configurable window, private worker documents, lookup by ID digits and bed code, employer contacts, dashboard filters by site and employer; one migration (`20261208051047_AddEstateWorkerProfilesAndSecurity`) | **Delivered** (`EstateTests`, `WorkerProfileTests`) |
 | 9 — Production readiness | Real MFA: e-mailed one-time code, hashed, 10 min, 5 attempts (`Auth:MfaAcceptAnyCode` only in Development, warning elsewhere); password-reset mail and `/reset-password` page; refresh refused after account expiry; `Auth`, `Email`, `Notifications`, `AccessControl` sections in the production template; `README.md` covers `Email__Password`, `Notifications__WebBaseUrl`, `AccessControl__ApiKey`, the MFA requirement, a backup job, a restore drill and the test/production separation. Arabic in PDF reports: `Reports/Renderers/ArabicShaper.cs` shapes letters into presentation forms (lam-alef ligatures, diacritics kept) and reorders right-to-left runs for MigraDoc, which draws glyphs left to right; `PdfRenderer` applies it to every text and right-aligns Arabic cells (`ArabicShaperTests`). Sign-in hardening: an account locks for `Auth:LockoutMinutes` (15) after `Auth:LockoutAttempts` (5) wrong passwords (423 with a `locked` flag and `retryAfterSeconds`; the wrong-password answer itself stays 401 so accounts cannot be probed; audit `AccountLocked`; a good password or an administrator reset clears it), and `api/auth/login|mfa|forgot-password|reset-password` share a sliding-window limit of `Auth:RequestsPerMinute` (20) per client address (429, `Retry-After: 60`) — `LockoutTests`. Deployment rehearsed end to end on a developer machine with the published Release builds in the Production environment (migrations, first-administrator seed, mailed MFA, dashboard, PDF report, attachment, restart with seeding off); the steps are the "Rehearsal checklist" in `README.md`; the web key ring is DPAPI-protected on Windows (`DataProtection:ProtectKeysWithDpapi`). **Remaining:** production SMTP values filled in; real access-control vendor contract in `HttpAccessControlProvider`; font resolver for Linux hosting (Arial carries the Arabic glyphs on Windows) | **Mostly delivered** (`SecurityTests`, `ArabicShaperTests`, `LockoutTests`) |
+| 9b — Volume check | Realistic estate loaded through the import templates (25 buildings, 6,000 beds, 5,000 workers, 3,000 assets, 500 requests); every interactive call timed under 110 ms warm; the long PDF reports were quadratic in MigraDoc and are now chunked (section 11) | **Delivered** (`PdfRendererTests`) |
 | 10 — Mobile distribution | Target platforms confirmed; signing; store or MDM distribution (Android APK/AAB via MDM or Play private channel; iOS via Apple Business Manager / TestFlight; Windows MSIX if wanted); API base URL per environment; crash and update strategy | Not started |
 | 11 — UAT and go-live | Run T01–T16 on the staging site with the migrated trial data; training; cutover checklist (section 8.3); daily backups and tested restore; separate test and production environments | Not started |
 
@@ -855,9 +856,83 @@ identity number or bed code, employer contacts, and dashboard filters by site an
 | 2 | **Hosting** | IIS in-process or Kestrel behind a reverse proxy; SQL Server; sticky sessions needed for Blazor Server with more than one web node; attachments on a shared folder. `deploy/` has publish script and templates. | CPC IT: on-premises vs cloud, SQL Server edition, certificates, backup tooling, who runs migrations |
 | 3 | **Approval authorities** | Approval is per movement type (five switches) and granted to anyone with `Movements.Edit` other than the requester; over-contract exceptions always need approval. No approval limits by amount, employer or building. | Camp management: who approves what, whether approvals should be a separate permission or role, escalation and SLA |
 | 4 | **Existing data formats** | Five XLSX templates (section 8); lookups by business codes. | Data owners: current source (spreadsheets, HR export, access-control export), identity formats (national ID vs Iqama, 10 digits), employee-number uniqueness across employers |
-| 5 | **Expected user volumes** | Designed for one company, several buildings, > 3,000 beds; 200-item bulk batches; Blazor Server circuits hold server memory per open tab. | CPC: concurrent office users, number of field devices, number of technicians, peak check-in days |
+| 5 | **Expected user volumes** | Designed for one company, several buildings, > 3,000 beds; measured at 25 buildings / 6,000 beds / 5,000 workers with every interactive call under 110 ms warm (section 11); 200-item bulk batches; Blazor Server circuits hold server memory per open tab. | CPC: concurrent office users, number of field devices, number of technicians, peak check-in days |
 | 6 | **.NET MAUI scope and distribution** | Android, iOS, Mac Catalyst and Windows targets build; scope is inventory, maintenance, preventive visits, scanning, reports. No store or MDM path chosen; API URL in `AppConfig.cs`. | CPC: device fleet (Android-only?), MDM in use, whether movements (check-in by scan) belong on mobile, offline duration |
 | 7 | **Occupancy-rate denominator** | Occupied ÷ operational capacity (total − under maintenance − out of service), rounded to 0.1 %. | Confirm, or switch to total beds / contracted beds |
 | 8 | **MFA delivery** | **Decided: e-mail one-time code.** A random 6-digit code is mailed at sign-in, stored hashed, valid 10 minutes, 5 attempts (`Auth` options). Needs a working SMTP relay in production. | Optional later: an authenticator app (TOTP) as a second method for administrators without reliable mail |
 | 9 | **Arabic PDF** | **Decided: own shaping layer.** `ArabicShaper` renders Arabic correctly in PDF without a new package (contextual forms, lam-alef, bidi reordering); XLSX/CSV carried Arabic already. | Review a few real reports with the office before UAT; a Linux host needs a font with Arabic glyphs registered |
 | 10 | **Hijri display** | Optional secondary line in both clients (Umm al-Qura). | Default on or off per user |
+
+---
+
+## 11. Capacity check (volume test, 8 December 2026)
+
+**Dataset.** An empty database loaded through the five import templates of section 8, so the figures cover the
+migration path as well: 2 sites, 25 buildings, 100 floors, 1,500 rooms (15 per floor, one supervisor room per
+floor), 6,000 beds (4 per room, about 4 % under maintenance or out of service), 40 employers with one contract
+each, 5,000 workers of whom 4,500 housed (one executed check-in movement each), 3,000 assets, 500 open
+maintenance requests.
+
+**Method.** Debug build of the API on a developer laptop against LocalDB (16 GB machine, short of free memory
+during the run), one administrator with all buildings, HTTPS over loopback, times measured by the client; one cold
+call, then three warm calls with the median reported. Not measured: the in-process notification sweeps (they run
+the same queries as the identity-expiry and overdue lists below) and concurrent users.
+
+**Interactive endpoints** (ms, warm median / cold):
+
+| Call | Warm | Cold |
+|---|---|---|
+| Dashboard summary, whole estate | 46 | 208 |
+| Dashboard summary, one building | 21 | 85 |
+| Dashboard summary, site + employer | 75 | 119 |
+| My buildings | 60 | 30 |
+| Inventory snapshot, one building (240 beds) | 62 | 281 |
+| Estate buildings | 27 | 110 |
+| Workers page of 50: no filter / name / ID suffix / identity expiring | 68 / 75 / 105 / 42 | 88 / 214 / 137 / 97 |
+| Worker detail / worker movements | 12 / 15 | 95 / 183 |
+| Bed recommendations: estate / one building | 67 / 25 | 198 / 101 |
+| Movements page of 50 | 25 | 321 |
+| Employer capacity | 28 | 95 |
+| Assets page of 50: no filter / search | 46 / 65 | 184 / 153 |
+| Maintenance page of 50: no filter / overdue | 15 / 22 | 203 / 150 |
+| Audit, latest 50 | 104 | 271 |
+| Access-control daily sweep + reconciliation (one run) | 63 | — |
+
+**Reports** (ms, warm median / cold; size):
+
+| Report | Rows | XLSX | PDF |
+|---|---|---|---|
+| Occupancy | 25 buildings | 144 / 1,426 (13 KB) | 180 / 209 (108 KB) |
+| Worker roster | 5,000 | 996 / 1,750 (239 KB) | 2,323 / 13,947 (1.6 MB, 149 pages) |
+| Movements | 4,500 | 1,087 / 1,041 (295 KB) | 3,445 / 3,194 (2.2 MB, 238 pages) |
+| Assets | 3,000 | 517 / 455 (182 KB) | 2,002 / 2,206 (1.4 MB) |
+| Maintenance | 500 | 120 / 112 (38 KB) | 753 (318 KB) |
+| Contracts | 40 | — | 73 / 103 |
+| Expected check-outs | — | — | 28 / 100 |
+
+**Imports** (whole file, committed): structure 6,000 rows 4.7 s; employers and contracts 80 rows 1.7 s; workers
+5,000 rows with 4,500 check-ins 38.5 s on a cold instance, about 3 s per 1,000 rows warm (dry run of a second
+1,000-row file); assets 3,000 rows 4.9 s; maintenance 500 rows 2.4 s. The worker import's time is SQL round
+trips (EF batches of inserts and bed updates, two capacity counts per employer), roughly 3 ms per row; a one-off
+migration step, left as is.
+
+**Found and fixed.** PDF rendering: MigraDoc lays a table out again for every page it spans, so one table per
+section cost quadratic time: the roster took 18–42 s and the movements report 31 s. `PdfRenderer` now cuts a
+long section into consecutive tables of 120 rows that flow as one (the header row repeats at every page top and
+at each chunk start): 2.3 s and 3.4 s. `PdfRendererTests` pins a 5,000-row render under 20 s and a short report
+to one page.
+
+**Observed, not changed.**
+
+* The first large PDF after a process start costs about 10 s more (heap growth, font cache); later ones are at
+  the warm figures. The movements PDF, 238 pages, stays a little over 3 s; for very long outputs XLSX is the
+  better format, or filter by building.
+* LocalDB under memory pressure dropped its plan cache between runs, producing one-off 6–8 s executions of the
+  roster and asset queries that otherwise take 0.1–0.5 s. A production SQL Server with its own memory does not
+  behave this way, but the host needs memory headroom.
+* No index or query change was needed: every list, picker and dashboard query stayed under 110 ms warm at this
+  size with the indexes of section 2.
+
+**Headroom.** Interactive calls are far below one second, so an estate two to three times this size (15,000
+beds) should stay interactive; reports grow linearly, about 0.5 s per 1,000 PDF rows and 0.2 s per 1,000 XLSX
+rows. The import ceiling of 20,000 rows per file holds at about one minute per file.

@@ -98,38 +98,22 @@ public sealed class PdfRenderer : IReportRenderer
                 continue;
             }
 
-            var table = section.AddTable();
-            table.Borders.Color = Border;
-            table.Borders.Width = 0.4;
-            table.Format.Font.Size = 8;
-            table.LeftPadding = Unit.FromPoint(3);
-            table.RightPadding = Unit.FromPoint(3);
-            table.TopPadding = Unit.FromPoint(2);
-            table.BottomPadding = Unit.FromPoint(2);
-
-            var totalWeight = s.Columns.Sum(c => c.Width);
-            foreach (var c in s.Columns)
+            // MigraDoc lays a table out again from its first row for every page it spans, so one table of
+            // thousands of rows costs quadratic time (a 5,000-row roster took over 30 s). Long sections are
+            // therefore cut into consecutive tables of a few pages each; the tables flow one after the other
+            // with no gap, so a reader sees one long table with its header row repeated at every page top
+            // (HeadingFormat) and again every few pages where a chunk starts. Short sections, the common case,
+            // stay a single table.
+            for (var offset = 0; offset < s.Rows.Count; offset += RowsPerTable)
             {
-                var col = table.AddColumn(Unit.FromPoint(usable.Point * c.Width / totalWeight));
-                col.Format.Alignment = c.Align switch
+                var table = NewTable(section, s, usable);
+                var last = Math.Min(offset + RowsPerTable, s.Rows.Count);
+                for (var i = offset; i < last; i++) AddRow(table, s.Rows[i], s, bold: false);
+                if (last == s.Rows.Count && s.Footer is not null)
                 {
-                    ReportAlign.Right => ParagraphAlignment.Right,
-                    ReportAlign.Center => ParagraphAlignment.Center,
-                    _ => ParagraphAlignment.Left
-                };
-            }
-
-            var header = table.AddRow();
-            header.HeadingFormat = true;
-            header.Shading.Color = HeaderFill;
-            header.Format.Font.Bold = true;
-            for (var i = 0; i < s.Columns.Count; i++) AddCell(header.Cells[i], s.Columns[i].Header, s.Columns[i]);
-
-            foreach (var data in s.Rows) AddRow(table, data, s, bold: false);
-            if (s.Footer is not null)
-            {
-                var row = AddRow(table, s.Footer, s, bold: true);
-                row.Shading.Color = HeaderFill;
+                    var row = AddRow(table, s.Footer, s, bold: true);
+                    row.Shading.Color = HeaderFill;
+                }
             }
         }
 
@@ -138,6 +122,41 @@ public sealed class PdfRenderer : IReportRenderer
         using var ms = new MemoryStream();
         renderer.PdfDocument.Save(ms, false);
         return ms.ToArray();
+    }
+
+    /// <summary>Rows per table chunk: about three A4 pages at 8 pt, small enough that the re-layout per page stays cheap.</summary>
+    private const int RowsPerTable = 120;
+
+    private static Table NewTable(Section section, ReportSection s, Unit usable)
+    {
+        var table = section.AddTable();
+        table.Borders.Color = Border;
+        table.Borders.Width = 0.4;
+        table.Format.Font.Size = 8;
+        table.LeftPadding = Unit.FromPoint(3);
+        table.RightPadding = Unit.FromPoint(3);
+        table.TopPadding = Unit.FromPoint(2);
+        table.BottomPadding = Unit.FromPoint(2);
+
+        var totalWeight = s.Columns.Sum(c => c.Width);
+        foreach (var c in s.Columns)
+        {
+            var col = table.AddColumn(Unit.FromPoint(usable.Point * c.Width / totalWeight));
+            col.Format.Alignment = c.Align switch
+            {
+                ReportAlign.Right => ParagraphAlignment.Right,
+                ReportAlign.Center => ParagraphAlignment.Center,
+                _ => ParagraphAlignment.Left
+            };
+        }
+
+        var header = table.AddRow();
+        header.HeadingFormat = true;
+        header.KeepWith = 2; // never a header row alone at the foot of a page
+        header.Shading.Color = HeaderFill;
+        header.Format.Font.Bold = true;
+        for (var i = 0; i < s.Columns.Count; i++) AddCell(header.Cells[i], s.Columns[i].Header, s.Columns[i]);
+        return table;
     }
 
     private static Row AddRow(Table table, object?[] data, ReportSection s, bool bold)
