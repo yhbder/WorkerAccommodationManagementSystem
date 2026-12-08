@@ -156,8 +156,8 @@ public sealed class EstateTests(ApiFactory factory)
         Assert.Equal(4, ranked.Count);                                                  // 1 free in room 1, 1 in room 2, 2 in room 3
         Assert.Equal("1", ranked[0].RoomNumber);
         Assert.Equal(1, ranked[0].SameEmployerInRoom);
-        Assert.Contains(ranked[0].Reasons, r => r.Contains("Al Rajhi"));
-        Assert.Contains(ranked[0].Reasons, r => r.Contains("partly filled"));
+        Assert.Contains(ranked[0].Reasons, r => r.Code == "SameEmployer" && r.Count == 1 && r.Text == "Al Rajhi Contracting");
+        Assert.Contains(ranked[0].Reasons, r => r.Code == "PartlyFilled");
         Assert.Equal("3", ranked[1].RoomNumber);
         Assert.Equal("2", ranked[^1].RoomNumber);
         Assert.True(ranked[^1].Score < ranked[1].Score);

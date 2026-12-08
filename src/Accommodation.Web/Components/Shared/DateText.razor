@@ -1,11 +1,12 @@
 @implements IDisposable
 @inject UserPreferences Prefs
 
-@* Gregorian date (culture formatted) with an optional secondary Hijri line when the user turned it on. *@
+@* Gregorian date (culture formatted) with an optional secondary Hijri line when the user turned it on.
+   The Arabic culture's date pattern carries right-to-left marks; they are stripped so the digits read 10/8/2027 inside an RTL page. *@
 @if (Value is { } v)
 {
     <span class="date-text">
-        <span class="ltr">@v.ToString(Format, CultureInfo.CurrentCulture)</span>
+        <span class="ltr" dir="ltr">@Clean(v.ToString(Format, CultureInfo.CurrentCulture))</span>
         @if (Prefs.ShowHijri && Hijri.IsSupported(v))
         {
             <span class="hijri d-block small text-body-secondary">@Hijri.Format(v)</span>
@@ -24,6 +25,8 @@ else if (!string.IsNullOrEmpty(Empty))
 
     [Parameter] public DateTimeOffset? Offset { set => Value = value?.LocalDateTime; }
     [Parameter] public DateOnly? Date { set => Value = value?.ToDateTime(TimeOnly.MinValue); }
+
+    private static string Clean(string s) => s.Replace("‏", "").Replace("‎", "").Replace("؜", "");
 
     protected override void OnInitialized() => Prefs.Changed += OnChanged;
     private void OnChanged() => _ = InvokeAsync(StateHasChanged);

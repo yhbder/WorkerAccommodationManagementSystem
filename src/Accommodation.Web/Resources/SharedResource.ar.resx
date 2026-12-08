@@ -877,4 +877,19 @@
   <data name="ResetDone" xml:space="preserve"><value>تم تغيير كلمة المرور. سجّل الدخول بالجديدة.</value></data>
   <data name="ConfirmPassword" xml:space="preserve"><value>تأكيد كلمة المرور</value></data>
   <data name="SetNewPassword" xml:space="preserve"><value>تعيين كلمة المرور الجديدة</value></data>
+  <data name="BedReason.ReservedForWorker" xml:space="preserve"><value>محجوز لهذا العامل</value></data>
+  <data name="BedReason.SameEmployer" xml:space="preserve"><value>{0} من {1} في الغرفة</value></data>
+  <data name="BedReason.OtherEmployer" xml:space="preserve"><value>{0} من جهة عمل أخرى</value></data>
+  <data name="BedReason.SameCategory" xml:space="preserve"><value>{0} ({1}) في الغرفة</value></data>
+  <data name="BedReason.SameShift" xml:space="preserve"><value>{0} في الوردية {1}</value></data>
+  <data name="BedReason.OtherShift" xml:space="preserve"><value>{0} في وردية أخرى</value></data>
+  <data name="BedReason.PartlyFilled" xml:space="preserve"><value>الغرفة مشغولة جزئياً ({0}/{1})</value></data>
+  <data name="BedReason.EmptyRoom" xml:space="preserve"><value>غرفة فارغة</value></data>
+  <data name="BedReason.SupervisorRoom" xml:space="preserve"><value>غرفة مشرفين</value></data>
+  <data name="BedReason.IsolationRoom" xml:space="preserve"><value>غرفة عزل</value></data>
+  <data name="Dataset.Structure.Hint" xml:space="preserve"><value>المواقع والمباني والطوابق والغرف والأسرّة. صف لكل سرير؛ يُنشأ ما فوقه عند غيابه ويُحدَّث عند وجود الرموز. لا يُضبط الإشغال هنا (انظر العمال).</value></data>
+  <data name="Dataset.Employers.Hint" xml:space="preserve"><value>جهات العمل وعقود إسكانها (المدة، الأسرّة المتعاقد عليها، المباني المخصصة). تُحدَّث جهات العمل وأرقام العقود الموجودة.</value></data>
+  <data name="Dataset.Workers.Hint" xml:space="preserve"><value>العمال ببياناتهم الأساسية، ومع سرير الإقامة الحالي إن وُجد. الصف الذي يحمل رقم موظف موجوداً يُربط بذلك العامل بدلاً من إنشاء نسخة مكررة. تُرفض أرقام الهوية المكررة.</value></data>
+  <data name="Dataset.Assets.Hint" xml:space="preserve"><value>سجل المعدات: المكيفات والسخانات والثلاجات والطفايات… تُحدَّث الوسوم الموجودة.</value></data>
+  <data name="Dataset.Maintenance.Hint" xml:space="preserve"><value>طلبات الصيانة التصحيحية المفتوحة عند الانتقال. يصبح كل صف طلباً برقم MR-yyyy-nnnn؛ ويُتخطى الصف الذي يكرر طلباً مفتوحاً لنفس الغرفة والوصف.</value></data>
 </root>

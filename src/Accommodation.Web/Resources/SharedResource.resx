@@ -877,4 +877,19 @@
   <data name="ResetDone" xml:space="preserve"><value>Your password was changed. Sign in with the new one.</value></data>
   <data name="ConfirmPassword" xml:space="preserve"><value>Confirm password</value></data>
   <data name="SetNewPassword" xml:space="preserve"><value>Set the new password</value></data>
+  <data name="BedReason.ReservedForWorker" xml:space="preserve"><value>Reserved for this worker</value></data>
+  <data name="BedReason.SameEmployer" xml:space="preserve"><value>{0} from {1} in the room</value></data>
+  <data name="BedReason.OtherEmployer" xml:space="preserve"><value>{0} from another employer</value></data>
+  <data name="BedReason.SameCategory" xml:space="preserve"><value>{0} {1} in the room</value></data>
+  <data name="BedReason.SameShift" xml:space="preserve"><value>{0} on the {1} shift</value></data>
+  <data name="BedReason.OtherShift" xml:space="preserve"><value>{0} on another shift</value></data>
+  <data name="BedReason.PartlyFilled" xml:space="preserve"><value>Room partly filled ({0}/{1})</value></data>
+  <data name="BedReason.EmptyRoom" xml:space="preserve"><value>Empty room</value></data>
+  <data name="BedReason.SupervisorRoom" xml:space="preserve"><value>Supervisor room</value></data>
+  <data name="BedReason.IsolationRoom" xml:space="preserve"><value>Isolation room</value></data>
+  <data name="Dataset.Structure.Hint" xml:space="preserve"><value>Sites, buildings, floors, rooms and beds. One row per bed; the hierarchy above it is created when missing and updated when the codes already exist. Occupancy is not set here (see Workers).</value></data>
+  <data name="Dataset.Employers.Hint" xml:space="preserve"><value>Contracting companies and their accommodation contracts (period, contracted beds, allocated buildings). Existing employers and contract numbers are updated.</value></data>
+  <data name="Dataset.Workers.Hint" xml:space="preserve"><value>Workers with their master data and, when housed today, the bed they occupy. A row whose employee number already exists is linked to that worker instead of creating a duplicate. Duplicate national IDs are rejected.</value></data>
+  <data name="Dataset.Assets.Hint" xml:space="preserve"><value>The equipment register: AC units, water heaters, fridges, extinguishers… Existing tags are updated.</value></data>
+  <data name="Dataset.Maintenance.Hint" xml:space="preserve"><value>The corrective backlog still open at cutover. Each row becomes a request numbered MR-yyyy-nnnn; a row that repeats an open request for the same room and description is skipped.</value></data>
 </root>

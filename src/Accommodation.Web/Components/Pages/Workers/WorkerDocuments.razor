@@ -60,6 +60,7 @@
         _worker = worker; _docs = null; _error = null; _open = true;
         StateHasChanged();
         _docs = await Api.GetWorkerDocumentsAsync(worker.Id);
+        StateHasChanged();                                   // opened from the parent's click handler, so the child must redraw itself
     }
 
     private async Task OnFileAsync(InputFileChangeEventArgs e)

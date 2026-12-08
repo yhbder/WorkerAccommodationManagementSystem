@@ -412,17 +412,17 @@ public static class EstateEndpoints
 
             foreach (var bed in room.Beds.Where(b => b.Status == BedStatus.Available || (b.Status == BedStatus.Reserved && b.ReservedForWorkerId == workerId)).OrderBy(b => b.Code))
             {
-                var score = 0; var reasons = new List<string>();
-                if (bed.Status == BedStatus.Reserved) { score += 100; reasons.Add("Reserved for this worker"); }
-                if (sameEmployer > 0) { score += 50 + Math.Min(30, (sameEmployer - 1) * 10); reasons.Add($"{sameEmployer} from {worker.Employer.Name} in the room"); }
-                if (otherEmployer > 0) { score -= 30; reasons.Add($"{otherEmployer} from another employer"); }
-                if (sameCategory > 0) { score += 20; reasons.Add($"{sameCategory} {worker.Category} in the room"); }
-                if (sameShift > 0) { score += 15; reasons.Add($"{sameShift} on the {worker.Shift} shift"); }
-                if (otherShift > 0) { score -= 15; reasons.Add($"{otherShift} on another shift"); }
-                if (occupied > 0 && free > 0) { score += 25; reasons.Add($"Room partly filled ({occupied}/{usable})"); }
-                else if (occupied == 0) reasons.Add("Empty room");
-                if (room.Type == RoomType.Supervisor && worker.Category != WorkerCategory.Supervisor) { score -= 40; reasons.Add("Supervisor room"); }
-                if (room.Type == RoomType.Isolation) { score -= 60; reasons.Add("Isolation room"); }
+                var score = 0; var reasons = new List<BedReasonDto>();
+                if (bed.Status == BedStatus.Reserved) { score += 100; reasons.Add(new("ReservedForWorker")); }
+                if (sameEmployer > 0) { score += 50 + Math.Min(30, (sameEmployer - 1) * 10); reasons.Add(new("SameEmployer", sameEmployer, worker.Employer.Name)); }
+                if (otherEmployer > 0) { score -= 30; reasons.Add(new("OtherEmployer", otherEmployer)); }
+                if (sameCategory > 0) { score += 20; reasons.Add(new("SameCategory", sameCategory, worker.Category.ToString())); }
+                if (sameShift > 0) { score += 15; reasons.Add(new("SameShift", sameShift, worker.Shift.ToString())); }
+                if (otherShift > 0) { score -= 15; reasons.Add(new("OtherShift", otherShift)); }
+                if (occupied > 0 && free > 0) { score += 25; reasons.Add(new("PartlyFilled", occupied, usable.ToString())); }
+                else if (occupied == 0) reasons.Add(new("EmptyRoom"));
+                if (room.Type == RoomType.Supervisor && worker.Category != WorkerCategory.Supervisor) { score -= 40; reasons.Add(new("SupervisorRoom")); }
+                if (room.Type == RoomType.Isolation) { score -= 60; reasons.Add(new("IsolationRoom")); }
                 result.Add(new BedRecommendationDto(bed.Id, room.Id, room.BuildingId, room.Building.Code, room.Number, bed.Code, room.Type, score, reasons,
                     occupied, room.Capacity, sameEmployer, sameCategory, sameShift));
             }

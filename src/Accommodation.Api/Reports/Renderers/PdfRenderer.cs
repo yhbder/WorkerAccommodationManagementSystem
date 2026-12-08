@@ -7,7 +7,9 @@ namespace Accommodation.Api.Reports.Renderers;
 /// <summary>
 /// A4 PDF through PDFsharp/MigraDoc (MIT). Title block, facts strip, then one table per section with a
 /// repeating header row and page numbers in the footer. Wide reports switch to landscape.
-/// Text is Latin only for now: MigraDoc does not shape Arabic; an Arabic PDF needs a shaping layer later.
+/// MigraDoc draws glyphs left to right in string order and does no Arabic joining, so every text goes through
+/// <see cref="ArabicShaper"/>: Arabic is shaped into presentation forms and reordered visually, and cells that hold
+/// Arabic are right-aligned. Latin text passes through untouched.
 /// </summary>
 public sealed class PdfRenderer : IReportRenderer
 {
@@ -21,8 +23,8 @@ public sealed class PdfRenderer : IReportRenderer
 
     static PdfRenderer()
     {
-        // The PDFsharp Core build resolves no fonts on its own. On Windows the installed TrueType fonts are enough;
-        // on Linux/macOS ship TTFs and register an IFontResolver here before deploying there.
+        // The PDFsharp Core build resolves no fonts on its own. On Windows the installed TrueType fonts are enough
+        // (Arial carries the Arabic presentation forms); on Linux/macOS ship TTFs and register an IFontResolver here.
         if (OperatingSystem.IsWindows()) PdfSharp.Fonts.GlobalFontSettings.UseWindowsFontsUnderWindows = true;
     }
 
@@ -45,20 +47,22 @@ public sealed class PdfRenderer : IReportRenderer
         var footer = section.Footers.Primary.AddParagraph();
         footer.Format.Font.Size = 7.5;
         footer.Format.Font.Color = Muted;
-        footer.AddText($"{doc.Title} · generated {doc.GeneratedAt:yyyy-MM-dd HH:mm} UTC by {doc.GeneratedBy} · page ");
+        footer.AddText(T($"{doc.Title} · generated {doc.GeneratedAt:yyyy-MM-dd HH:mm} UTC by {doc.GeneratedBy} · page "));
         footer.AddPageField();
         footer.AddText(" of ");
         footer.AddNumPagesField();
 
-        var title = section.AddParagraph(doc.Title);
+        var title = section.AddParagraph(T(doc.Title));
         title.Format.Font.Size = 16;
         title.Format.Font.Bold = true;
         title.Format.SpaceAfter = Unit.FromPoint(2);
+        AlignForText(title, doc.Title);
         if (doc.Subtitle is not null)
         {
-            var sub = section.AddParagraph(doc.Subtitle);
+            var sub = section.AddParagraph(T(doc.Subtitle));
             sub.Format.Font.Size = 10;
             sub.Format.Font.Color = Muted;
+            AlignForText(sub, doc.Subtitle);
         }
 
         if (doc.Facts.Count > 0)
@@ -69,8 +73,8 @@ public sealed class PdfRenderer : IReportRenderer
             for (var i = 0; i < doc.Facts.Count; i++)
             {
                 if (i > 0) facts.AddFormattedText("    ", TextFormat.NotBold);
-                facts.AddFormattedText(doc.Facts[i].Key + ": ", TextFormat.NotBold).Color = Muted;
-                facts.AddFormattedText(doc.Facts[i].Value, TextFormat.Bold);
+                facts.AddFormattedText(T(doc.Facts[i].Key) + ": ", TextFormat.NotBold).Color = Muted;
+                facts.AddFormattedText(T(doc.Facts[i].Value), TextFormat.Bold);
             }
         }
 
@@ -79,12 +83,13 @@ public sealed class PdfRenderer : IReportRenderer
 
         foreach (var s in doc.Sections)
         {
-            var heading = section.AddParagraph(s.Title);
+            var heading = section.AddParagraph(T(s.Title));
             heading.Format.Font.Size = 11;
             heading.Format.Font.Bold = true;
             heading.Format.SpaceBefore = Unit.FromPoint(12);
             heading.Format.SpaceAfter = Unit.FromPoint(4);
             heading.Format.KeepWithNext = true;
+            AlignForText(heading, s.Title);
 
             if (s.Rows.Count == 0)
             {
@@ -118,7 +123,7 @@ public sealed class PdfRenderer : IReportRenderer
             header.HeadingFormat = true;
             header.Shading.Color = HeaderFill;
             header.Format.Font.Bold = true;
-            for (var i = 0; i < s.Columns.Count; i++) header.Cells[i].AddParagraph(s.Columns[i].Header);
+            for (var i = 0; i < s.Columns.Count; i++) AddCell(header.Cells[i], s.Columns[i].Header, s.Columns[i]);
 
             foreach (var data in s.Rows) AddRow(table, data, s, bold: false);
             if (s.Footer is not null)
@@ -140,7 +145,21 @@ public sealed class PdfRenderer : IReportRenderer
         var row = table.AddRow();
         row.Format.Font.Bold = bold;
         for (var i = 0; i < s.Columns.Count; i++)
-            row.Cells[i].AddParagraph(ReportFormatting.Text(i < data.Length ? data[i] : null, s.Columns[i]));
+            AddCell(row.Cells[i], ReportFormatting.Text(i < data.Length ? data[i] : null, s.Columns[i]), s.Columns[i]);
         return row;
     }
+
+    /// <summary>Writes the cell text shaped; a left-aligned column shows Arabic text right-aligned, as a reader expects.</summary>
+    private static void AddCell(Cell cell, string text, ReportColumn column)
+    {
+        var p = cell.AddParagraph(T(text));
+        if (column.Align == ReportAlign.Left && ArabicShaper.ContainsArabic(text)) p.Format.Alignment = ParagraphAlignment.Right;
+    }
+
+    private static void AlignForText(Paragraph p, string text)
+    {
+        if (ArabicShaper.ContainsArabic(text)) p.Format.Alignment = ParagraphAlignment.Right;
+    }
+
+    private static string T(string? text) => ArabicShaper.Shape(text);
 }

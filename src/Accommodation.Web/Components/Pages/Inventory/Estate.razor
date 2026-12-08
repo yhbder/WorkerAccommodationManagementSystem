@@ -30,7 +30,7 @@ else
                 <div class="card mb-3">
                     <div class="card-header d-flex align-items-center gap-2">
                         <i class="bi bi-geo-alt text-body-secondary" aria-hidden="true"></i>
-                        <div class="flex-grow-1 min-w-0"><span class="fw-semibold"><span class="ltr">@site.Code</span> · @site.Name</span>@if (site.City is not null) { <span class="small text-body-secondary ms-1">· @site.City</span> }</div>
+                        <div class="flex-grow-1 min-w-0"><span class="fw-semibold" dir="auto"><span class="ltr">@site.Code</span> · @site.Name</span>@if (site.City is not null) { <span class="small text-body-secondary ms-1" dir="auto">· @site.City</span> }</div>
                         @if (_allBuildings)
                         {
                             <button type="button" class="btn btn-sm btn-outline-secondary" @onclick="() => OpenSite(site)" title="@L["Edit"]"><i class="bi bi-pencil" aria-hidden="true"></i></button>
@@ -119,7 +119,7 @@ else
                                                 <td>@L[$"RoomType.{room.Type}"]</td>
                                                 <td class="text-end ltr">@beds.Count / @room.Capacity</td>
                                                 <td>
-                                                    <div class="d-flex flex-wrap gap-1">
+                                                    <div class="d-flex flex-wrap gap-1" dir="ltr">
                                                         @foreach (var bed in beds)
                                                         {
                                                             <button type="button" class="chip chip-sm @StatusCss.For(bed.Status) border-0" @onclick="() => OpenBed(room, bed)" title="@(bed.WorkerName ?? L[$"BedStatus.{bed.Status}"])"><span class="ltr">@bed.Code</span></button>

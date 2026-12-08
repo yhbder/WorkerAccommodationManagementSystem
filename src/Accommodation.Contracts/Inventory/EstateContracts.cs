@@ -24,6 +24,13 @@ public sealed record BulkBedsRequest(Guid? FloorId, Guid? RoomId, int? Count, bo
 
 public sealed record BulkBedsResult(int RoomsTouched, int BedsCreated, IReadOnlyList<string> Skipped);
 
+/// <summary>
+/// Why a bed was ranked where it is. Code is one of ReservedForWorker, SameEmployer, OtherEmployer, SameCategory,
+/// SameShift, OtherShift, PartlyFilled, EmptyRoom, SupervisorRoom, IsolationRoom; Count and Text carry the numbers and
+/// names the client puts into its localized sentence.
+/// </summary>
+public sealed record BedReasonDto(string Code, int Count = 0, string? Text = null);
+
 /// <summary>A free bed ranked for a worker, with the reasons it was ranked there.</summary>
 public sealed record BedRecommendationDto(
     Guid BedId,
@@ -34,7 +41,7 @@ public sealed record BedRecommendationDto(
     string BedCode,
     RoomType RoomType,
     int Score,
-    IReadOnlyList<string> Reasons,
+    IReadOnlyList<BedReasonDto> Reasons,
     int RoomOccupied,
     int RoomCapacity,
     int SameEmployerInRoom,

@@ -20,9 +20,9 @@
                 @foreach (var r in _recommendations.Take(_showAll ? 10 : 5))
                 {
                     var selected = BedId == r.BedId;
-                    <button type="button" class="btn btn-sm @(selected ? "btn-primary" : "btn-outline-primary") text-start" disabled="@Disabled" @onclick="() => PickRecommendationAsync(r)" title="@string.Join(" · ", r.Reasons)">
+                    <button type="button" class="btn btn-sm @(selected ? "btn-primary" : "btn-outline-primary") text-start" disabled="@Disabled" @onclick="() => PickRecommendationAsync(r)" title="@string.Join(" · ", r.Reasons.Select(ReasonText))">
                         <span class="ltr fw-semibold">@r.BuildingCode / @r.RoomNumber / @r.BedCode</span>
-                        <span class="d-block small opacity-75">@string.Join(" · ", r.Reasons.Take(2)) · @r.RoomOccupied/@r.RoomCapacity</span>
+                        <span class="d-block small opacity-75">@string.Join(" · ", r.Reasons.Take(2).Select(ReasonText)) · <span class="ltr">@r.RoomOccupied/@r.RoomCapacity</span></span>
                     </button>
                 }
                 @if (_recommendations.Count > 5 && !_showAll)
@@ -108,6 +108,19 @@
     {
         _snapshot = null; _buildingId = ""; _roomId = ""; _error = null;
         StateHasChanged();
+    }
+
+    /// <summary>The API sends reason codes with their numbers and names; the sentence is built here in the user's language.</summary>
+    private string ReasonText(BedReasonDto r)
+    {
+        var text = r.Code switch
+        {
+            "SameCategory" => L[$"WorkerCategory.{r.Text}"].Value,
+            "SameShift" => L[$"WorkShift.{r.Text}"].Value,
+            _ => r.Text ?? ""
+        };
+        var s = L[$"BedReason.{r.Code}"];
+        return s.ResourceNotFound ? r.Code : string.Format(s.Value, r.Count, text);
     }
 
     private async Task PickRecommendationAsync(BedRecommendationDto r)
