@@ -290,7 +290,10 @@ a restart of the web app ends every session (the store is in memory).
 
 ### Language, direction, theme, Hijri
 
-`/culture/set?culture=ar` writes the ASP.NET Core culture cookie and reloads; `App.razor` then
+`/culture/set?culture=ar` writes the ASP.NET Core culture cookie and reloads; a signed-in circuit
+sends a one-time session ticket along, so the reload re-issues the session cookie for this instance
+(browsers key cookies by host, not port, so another local instance may have overwritten it; in
+Development the cookie name also carries the port). `App.razor` then
 renders `dir="rtl"` with `bootstrap.rtl.min.css` (exactly one Bootstrap build is loaded). Strings
 live in `Resources/SharedResource.resx` / `.ar.resx` (`IStringLocalizer<SharedResource>`). Light/dark
 is `data-bs-theme` kept in `localStorage`; the Hijri (Umm al-Qura) secondary date line is a cookie

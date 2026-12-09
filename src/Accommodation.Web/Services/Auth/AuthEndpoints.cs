@@ -23,8 +23,15 @@ public static class AuthEndpoints
 
     private static async Task<IResult> EstablishAsync(string? ticket, string? returnUrl, HttpContext http, TokenSessionStore store)
     {
+        if (!await TrySignInAsync(ticket, http, store)) return Results.Redirect("/login?expired=1");
+        return Results.LocalRedirect(SafeLocal(returnUrl));
+    }
+
+    /// <summary>Consumes the one-time ticket and writes the session cookie; false when the ticket is unknown or expired.</summary>
+    private static async Task<bool> TrySignInAsync(string? ticket, HttpContext http, TokenSessionStore store)
+    {
         var sid = ticket is null ? null : store.Establish(ticket);
-        if (sid is null) return Results.Redirect("/login?expired=1");
+        if (sid is null) return false;
 
         var session = store.Get(sid)!;
         var claims = JwtClaims.Read(session.AccessToken).ToList();
@@ -34,7 +41,7 @@ public static class AuthEndpoints
 
         await http.SignInAsync(CookieAuthenticationDefaults.AuthenticationScheme, principal,
             new AuthenticationProperties { IsPersistent = false, AllowRefresh = true });
-        return Results.LocalRedirect(SafeLocal(returnUrl));
+        return true;
     }
 
     private static async Task<IResult> LogoutAsync(HttpContext http, AccountService account)
@@ -44,13 +51,19 @@ public static class AuthEndpoints
         return Results.Redirect("/login");
     }
 
-    private static IResult SetCulture(string? culture, string? returnUrl, HttpContext http)
+    private static async Task<IResult> SetCulture(string? culture, string? returnUrl, string? ticket, HttpContext http, TokenSessionStore store)
     {
         var wanted = Localization.Supported.FirstOrDefault(c => string.Equals(c.Name, culture, StringComparison.OrdinalIgnoreCase));
         if (wanted is not null)
             http.Response.Cookies.Append(CookieRequestCultureProvider.DefaultCookieName,
                 CookieRequestCultureProvider.MakeCookieValue(new RequestCulture(wanted)),
                 new CookieOptions { Expires = DateTimeOffset.UtcNow.AddYears(1), IsEssential = true, SameSite = SameSiteMode.Lax });
+
+        // The reload that follows authenticates from the browser's cookie, which may no longer be this instance's
+        // (cookies ignore the port, so another local instance or an earlier process overwrote it) while the circuit
+        // that asked for the switch still holds a valid session. Its one-time ticket re-issues the cookie here so the
+        // switch never ends on /login; a stale ticket just leaves the current cookie as it is.
+        if (ticket is not null) await TrySignInAsync(ticket, http, store);
         return Results.LocalRedirect(SafeLocal(returnUrl));
     }
 

@@ -55,10 +55,22 @@ builder.Services.AddCascadingAuthenticationState();
 builder.Services.AddHttpContextAccessor();
 
 // --- Authentication: a cookie carries the JWT claims + a session id; the tokens stay server side -----
+// Browsers key cookies by host, not port, so several Development instances on localhost would overwrite each
+// other's session cookie and the next full page load (the language switch, F5) would land on /login. In
+// Development the cookie name carries the instance's port; production runs one instance per host name.
+var cookieName = "cpc.web";
+if (builder.Environment.IsDevelopment())
+{
+    var port = (builder.Configuration["ASPNETCORE_URLS"] ?? builder.Configuration["urls"] ?? "")
+        .Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+        .Select(u => Uri.TryCreate(u, UriKind.Absolute, out var uri) ? uri.Port : -1)
+        .FirstOrDefault(p => p > 0, -1);
+    if (port > 0) cookieName += "." + port;
+}
 builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme)
     .AddCookie(o =>
     {
-        o.Cookie.Name = "cpc.web";
+        o.Cookie.Name = cookieName;
         o.Cookie.HttpOnly = true;
         o.Cookie.SameSite = SameSiteMode.Lax;
         // Production is HTTPS only (behind a TLS proxy too: ASPNETCORE_FORWARDEDHEADERS_ENABLED restores the scheme).

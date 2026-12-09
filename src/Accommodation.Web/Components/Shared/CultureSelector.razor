@@ -1,8 +1,12 @@
 @inject NavigationManager Nav
 @inject IStringLocalizer<SharedResource> L
+@inject UserSession Session
+@inject TokenSessionStore Store
 
 @* "English | العربية" segmented control. Switching sets the culture cookie at /culture/set and reloads the
-   document, so App.razor picks the matching Bootstrap build and the circuit restarts under the new culture. *@
+   document, so App.razor picks the matching Bootstrap build and the circuit restarts under the new culture.
+   A signed-in circuit sends a one-time ticket along, so the reload re-issues the session cookie for this
+   instance instead of trusting whatever cookie the browser holds for the host (ports share one cookie jar). *@
 <div class="btn-group" role="group" aria-label="@L["Language"]">
     @foreach (var c in Localization.Supported)
     {
@@ -17,9 +21,12 @@
 @code {
     [Parameter] public bool Compact { get; set; }
 
-    private void Switch(string culture)
+    private async Task Switch(string culture)
     {
         var returnUrl = "/" + Nav.ToBaseRelativePath(Nav.Uri);
-        Nav.NavigateTo($"/culture/set?culture={Uri.EscapeDataString(culture)}&returnUrl={Uri.EscapeDataString(returnUrl)}", forceLoad: true);
+        var url = $"/culture/set?culture={Uri.EscapeDataString(culture)}&returnUrl={Uri.EscapeDataString(returnUrl)}";
+        var tokens = await Session.GetTokensAsync();
+        if (tokens is not null) url += $"&ticket={Store.CreateTicket(tokens)}";
+        Nav.NavigateTo(url, forceLoad: true);
     }
 }
