@@ -35,7 +35,7 @@ public static class AuthEndpoints
     }
 
     private static async Task<IResult> LoginAsync(
-        LoginRequest request, AppDbContext db, TokenService tokens, IPasswordHasher<AppUser> hasher, IEmailSender mail, IOptions<AuthOptions> auth,
+        LoginRequest request, AppDbContext db, TokenService tokens, IPasswordHasher<AppUser> hasher, EmailOutbox outbox, IOptions<AuthOptions> auth,
         TimeProvider clock, AuditLog audit, ILogger<TokenService> log, CancellationToken ct)
     {
         if (string.IsNullOrWhiteSpace(request.User) || string.IsNullOrEmpty(request.Password))
@@ -96,14 +96,13 @@ public static class AuthEndpoints
             user.MfaCodeExpiresAt = now.AddMinutes(Math.Max(1, auth.Value.MfaCodeMinutes));
             user.MfaAttempts = 0;
             await db.SaveChangesAsync(ct);
-            try
+            // Through the outbox (Setup › Email log): tried now, retried by the dispatcher while the code is still valid.
+            var sent = await outbox.EnqueueAndSendNowAsync(new EmailMessage([user.Email], "Your CPC Accommodation sign-in code",
+                    $"Hello {user.FullName},\n\nYour sign-in code is {code}. It is valid for {auth.Value.MfaCodeMinutes} minutes and works once.\n\nIf you did not try to sign in, change your password and tell the administrator."),
+                EmailOutboxMessage.KindAuth, user.Id, ct);
+            if (!sent)
             {
-                await mail.SendAsync(new EmailMessage([user.Email], "Your CPC Accommodation sign-in code",
-                    $"Hello {user.FullName},\n\nYour sign-in code is {code}. It is valid for {auth.Value.MfaCodeMinutes} minutes and works once.\n\nIf you did not try to sign in, change your password and tell the administrator."), ct);
-            }
-            catch (Exception ex) when (ex is not OperationCanceledException)
-            {
-                log.LogError(ex, "Could not e-mail the MFA code to user {UserId}", user.Id);
+                log.LogError("Could not e-mail the MFA code to user {UserId}; the message stays queued", user.Id);
                 if (!auth.Value.MfaAcceptAnyCode)
                     return Results.Problem(title: "Could not send the sign-in code", detail: "E-mail delivery failed; ask the administrator to check the mail settings.", statusCode: StatusCodes.Status503ServiceUnavailable);
             }
@@ -189,7 +188,7 @@ public static class AuthEndpoints
     }
 
     /// <summary>Always 200 so the address book cannot be probed; a known active address gets a one-hour reset link.</summary>
-    private static async Task<IResult> ForgotPasswordAsync(ForgotPasswordRequest request, AppDbContext db, IEmailSender mail, IOptions<AuthOptions> auth,
+    private static async Task<IResult> ForgotPasswordAsync(ForgotPasswordRequest request, AppDbContext db, EmailOutbox outbox, IOptions<AuthOptions> auth,
         IOptions<NotificationOptions> notifications, TimeProvider clock, AuditLog audit, ILogger<TokenService> log, CancellationToken ct)
     {
         var email = request.Email?.Trim() ?? "";
@@ -204,20 +203,15 @@ public static class AuthEndpoints
 
         var baseUrl = notifications.Value.WebBaseUrl?.TrimEnd('/');
         var link = $"{baseUrl}/reset-password?token={Uri.EscapeDataString(token)}";
-        try
-        {
-            await mail.SendAsync(new EmailMessage([user.Email], "Reset your CPC Accommodation password",
-                $"Hello {user.FullName},\n\nOpen this link to choose a new password (valid for {auth.Value.PasswordResetMinutes} minutes, usable once):\n{link}\n\nIf you did not ask for this, ignore the message; your password stays as it is."), ct);
-            await audit.RecordAsync(AuditLog.PasswordResetRequested, user.Id, null, actor: user, ct: ct);
-        }
-        catch (Exception ex) when (ex is not OperationCanceledException)
-        {
-            log.LogError(ex, "Could not e-mail the password reset link to user {UserId}", user.Id);
-        }
+        var sent = await outbox.EnqueueAndSendNowAsync(new EmailMessage([user.Email], "Reset your CPC Accommodation password",
+                $"Hello {user.FullName},\n\nOpen this link to choose a new password (valid for {auth.Value.PasswordResetMinutes} minutes, usable once):\n{link}\n\nIf you did not ask for this, ignore the message; your password stays as it is."),
+            EmailOutboxMessage.KindAuth, user.Id, ct);
+        if (!sent) log.LogError("Could not e-mail the password reset link to user {UserId}; the message stays queued", user.Id);
+        await audit.RecordAsync(AuditLog.PasswordResetRequested, user.Id, null, actor: user, ct: ct);
         return Results.Ok();
     }
 
-    private static async Task<IResult> ResetPasswordAsync(ResetPasswordRequest request, AppDbContext db, IPasswordHasher<AppUser> hasher, TimeProvider clock, AuditLog audit, CancellationToken ct)
+    private static async Task<IResult> ResetPasswordAsync(ResetPasswordRequest request, AppDbContext db, IPasswordHasher<AppUser> hasher, TimeProvider clock, AuditLog audit, NotificationService notifications, CancellationToken ct)
     {
         if (string.IsNullOrWhiteSpace(request.Token)) throw ApiProblemException.Validation(nameof(request.Token), "Token is required.");
         if (request.NewPassword is null || request.NewPassword.Length < MinPasswordLength)
@@ -242,6 +236,7 @@ public static class AuthEndpoints
         foreach (var t in user.RefreshTokens.Where(t => t.RevokedAt is null)) t.RevokedAt = now;
         await db.SaveChangesAsync(ct);
         await audit.RecordAsync(AuditLog.PasswordReset, user.Id, new { refreshTokensRevoked = user.RefreshTokens.Count(t => t.RevokedAt == now) }, actor: user, ct: ct);
+        await notifications.PasswordChangedAsync(user, user.FullName, ct);
         return Results.NoContent();
     }
 }

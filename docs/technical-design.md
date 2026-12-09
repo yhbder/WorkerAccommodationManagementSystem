@@ -91,13 +91,17 @@ flowchart LR
 |---|---|---|---|
 | `MovementScheduler` | 10 min; daily part once a day | Expires lapsed reservations (`ExpireReservationsAsync`); refreshes the employers' cached contract summaries. | `Infrastructure/MovementService.cs`, `Infrastructure/ContractService.cs` |
 | `PreventiveMaintenanceScheduler` | 1 h | Safety net: every active plan has exactly one open occurrence and `NextDueAt`. | `Infrastructure/PreventiveScheduling.cs` |
-| `NotificationDispatcher` | 1 min | Sweeps (overdue requests, overdue visits, expiring reservations, expiring/expired contracts, worker identity documents expiring within `NationalIdExpiryWarningDays`), sends queued e-mail copies with backoff, runs due report schedules. | `Infrastructure/NotificationService.cs`, `Infrastructure/ReportScheduleRunner.cs` |
+| `NotificationDispatcher` | 1 min; daily part once a day | Every minute: overdue requests and visits, expiring reservations, drains the e-mail outbox (`EmailMessages`, at most 50 per pass, backoff 1 min / 5 min / 15 min / hourly, `Notifications:MaxEmailAttempts` = 5), runs due report schedules, purges old client logs. Once a day (first pass after midnight UTC): the "approaching" events with their configured lead time (`PreventiveVisitDue`, `ContractExpiring`, `IdentityExpiring`, `BedEndDateApproaching`) and the expired contracts and identity documents. | `Infrastructure/NotificationService.cs`, `Infrastructure/EmailOutbox.cs`, `Infrastructure/ReportScheduleRunner.cs` |
 | `AccessControlDispatcher` | 1 min; daily part once a day | Sends pending access commands through the provider with backoff; daily: revokes for expired contracts, reconciles with the platform. | `Infrastructure/AccessControlService.cs` |
 
 The test host switches the dispatchers off (`Notifications:DispatcherEnabled`, `AccessControl:DispatcherEnabled`)
 and calls `RunOnceAsync` directly; the `POST api/access-control/run` endpoint does the same for operators.
-MFA codes and password-reset links are not queued: `AuthEndpoints` sends them through `IEmailSender` inside the
-sign-in or forgot-password request itself.
+Every outgoing mail is first a row in the outbox (`EmailOutbox.Enqueue`). Notification copies wait for the dispatcher;
+MFA codes, password-reset links and scheduled reports use `EnqueueAndSendNowAsync`, which tries once inside the request
+and leaves the row queued for the dispatcher when the server is down (an MFA code still answers 503 unless
+`Auth:MfaAcceptAnyCode` is on). Which account the sender uses is decided per attempt by `EmailAccountResolver`: the
+account saved under Setup › Email account when it is enabled and complete, otherwise the `Email:*` configuration,
+otherwise `.eml` files in the pickup folder.
 
 ---
 
@@ -275,7 +279,7 @@ erDiagram
 | Security | `Users`, `Roles`, `Permissions`, `RolePermissions`, `UserRoles`, `UserBuildings`, `RefreshTokens`, `ProcessedIdempotencyKeys` | `Entities/Security.cs` | Permissions are `Feature.Action` plus `Workers.ViewSensitive`. `Users` holds the hashed MFA code and password-reset token with their expiries; the latest migration, `Migrations/20261208051047_AddEstateWorkerProfilesAndSecurity.cs`, adds these and the worker/employer/settings columns above (no new tables). |
 | Audit | `AuditEntries` + `CreatedOnUtc/CreatedByUserId/ModifiedOnUtc/ModifiedByUserId` on every business row | `Entities/Audit.cs` | Append-only. |
 | Numbering | `NumberSequences` | `Entities/NumberSequence.cs` | One counter row per prefix (`MV-2026-`, `MR-2026-`); `Infrastructure/NumberSequences.cs` allocates with a single-row `UPDATE … OUTPUT` that always continues above the highest number in use, so concurrent check-ins, maintenance requests and imports never collide (section 11.1). |
-| Notifications and schedules | `Notifications`, `ReportSchedules` | `Entities/Notifications.cs` | E-mail copy state and backoff on the notification row; dedupe key per user. |
+$1| E-mail and notification setup | `EmailAccountSettings`, `EmailMessages`, `NotificationEventSettings`, `UserNotificationPreferences`; `Users.PreferredLanguage` | `Entities/Email.cs` (model `Data/EmailModel.cs`) | One-row SMTP account (`Id` = 1) with the password as a Data Protection payload (`PasswordProtected`, purpose `EmailAccount.Password`, masked in the audit log). `EmailMessages` is the outbox: recipients, subject, body, optional attachment bytes, `Status` Pending / Sent / Failed, `Attempts`, `LastError`, `NextAttemptAt`, `SentAt`, `SentVia`, `Kind` (Notification, Auth, Report, Test), links to the user and the `Notifications` row (whose `EmailStatus` columns are kept in step); indexes on `Status + NextAttemptAt`, `CreatedAt`, `NotificationId`, filtered `UserId + DedupeKey`. `NotificationEventSettings` holds one row per catalogue event (`EventKey` PK): channels, roles and user ids as JSON, scope switches, `LeadDays`, `Optional`, EN/AR subject and body. `UserNotificationPreferences` (`UserId` + `EventKey`) are the user's mutes for optional events. Migration `AddEmailAndNotificationSetup`. |
 | Access control | `AccessGroups`, `AccessCommands` | `Entities/AccessControl.cs` | One door group per building (created on first use) plus restricted groups; commands are the idempotent command log. |
 
 ---
@@ -501,7 +505,25 @@ catalogue rule, Inventory Clerk View + Export (`DbSeeder.SeedRolesAsync`), Techn
 | Method | Route | Permission | Purpose |
 |---|---|---|---|
 | GET | `api/notifications`, `api/notifications/unread-count` | auth | Inbox, unread count |
-| POST | `api/notifications/{id}/read`, `api/notifications/read-all` | auth | Mark read |
+$1| GET / PUT | `api/me/notification-preferences` | auth | `MyNotificationPreferencesDto`: e-mail switch, `PreferredLanguage` (`ar`, or null for English), every event that reaches the user with `Optional`, availability per channel and the user's own in-app / e-mail switches; PUT saves language (`en`/`ar`/null, 400 otherwise) and the switches of optional events (`NotificationSetupEndpoints.cs`) |
+
+### Notification setup (`Endpoints/NotificationSetupEndpoints.cs`; DTOs in `src/Accommodation.Contracts/Notifications/NotificationSetupContracts.cs`)
+
+| Method | Route | Permission | Purpose |
+|---|---|---|---|
+| GET | `api/setup/notifications` | `NotificationSetup.View` | The catalogue (`Infrastructure/NotificationCatalog.cs`, 19 events in 7 categories) merged with the stored rows: channels, recipients, scope support flags, lead time, `Optional`, current and shipped EN/AR templates, placeholders |
+| PUT | `api/setup/notifications/{key}` | `NotificationSetup.Edit` | Save one event; placeholders are checked against the event's list (400 names the field and the unknown names), roles and user ids must exist, lead time 0–365 only for events that support it |
+| POST | `api/setup/notifications/{key}/reset` | `NotificationSetup.Edit` | Back to the shipped defaults |
+| POST | `api/setup/notifications/{key}/preview` | `NotificationSetup.View` | Renders the given templates with sample values in both languages and lists unknown placeholders |
+
+### Email setup (`Endpoints/EmailSettingsEndpoints.cs`; DTOs in `src/Accommodation.Contracts/Settings/EmailContracts.cs`)
+
+| Method | Route | Permission | Purpose |
+|---|---|---|---|
+| GET / PUT | `api/settings/email` | `EmailSetup.View` / `EmailSetup.Edit` | The SMTP account: enabled, host, port, security (None / STARTTLS / SSL), username, `HasPassword`, from address and name, reply-to, who saved it, the server fallback and which source is active. The password is never returned; on PUT an empty `Password` keeps the stored one and `ClearPassword` removes it; host and addresses are validated, an enabled account needs host and from address |
+| POST | `api/settings/email/test` | `EmailSetup.Edit` | Sends a test message through the saved account (or the fallback) right away and answers `Succeeded`, the error as the administrator should read it (never the credentials), duration and the log row id |
+| GET | `api/settings/email/outbox`, `.../outbox/summary`, `.../outbox/{id}` | `EmailSetup.View` | The e-mail log, newest first (`status`, `search`, `skip`, `take` ≤ 200); counts of waiting, failed and sent in 24 h; one message with its body (sign-in codes and reset links are never shown: `EmailOutbox.RedactedBody`) |
+| POST | `api/settings/email/outbox/{id}/retry` | `EmailSetup.Edit` | Queue a failed or waiting message again with a fresh attempt budget |
 
 ### Access control (`Endpoints/AccessControlEndpoints.cs`)
 
@@ -586,7 +608,7 @@ and saves them with the employer in one request. `Components/Shared/AddressText.
 |---|---|---|---|
 | `/login`, `/forgot-password`, `/reset-password` | `Account/Login.razor`, `Account/ForgotPassword.razor`, `Account/ResetPassword.razor` | anonymous | Sign-in with the e-mailed MFA code (`LoginLayout`); request a reset link; set a new password from the link's token |
 | `/` | `Home.razor` | signed in | Dashboard: 12 indicators, per-building occupancy; site, building and employer selectors |
-| `/profile`, `/notifications` | `Account/Profile.razor`, `Account/Notifications.razor` | signed in | Profile and e-mail switch; inbox (bell in `Shared/NotificationBell.razor`) |
+| `/profile`, `/notifications`, `/notifications/preferences` | `Account/Profile.razor`, `Account/Notifications.razor`, `Account/NotificationPreferences.razor` | signed in | Profile and e-mail switch; inbox (bell in `Shared/NotificationBell.razor`); My notifications: language of notification texts, e-mail switch and per-event in-app / e-mail switches for the events the administrator left optional (mandatory ones shown with a lock) |
 | `/inventory` | `Inventory/Buildings.razor` | `Inventory.View` | Buildings with bed counts |
 | `/inventory/estate` | `Inventory/Estate.razor` | `Inventory.Edit` | Estate setup: sites, buildings, floors, rooms (type, capacity) and beds; the building editor carries `Shared/AddressCard.razor` (Places search, draggable pin, Short Address, coordinates); bulk bed creation; deactivate / delete with the history guards |
 | `/inventory/{id}` | `Inventory/BuildingDetail.razor` | `Inventory.View` | Colour-coded bed map (five states), address card with Short Address and "Open in Google Maps" (`Shared/AddressText.razor`), inventory counts list |
@@ -606,7 +628,9 @@ and saves them with the employer in one request. `Components/Shared/AddressText.
 | `/setup` | `Setup/SetupHome.razor` | `Setup.View` | Cards for the four sections (`Helpers/SetupSections.cs`): Workers setup (Nationalities, Employers, Worker categories), Accommodation setup (Room types), Maintenance setup (Maintenance request categories), Asset setup (Asset manufacturers, Asset models) |
 | `/setup/nationalities`, `/setup/worker-categories`, `/setup/room-types`, `/setup/maintenance-categories`, `/setup/asset-manufacturers`, `/setup/asset-models` | `Setup/LookupList.razor` (+ `Shared/SetupTabs.razor`) | `Setup.View` (save `Setup.Edit`, delete `Setup.Delete`) | One reference list: search, show retired, manufacturer filter for models; code (locked after creation), name, Arabic name, sort order, in-use count, built-in / retired badges; modal editor; delete only when unused and not built-in. Dropdowns elsewhere read the lists through `Services/Ui/LookupCatalog.cs` (`Name(kind, code)` picks the Arabic name under `ar`) |
 | `/setup/employers` | `Setup/SetupEmployers.razor` (reuses `Contracts/EmployerEditor.razor`) | `Setup.View` (save `Contracts.Edit`) | Employers with contacts (primary contact column with name, title, mobile, e-mail and **Primary** badge; address column with Short Address and maps link), contract summary and active workers; link to `/contracts?employerId=` |
-| `/setup/localization` | `Setup/Localization.razor` (section "System setup" in `Helpers/SetupSections.cs`) | `Setup.View` (save / reset `Setup.Edit`) | Every text of the apps: search by key, English or Arabic, filters "Missing Arabic" and "Edited", 50 per page; editor with the key locked, English and Arabic (RTL) text areas, the shipped wording and a reset; a save reloads the process-wide `LocalizationStore` so the office app shows the new wording from the next render |
+$1| `/setup/email-account` | `Setup/EmailAccount.razor` | `EmailSetup.View` (save / test `EmailSetup.Edit`) | Outgoing mail server (enabled switch, host, port, security with the usual port suggested, username, password field that never shows the stored value, remove-password tick) and sender identity (from address and name, reply-to); side card with the active mail source and a **Send test e-mail** box that reports the server's answer and links to the log. Listed on the Setup home and tabs only for holders of the permission (`SetupScreen.Policy`) |
+| `/setup/email-log` | `Setup/EmailLog.razor` | `EmailSetup.View` (retry `EmailSetup.Edit`) | Waiting / failed / sent-in-24-hours tiles, status and search filters, 25 per page with recipient, subject, kind, status with next attempt or sent time, attempts and error; detail dialog with the body (redacted for sign-in mails) and **Retry** |
+| `/setup/notifications` | `Setup/NotificationSetup.razor` | `NotificationSetup.View` (save / reset `NotificationSetup.Edit`) | The event catalogue grouped by category with an enabled switch per row, channel badges, recipients summary and lead time; editor dialog (xl) with sections Delivery (in-app, e-mail, push and SMS shown as not available, optional for users, lead time), Recipients (people concerned, roles, named users) and Texts (EN/AR subject and body, placeholder chips, shipped wording, **Preview** in both languages), **Reset to defaults** |
 | `/admin/users`, `/admin/users/new`, `/admin/users/{id}` | `Admin/Users.razor`, `Admin/UserEdit.razor` | `Users.View` | Users, roles, building access, suspension, validity, per-user audit |
 | `/admin/roles`, `/admin/roles/new`, `/admin/roles/{id}` | `Admin/Roles.razor`, `Admin/RoleEdit.razor` | `Roles.View` | Roles and permission matrix |
 | `/admin/audit` | `Admin/AuditLog.razor` | `Users.View` | Estate-wide audit log |
@@ -662,7 +686,8 @@ effective permission set is the union. Building scope is per user (`AllBuildings
 | Setup | * | View, Edit, Export | — (reads the lists and texts) | — (reads the lists and texts) |
 | Users | * | — | — | — |
 | Roles | * | — | — | — |
-| Settings | * | — | — | — |
+$1| EmailSetup | * | — | — | — |
+| NotificationSetup | * | — | — | — |
 | Delete (any feature) | * | — | — | — |
 
 `*` = `GrantsAllPermissions`, emitted as the single `*` permission claim. Administrators are the only users who
@@ -826,15 +851,25 @@ is in force those rooms belong to the employer:
 
 ### 7.1 E-mail
 
-`src/Accommodation.Api/Infrastructure/Email.cs`: `IEmailSender` with one implementation, `SmtpEmailSender`
-(BCL `SmtpClient`). With no `Email:Host` configured it writes `.eml` files to `Email:PickupDirectory`
-(`App_Data/mail`), which is what development and the test host use. The SMTP password belongs in user-secrets or
-an environment variable (`Email:Password`), never in `appsettings`. Delivery failures throw and are retried by the
-dispatcher with backoff (1 min, 5 min, 15 min, then hourly). Used by in-app notification copies and by scheduled
-report delivery (`ReportScheduleRunner`, attachment per run, subject prefixed `[CPC Accommodation]`), and —
-synchronously, inside the request — by `AuthEndpoints` for the administrator MFA code at sign-in and the
-password-reset link (`{Notifications:WebBaseUrl}/reset-password?token=...`). The test factory runs with
-`Auth:MfaAcceptAnyCode` off and reads the code from the pickup mail.
+`src/Accommodation.Api/Infrastructure/Email.cs`: `IEmailSender` with one implementation, `SmtpEmailSender` (BCL
+`SmtpClient`; port 465 "SSL/TLS" is implicit TLS, which `SmtpClient` does not speak, so `ImplicitTlsSmtp` opens an
+`SslStream` itself and sends the message `SmtpClient` serialised). `EmailAccountResolver` picks the account per
+send: the row saved under **Setup › Email account** (`EmailAccountSettings`, password protected with ASP.NET Core
+Data Protection, `AddDataProtection().SetApplicationName("Accommodation.Api")` with the same optional
+`DataProtection:KeysPath` / DPAPI settings as the web app, so a farm must share the key folder) when it is enabled and
+has a host and a from address; else the `Email:*` configuration (`Email:Password` from user-secrets or an environment
+variable, never `appsettings`); else `.eml` files in `Email:PickupDirectory` (`App_Data/mail`), which development and
+the test host use. **Send test e-mail** on the setup page tries the saved account at once and logs the outcome.
+
+Every mail is a row of the outbox (`Infrastructure/EmailOutbox.cs`, table `EmailMessages`, Setup › Email log):
+notification copies are drained by the dispatcher with backoff (1 min, 5 min, 15 min, then hourly; `Failed` after
+`Notifications:MaxEmailAttempts` attempts, an administrator can **Retry**); the administrator MFA code, the
+password-reset link (`{Notifications:WebBaseUrl}/reset-password?token=...`) and scheduled reports
+(`ReportScheduleRunner`, attachment per run, subject prefixed `[CPC Accommodation]`) are tried inside the request and
+fall back to the queue. Sign-in and reset mails (`Kind` = Auth) keep their text only while a retry may need it: the
+log shows them redacted. The test factory runs with `Auth:MfaAcceptAnyCode` off and reads the code from the pickup
+mail; `tests/Accommodation.Api.Tests/EmailSetupTests.cs` also drives a throw-away SMTP listener on the loopback
+interface to prove the saved account is used.
 
 Remaining: production SMTP host, port, TLS, sender address and credentials (`Email__Password` as an environment
 variable or user-secret, see `README.md` and `deploy/api.appsettings.Production.example.json`), and
@@ -891,17 +926,33 @@ mapping of `AccessGroups.ExternalId`, and a connectivity check for the summary's
 
 ### 7.3 Notifications
 
-`src/Accommodation.Api/Infrastructure/NotificationService.cs` creates in-app rows (and queues the e-mail copy when
-the user has `EmailNotifications` on) for: request assigned to a technician, request overdue, movement approval
-requested (approvers in the building, not the requester), movement decided (requester), reservation expiring and
-expired, contract expiring (`Contracts.View` holders, once per end date) and expired, preventive visit overdue,
-worker identity document expiring (`IdentityExpiring`, raised by `IdentityExpiryAsync` inside `SweepAsync` once per
-worker and expiry date to users holding `Workers.Edit` in the worker's building, window `NationalIdExpiryWarningDays`),
-scheduled report delivered. Dedupe keys make the sweeps idempotent. The web app shows the bell and `/notifications`;
-e-mail links are made absolute with `Notifications:WebBaseUrl`.
+`Infrastructure/NotificationCatalog.cs` is the catalogue of events the system raises, each built from a real trigger in
+the code: maintenance request created / assigned / completed / overdue, preventive visit due / overdue, movement
+approval requested (single and batch), movement decided, reservation expiring / expired, contract expiring / expired,
+identity document expiring / expired, bed end date approaching, inventory count submitted, user account created,
+password changed. A definition carries the category, the `NotificationType` shown in the inbox, the placeholders, which
+scope rules it supports (managers of the building, the assigned technician, the requester), whether it has a lead
+time, and the shipped defaults: channels, recipients, lead days (1 / 60 / 30 / 7) and EN/AR templates. The seeder
+writes one `NotificationEventSettings` row per event; administrators edit them under **Setup › Notifications**.
 
-**Language of server-generated texts** (dry-run defect D-017). Notification titles and bodies and the maintenance
-timeline entries are written by the API, which does not know the language the reader will use. Each such text is
+Trigger points call `INotificationService.RaiseAsync(eventKey, NotificationContext)` (`Infrastructure/NotificationService.cs`,
+helpers such as `RequestAssignedAsync`, `MovementDecidedAsync`, `UserAccountCreatedAsync`): the context carries the
+placeholder values as `TemplateValue(En, Ar)` pairs (bilingual names fall back to English), the building code, the
+requester and technician ids, users to exclude (the actor is never told about their own action), the link and a
+dedupe key. `RaiseAsync` reads the event's settings, resolves recipients (building managers = holders of the event's
+`ManagerPermission` in that building, roles, named users, technician with a fallback to the managers when nobody is
+assigned, requester), drops excluded users and users already notified for the dedupe key, applies the user's mutes
+when the event is optional, renders subject and body in each recipient's `PreferredLanguage` (`ar`, else English; an
+empty Arabic template falls back to the English one; unknown placeholders render as nothing) and writes the
+`Notifications` row (`Code` null, so the office shows the stored text) plus an outbox row when the e-mail channel is on
+and the user has `EmailNotifications`. `SweepAsync(now, ct, daily)` runs the overdue and reservation checks every
+minute and the "approaching" checks once a day with the configured lead days; dedupe keys per record and date make
+them idempotent. The web app shows the bell, `/notifications` and `/notifications/preferences`; e-mail links are made
+absolute with `Notifications:WebBaseUrl`.
+
+**Language of server-generated texts** (dry-run defect D-017). Notifications are now rendered by the API in the
+recipient's own language from the administrator's templates (above), so a row carries the final text and no code.
+Maintenance timeline entries are still written without knowing the reader's language; each such text is
 therefore stored twice: as an English sentence (`Title`/`Body`, `MaintenanceEvent.Text`), which e-mails, old rows and
 clients that do not know a code fall back to, and as a message code with a JSON argument list (`Code`/`Args`,
 `Infrastructure/ServerText.cs`, factory `MaintenanceEvents`). The office app renders the code from its own resources

@@ -14,7 +14,14 @@ public enum NotificationType
     PreventiveVisitOverdue,
     ReportDelivered,
     IdentityExpiring,
-    System
+    System,
+    RequestCreated,
+    RequestCompleted,
+    PreventiveVisitDue,
+    BedEndDateApproaching,
+    InventoryCountSubmitted,
+    UserAccountCreated,
+    PasswordChanged
 }
 
 /// <summary>Whether the e-mail copy of a notification was wanted and what happened to it.</summary>

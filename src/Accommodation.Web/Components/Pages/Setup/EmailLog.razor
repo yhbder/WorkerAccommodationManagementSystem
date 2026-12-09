@@ -1,0 +1,211 @@
+@page "/setup/email-log"
+@attribute [Authorize(Policy = "EmailSetup.View")]
+@inject AccommodationApiClient Api
+@inject ToastService Toasts
+@inject AuthenticationStateProvider AuthState
+@inject IStringLocalizer<SharedResource> L
+
+@*
+    Setup › Email log: every outgoing mail as the outbox holds it: waiting for the dispatcher, sent, or failed after
+    the retry budget. An administrator opens a message to read it and can put a failed one back in line.
+*@
+<PageHeader Title="@L["EmailLog"]" Subtitle="@L["SetupHint.EmailLog"]" BackHref="/setup">
+    <Actions>
+        <button type="button" class="btn btn-outline-secondary" @onclick="RefreshAsync" disabled="@_loading"><i class="bi bi-arrow-clockwise me-1" aria-hidden="true"></i>@L["Refresh"]</button>
+        <a class="btn btn-outline-primary" href="/setup/email-account"><i class="bi bi-envelope-at me-1" aria-hidden="true"></i>@L["EmailAccount"]</a>
+    </Actions>
+</PageHeader>
+
+<SetupTabs Section="Section" />
+
+@if (_summary is { Ok: true, Value: { } sum })
+{
+    <div class="row g-3 mb-3">
+        <div class="col-6 col-lg-3"><div class="card h-100"><div class="card-body d-flex align-items-center gap-3">
+            <span class="kpi-icon bg-warning-subtle text-warning"><i class="bi bi-hourglass-split" aria-hidden="true"></i></span>
+            <div><div class="fs-4 fw-semibold lh-1">@sum.Pending</div><div class="small text-body-secondary">@L["EmailPending"]</div></div></div></div></div>
+        <div class="col-6 col-lg-3"><div class="card h-100"><div class="card-body d-flex align-items-center gap-3">
+            <span class="kpi-icon bg-danger-subtle text-danger"><i class="bi bi-envelope-x" aria-hidden="true"></i></span>
+            <div><div class="fs-4 fw-semibold lh-1">@sum.Failed</div><div class="small text-body-secondary">@L["EmailFailedCount"]</div></div></div></div></div>
+        <div class="col-6 col-lg-3"><div class="card h-100"><div class="card-body d-flex align-items-center gap-3">
+            <span class="kpi-icon bg-success-subtle text-success"><i class="bi bi-envelope-check" aria-hidden="true"></i></span>
+            <div><div class="fs-4 fw-semibold lh-1">@sum.SentLast24Hours</div><div class="small text-body-secondary">@L["EmailSentLast24h"]</div></div></div></div></div>
+        <div class="col-6 col-lg-3"><div class="card h-100"><div class="card-body d-flex align-items-center gap-3">
+            <span class="kpi-icon bg-primary-subtle text-primary"><i class="bi bi-clock-history" aria-hidden="true"></i></span>
+            <div><div class="fw-semibold">@if (sum.LastSentAt is null) { <span>—</span> } else { <DateText Offset="sum.LastSentAt" Format="g" /> }</div><div class="small text-body-secondary">@L["LastSent"]</div></div></div></div></div>
+    </div>
+}
+
+<div class="card mb-3">
+    <div class="card-body filter-bar">
+        <div class="flex-grow-1">
+            <label class="form-label small" for="search">@L["Search"]</label>
+            <input id="search" class="form-control" @bind="_filter.Search" @bind:event="oninput" @bind:after="() => LoadAsync(0)" placeholder="@L["SearchEmails"]" />
+        </div>
+        <div>
+            <label class="form-label small" for="status">@L["Status"]</label>
+            <select id="status" class="form-select" @bind="_statusText" @bind:after="() => LoadAsync(0)">
+                <option value="">@L["AllStatuses"]</option>
+                @foreach (var s in Enum.GetValues<EmailMessageStatus>()) { <option value="@s">@L[$"EmailStatus.{s}"]</option> }
+            </select>
+        </div>
+    </div>
+</div>
+
+@if (_result is null)
+{
+    <Loading />
+}
+else if (!_result.Ok)
+{
+    <ApiError Status="_result.Status" Message="@_result.Message" OnRetry="() => LoadAsync(_filter.Skip)" />
+}
+else if (_result.Value!.TotalCount == 0)
+{
+    <EmptyState Icon="bi-envelope-open" Title="@L["NoEmails"]" Text="@L["NoEmailsHint"]" />
+}
+else
+{
+    var page = _result.Value;
+    <div class="card table-card">
+        <div class="table-responsive">
+            <table class="table table-hover align-middle mb-0">
+                <thead>
+                    <tr>
+                        <th>@L["Created"]</th>
+                        <th>@L["Recipient"]</th>
+                        <th>@L["Subject"]</th>
+                        <th>@L["Kind"]</th>
+                        <th>@L["Status"]</th>
+                        <th class="text-center">@L["Attempts"]</th>
+                        <th>@L["LastError"]</th>
+                        <th></th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var m in page.Items)
+                    {
+                        <tr>
+                            <td class="text-nowrap small"><DateText Offset="m.CreatedAt" Format="g" /></td>
+                            <td class="ltr small text-break">@m.To</td>
+                            <td><button type="button" class="btn btn-link p-0 text-start" @onclick="() => OpenAsync(m)">@m.Subject</button>
+                                @if (m.AttachmentName is not null) { <div class="small text-body-secondary"><i class="bi bi-paperclip" aria-hidden="true"></i> <span class="ltr">@m.AttachmentName</span></div> }</td>
+                            <td class="small">@L[$"EmailKind.{m.Kind}"]</td>
+                            <td>
+                                <span class="badge @StatusBadge(m.Status)">@L[$"EmailStatus.{m.Status}"]</span>
+                                <div class="small text-body-secondary text-nowrap">
+                                    @if (m.Status == EmailMessageStatus.Sent && m.SentAt is not null) { <DateText Offset="m.SentAt" Format="g" /> }
+                                    else if (m.Status == EmailMessageStatus.Pending && m.NextAttemptAt is not null) { <span>@L["NextAttempt"]: <DateText Offset="m.NextAttemptAt" Format="t" /></span> }
+                                </div>
+                            </td>
+                            <td class="text-center">@m.Attempts</td>
+                            <td class="small text-danger text-truncate" style="max-width: 18rem" title="@m.LastError" dir="ltr">@m.LastError</td>
+                            <td class="text-end text-nowrap">
+                                <div class="btn-group btn-group-sm">
+                                    <button type="button" class="btn btn-outline-secondary" @onclick="() => OpenAsync(m)" title="@L["Details"]"><i class="bi bi-eye" aria-hidden="true"></i></button>
+                                    @if (_canEdit && m.Status != EmailMessageStatus.Sent)
+                                    {
+                                        <button type="button" class="btn btn-outline-primary" @onclick="() => RetryAsync(m.Id)" title="@L["Retry"]" disabled="@_busy"><i class="bi bi-arrow-repeat" aria-hidden="true"></i></button>
+                                    }
+                                </div>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+        <div class="paginator">
+            <span>@string.Format(L["Showing"], page.Items.Count, page.TotalCount)</span>
+            <div class="d-flex gap-1">
+                <button type="button" @onclick="() => LoadAsync(Math.Max(0, _filter.Skip - _filter.Take))" disabled="@(_filter.Skip == 0)" aria-label="@L["Back"]"><i class="bi bi-chevron-left flip-rtl"></i></button>
+                <button type="button" @onclick="() => LoadAsync(_filter.Skip + _filter.Take)" disabled="@(_filter.Skip + _filter.Take >= page.TotalCount)" aria-label="@L["Open"]"><i class="bi bi-chevron-right flip-rtl"></i></button>
+            </div>
+        </div>
+    </div>
+}
+
+<Modal Open="_open" OpenChanged="v => _open = v" Title="@L["EmailDetails"]" Subtitle="@_detail?.Message.Subject" Icon="bi-envelope-open" Size="lg" Busy="_busy" Error="@_detailError"
+       OnPrimary="@(_canEdit && _detail is { Message.Status: not EmailMessageStatus.Sent } ? EventCallback.Factory.Create(this, RetryCurrentAsync) : default)"
+       PrimaryText="@L["Retry"]" PrimaryIcon="bi-arrow-repeat">
+    @if (_detail is null)
+    {
+        <Loading />
+    }
+    else
+    {
+        var m = _detail.Message;
+        <dl class="row small mb-3">
+            <dt class="col-sm-3">@L["Recipient"]</dt><dd class="col-sm-9 ltr text-break">@m.To</dd>
+            <dt class="col-sm-3">@L["Status"]</dt><dd class="col-sm-9"><span class="badge @StatusBadge(m.Status)">@L[$"EmailStatus.{m.Status}"]</span> <span class="text-body-secondary">· @L["Attempts"]: @m.Attempts</span></dd>
+            <dt class="col-sm-3">@L["Kind"]</dt><dd class="col-sm-9">@L[$"EmailKind.{m.Kind}"]</dd>
+            <dt class="col-sm-3">@L["Created"]</dt><dd class="col-sm-9"><DateText Offset="m.CreatedAt" Format="g" /></dd>
+            @if (m.SentAt is not null) { <dt class="col-sm-3">@L["SentAt"]</dt><dd class="col-sm-9"><DateText Offset="m.SentAt" Format="g" /> @if (m.SentVia is not null) { <span class="text-body-secondary">· @L["SentVia"]: @L[$"MailSource.{m.SentVia}"]</span> }</dd> }
+            @if (m.NextAttemptAt is not null) { <dt class="col-sm-3">@L["NextAttempt"]</dt><dd class="col-sm-9"><DateText Offset="m.NextAttemptAt" Format="g" /></dd> }
+            @if (m.AttachmentName is not null) { <dt class="col-sm-3">@L["Attachment"]</dt><dd class="col-sm-9 ltr">@m.AttachmentName</dd> }
+            @if (m.LastError is not null) { <dt class="col-sm-3">@L["LastError"]</dt><dd class="col-sm-9 text-danger ltr text-break">@m.LastError</dd> }
+        </dl>
+        <div class="fw-semibold small mb-1">@L["Body"]</div>
+        <pre class="small bg-body-secondary rounded p-3 mb-0 text-wrap" dir="auto">@_detail.Body</pre>
+    }
+</Modal>
+
+@code {
+    private static readonly SetupSection Section = SetupSections.SectionOf(SetupSections.Find("email-log")!);
+
+    private readonly EmailOutboxFilter _filter = new() { Take = 25 };
+    private string _statusText = "";
+    private ApiResult<PagedResult<EmailMessageDto>>? _result;
+    private ApiResult<EmailOutboxSummaryDto>? _summary;
+    private EmailMessageDetailDto? _detail;
+    private string? _detailError;
+    private bool _canEdit, _busy, _loading, _open;
+
+    protected override async Task OnInitializedAsync()
+    {
+        _canEdit = (await AuthState.GetAuthenticationStateAsync()).User.Can(Features.EmailSetup, PermissionAction.Edit);
+        await RefreshAsync();
+    }
+
+    private async Task RefreshAsync()
+    {
+        _summary = await Api.GetEmailOutboxSummaryAsync();
+        await LoadAsync(_filter.Skip);
+    }
+
+    private async Task LoadAsync(int skip)
+    {
+        _loading = true;
+        _filter.Skip = skip;
+        _filter.Status = Enum.TryParse<EmailMessageStatus>(_statusText, out var s) ? s : null;
+        _result = await Api.GetEmailOutboxAsync(_filter);
+        _loading = false;
+    }
+
+    private async Task OpenAsync(EmailMessageDto m)
+    {
+        _detail = null; _detailError = null; _open = true;
+        var r = await Api.GetEmailMessageAsync(m.Id);
+        if (!r.Ok) { _detailError = r.Message; return; }
+        _detail = r.Value;
+    }
+
+    private Task RetryCurrentAsync() => _detail is null ? Task.CompletedTask : RetryAsync(_detail.Message.Id);
+
+    private async Task RetryAsync(Guid id)
+    {
+        _busy = true;
+        var r = await Api.RetryEmailAsync(id);
+        _busy = false;
+        if (!r.Ok) { Toasts.Error(r.Message ?? L["Error.Generic"]); return; }
+        Toasts.Success(L["EmailRequeued"]);
+        if (_open && _detail is not null && _detail.Message.Id == id) _detail = _detail with { Message = r.Value! };
+        await RefreshAsync();
+    }
+
+    private static string StatusBadge(EmailMessageStatus s) => s switch
+    {
+        EmailMessageStatus.Sent => "text-bg-success",
+        EmailMessageStatus.Failed => "text-bg-danger",
+        _ => "text-bg-warning"
+    };
+}

@@ -109,7 +109,7 @@ public static class MaintenanceEndpoints
     }
 
     private static async Task<IResult> CreateAsync(CreateMaintenanceRequest request, HttpContext http, AppDbContext db,
-        BuildingScope scope, AttachmentStorage storage, TimeProvider clock, LookupService lookups, CancellationToken ct)
+        BuildingScope scope, AttachmentStorage storage, TimeProvider clock, LookupService lookups, NotificationService notifications, CancellationToken ct)
     {
         if (string.IsNullOrWhiteSpace(request.Description))
             throw ApiProblemException.Validation(nameof(request.Description), "Description is required.");
@@ -155,10 +155,12 @@ public static class MaintenanceEndpoints
         db.MaintenanceRequests.Add(mr);
         await SaveWithNumberAsync(db, [mr], now, ct);
 
+        mr.Building = building; mr.Room = room; mr.Bed = bed; mr.Asset = asset;
+        await notifications.RequestCreatedAsync(mr, userId, ct);
+
         if (request.AttachmentIds is { Count: > 0 })
             await LinkAttachmentsAsync(db, request.AttachmentIds, mr.Id, userId, ct);
 
-        mr.Building = building; mr.Room = room; mr.Bed = bed; mr.Asset = asset;
         var photos = await db.Attachments.AsNoTracking().Where(a => a.EntityType == AttachmentEntity && a.EntityId == mr.Id).ToListAsync(ct);
         return Results.Created($"/api/maintenance/{mr.Id}", mr.ToDto(photos, storage, now));
         }, ct);
@@ -210,7 +212,8 @@ public static class MaintenanceEndpoints
             if (mr.TechnicianId != tech.Id)
             {
                 AddEvent(mr, MaintenanceEvents.Assigned(now, userId, userName, tech.FullName, null));
-                await notifications.RequestAssignedAsync(mr, tech.Id, userId, ct);
+                mr.Technician = tech;
+                await notifications.RequestAssignedAsync(mr, tech.Id, userId, userName, ct);
             }
             mr.TechnicianId = tech.Id;
             mr.Technician = tech;
@@ -250,6 +253,7 @@ public static class MaintenanceEndpoints
         }
 
         await db.SaveChangesAsync(ct);
+        if (request.Status == MaintenanceStatus.Completed) await notifications.RequestCompletedAsync(mr, userId, userName, ct);
         if (request.AttachmentIds is { Count: > 0 })
             await LinkAttachmentsAsync(db, request.AttachmentIds, mr.Id, userId, ct);
 

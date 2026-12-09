@@ -167,6 +167,13 @@ public static class StatusCss
         NotificationType.ContractExpired => "bi-file-earmark-x",
         NotificationType.PreventiveVisitOverdue => "bi-calendar-x",
         NotificationType.ReportDelivered => "bi-envelope-paper",
+        NotificationType.RequestCreated => "bi-tools",
+        NotificationType.RequestCompleted => "bi-check2-square",
+        NotificationType.PreventiveVisitDue => "bi-calendar-check",
+        NotificationType.BedEndDateApproaching => "bi-door-closed",
+        NotificationType.InventoryCountSubmitted => "bi-clipboard-check",
+        NotificationType.UserAccountCreated => "bi-person-plus",
+        NotificationType.PasswordChanged => "bi-key",
         _ => "bi-bell"
     };
 

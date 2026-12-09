@@ -1,13 +1,24 @@
 @inject IStringLocalizer<SharedResource> L
 
-@* The screens of one Setup section as pills, so a user moves between a section's lists without the sidebar. *@
+@* The screens of one Setup section as pills, so a user moves between a section's lists without the sidebar.
+   A screen with its own permission shows only to users who hold it. *@
 <ul class="nav nav-pills mb-3 gap-1">
     @foreach (var s in Section.Screens)
     {
-        <li class="nav-item"><NavLink class="nav-link" href="@s.Href" Match="NavLinkMatch.All"><i class="bi @s.Icon me-1" aria-hidden="true"></i>@L[s.TitleKey]</NavLink></li>
+        if (s.Policy is null)
+        {
+            @Pill(s)
+        }
+        else
+        {
+            <AuthorizeView Policy="@s.Policy"><Authorized>@Pill(s)</Authorized></AuthorizeView>
+        }
     }
 </ul>
 
 @code {
     [Parameter, EditorRequired] public SetupSection Section { get; set; } = null!;
+
+    private RenderFragment<SetupScreen> Pill => s =>
+        @<li class="nav-item"><NavLink class="nav-link" href="@s.Href" Match="NavLinkMatch.All"><i class="bi @s.Icon me-1" aria-hidden="true"></i>@L[s.TitleKey]</NavLink></li>;
 }

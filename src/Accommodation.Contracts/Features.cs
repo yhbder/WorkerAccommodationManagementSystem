@@ -24,11 +24,15 @@ public static class Features
     public const string Setup = "Setup";
     /// <summary>The worker inquiry forms (worker data with bed end date, movement history) with their PDF / Excel exports.</summary>
     public const string Inquiries = "Inquiries";
+    /// <summary>Setup › Email account: the outgoing SMTP account, the test send and the e-mail log (outbox). Administrators only by default.</summary>
+    public const string EmailSetup = "EmailSetup";
+    /// <summary>Setup › Notifications: which events notify whom, on which channels, with which templates. Administrators only by default.</summary>
+    public const string NotificationSetup = "NotificationSetup";
 
     public static readonly IReadOnlyList<string> All =
     [
         Dashboard, Inventory, Beds, Workers, Maintenance, Assets,
-        Movements, Contracts, Reports, Users, Roles, Settings, AccessControl, Setup, Inquiries
+        Movements, Contracts, Reports, Users, Roles, Settings, AccessControl, Setup, Inquiries, EmailSetup, NotificationSetup
     ];
 
     public static string Permission(string feature, PermissionAction action) => $"{feature}.{action}";

@@ -1042,7 +1042,7 @@
   <data name="PlaceholderHint" xml:space="preserve"><value>Keep the placeholders {0}; the application fills them in.</value></data>
   <data name="Previous" xml:space="preserve"><value>Previous</value></data>
   <data name="ResetTextConfirm" xml:space="preserve"><value>Put {0} back to the text the application shipped with?</value></data>
-  <data name="ResetToDefault" xml:space="preserve"><value>Reset to shipped text</value></data>
+  <data name="ResetToDefault" xml:space="preserve"><value>Reset to defaults</value></data>
   <data name="SearchKeyOrText" xml:space="preserve"><value>Key, English or Arabic text</value></data>
   <data name="SetupHint.Localization" xml:space="preserve"><value>Every label, button, message and notification text of the apps in English and Arabic; edit a text once and it changes everywhere it is used</value></data>
   <data name="ShippedText" xml:space="preserve"><value>As shipped</value></data>
@@ -1181,4 +1181,149 @@
   <data name="DialogHint.Schedule" xml:space="preserve"><value>The report is generated and e-mailed on this schedule.</value></data>
   <data name="DialogHint.Movement" xml:space="preserve"><value>Executed at once unless it needs approval.</value></data>
   <data name="Contract" xml:space="preserve"><value>Contract</value></data>
+  <data name="EmailAccount" xml:space="preserve"><value>Email account</value></data>
+  <data name="SetupHint.EmailAccount" xml:space="preserve"><value>The SMTP account every outgoing e-mail is sent through, and a test send.</value></data>
+  <data name="EmailLog" xml:space="preserve"><value>Email log</value></data>
+  <data name="SetupHint.EmailLog" xml:space="preserve"><value>Every outgoing e-mail: waiting, sent or failed, with retry.</value></data>
+  <data name="NotificationSetup" xml:space="preserve"><value>Notifications</value></data>
+  <data name="SetupHint.NotificationSetup" xml:space="preserve"><value>Which events notify whom, through which channels, with which texts.</value></data>
+  <data name="OutgoingMailServer" xml:space="preserve"><value>Outgoing mail server</value></data>
+  <data name="SenderIdentity" xml:space="preserve"><value>Sender identity</value></data>
+  <data name="EmailAccountEnabled" xml:space="preserve"><value>Use this account for outgoing e-mail</value></data>
+  <data name="EmailAccountEnabledHint" xml:space="preserve"><value>While off, the server's own mail settings apply (or mails are written to the pickup folder when none are set).</value></data>
+  <data name="SmtpHost" xml:space="preserve"><value>SMTP host</value></data>
+  <data name="SmtpPort" xml:space="preserve"><value>Port</value></data>
+  <data name="SmtpSecurity" xml:space="preserve"><value>Security</value></data>
+  <data name="SmtpSecurityHint" xml:space="preserve"><value>STARTTLS upgrades a plain connection (usually port 587); SSL/TLS connects encrypted from the start (usually port 465).</value></data>
+  <data name="SmtpSecurity.None" xml:space="preserve"><value>None</value></data>
+  <data name="SmtpSecurity.StartTls" xml:space="preserve"><value>STARTTLS</value></data>
+  <data name="SmtpSecurity.Ssl" xml:space="preserve"><value>SSL/TLS</value></data>
+  <data name="SmtpUsername" xml:space="preserve"><value>Username</value></data>
+  <data name="SmtpPassword" xml:space="preserve"><value>Password</value></data>
+  <data name="SmtpPasswordHint" xml:space="preserve"><value>Stored encrypted and never shown again. Leave the field empty to keep the stored password.</value></data>
+  <data name="SmtpPasswordStoredHint" xml:space="preserve"><value>A password is stored. Type a new one to replace it, or leave empty to keep it.</value></data>
+  <data name="ClearStoredPassword" xml:space="preserve"><value>Remove the stored password</value></data>
+  <data name="FromAddress" xml:space="preserve"><value>From address</value></data>
+  <data name="FromName" xml:space="preserve"><value>From name</value></data>
+  <data name="ReplyTo" xml:space="preserve"><value>Reply-to address</value></data>
+  <data name="ReplyToHint" xml:space="preserve"><value>Where replies to system e-mails go, when it differs from the from address.</value></data>
+  <data name="EmailAccountSaved" xml:space="preserve"><value>Email account saved</value></data>
+  <data name="ActiveMailSource" xml:space="preserve"><value>Active mail source</value></data>
+  <data name="MailSource.Account" xml:space="preserve"><value>Saved account</value></data>
+  <data name="MailSource.Server" xml:space="preserve"><value>Server settings</value></data>
+  <data name="MailSource.Pickup" xml:space="preserve"><value>Pickup folder</value></data>
+  <data name="MailSourceHint" xml:space="preserve"><value>Which configuration the next e-mail will use: the account saved here when it is enabled and complete, otherwise the server's appsettings, otherwise the pickup folder on the server.</value></data>
+  <data name="EmailAccountSecurityNote" xml:space="preserve"><value>The password is protected with the server's data-protection keys and is never returned to the browser or written to logs.</value></data>
+  <data name="SendTestEmail" xml:space="preserve"><value>Send test e-mail</value></data>
+  <data name="SendTestEmailHint" xml:space="preserve"><value>Sends a short message through the saved account and shows the server's answer. The attempt is kept in the e-mail log.</value></data>
+  <data name="TestRecipient" xml:space="preserve"><value>Recipient</value></data>
+  <data name="SendTest" xml:space="preserve"><value>Send</value></data>
+  <data name="TestEmailSent" xml:space="preserve"><value>The test e-mail was sent.</value></data>
+  <data name="TestEmailFailed" xml:space="preserve"><value>The test e-mail could not be sent.</value></data>
+  <data name="TestEmailDuration" xml:space="preserve"><value>{0} ms via {1}</value></data>
+  <data name="ViewEmailLog" xml:space="preserve"><value>View the e-mail log</value></data>
+  <data name="EmailPending" xml:space="preserve"><value>Waiting</value></data>
+  <data name="EmailFailedCount" xml:space="preserve"><value>Failed</value></data>
+  <data name="EmailSentLast24h" xml:space="preserve"><value>Sent in the last 24 hours</value></data>
+  <data name="LastSent" xml:space="preserve"><value>Last sent</value></data>
+  <data name="AllStatuses" xml:space="preserve"><value>All statuses</value></data>
+  <data name="SearchEmails" xml:space="preserve"><value>Search recipient, subject or error</value></data>
+  <data name="EmailStatus.Pending" xml:space="preserve"><value>Waiting</value></data>
+  <data name="EmailStatus.Sent" xml:space="preserve"><value>Sent</value></data>
+  <data name="EmailStatus.Failed" xml:space="preserve"><value>Failed</value></data>
+  <data name="EmailKind.Notification" xml:space="preserve"><value>Notification</value></data>
+  <data name="EmailKind.Auth" xml:space="preserve"><value>Sign-in / password</value></data>
+  <data name="EmailKind.Report" xml:space="preserve"><value>Scheduled report</value></data>
+  <data name="EmailKind.Test" xml:space="preserve"><value>Test</value></data>
+  <data name="Recipient" xml:space="preserve"><value>Recipient</value></data>
+  <data name="Subject" xml:space="preserve"><value>Subject</value></data>
+  <data name="Kind" xml:space="preserve"><value>Kind</value></data>
+  <data name="Attempts" xml:space="preserve"><value>Attempts</value></data>
+  <data name="Created" xml:space="preserve"><value>Created</value></data>
+  <data name="NextAttempt" xml:space="preserve"><value>Next attempt</value></data>
+  <data name="SentAt" xml:space="preserve"><value>Sent at</value></data>
+  <data name="SentVia" xml:space="preserve"><value>Sent via</value></data>
+  <data name="Attachment" xml:space="preserve"><value>Attachment</value></data>
+  <data name="Body" xml:space="preserve"><value>Body</value></data>
+  <data name="EmailDetails" xml:space="preserve"><value>E-mail</value></data>
+  <data name="EmailRequeued" xml:space="preserve"><value>The e-mail is queued again; the dispatcher sends it within a minute.</value></data>
+  <data name="NoEmails" xml:space="preserve"><value>No e-mails</value></data>
+  <data name="NoEmailsHint" xml:space="preserve"><value>Nothing has been sent yet, or nothing matches the filter.</value></data>
+  <data name="NotificationSetupNote" xml:space="preserve"><value>Each user receives notifications in their own language; an empty Arabic text falls back to the English one. The switch turns an event on or off for everyone.</value></data>
+  <data name="Enabled" xml:space="preserve"><value>Enabled</value></data>
+  <data name="Event" xml:space="preserve"><value>Event</value></data>
+  <data name="Channels" xml:space="preserve"><value>Channels</value></data>
+  <data name="Channel.InApp" xml:space="preserve"><value>In-app</value></data>
+  <data name="Channel.Email" xml:space="preserve"><value>E-mail</value></data>
+  <data name="Channel.Push" xml:space="preserve"><value>Push</value></data>
+  <data name="Channel.Sms" xml:space="preserve"><value>SMS</value></data>
+  <data name="ChannelNotAvailable" xml:space="preserve"><value>not available</value></data>
+  <data name="LeadDays" xml:space="preserve"><value>Lead time (days)</value></data>
+  <data name="LeadDaysHint" xml:space="preserve"><value>How many days before the date the reminder is raised. Checked once a day.</value></data>
+  <data name="OptionalEvent" xml:space="preserve"><value>Optional for users</value></data>
+  <data name="OptionalEventHint" xml:space="preserve"><value>Users may mute an optional event under My notifications; a mandatory one always reaches them.</value></data>
+  <data name="Delivery" xml:space="preserve"><value>Delivery</value></data>
+  <data name="DialogHint.NotificationDelivery" xml:space="preserve"><value>Which channels carry this event. Push and SMS are listed for later and cannot be switched on yet.</value></data>
+  <data name="DialogHint.NotificationRecipients" xml:space="preserve"><value>Who receives it: the people the event concerns, whole roles, and named users. A user is notified once even when several rules match.</value></data>
+  <data name="DialogHint.NotificationTemplates" xml:space="preserve"><value>Subject and body in English and Arabic. Placeholders in braces are replaced with the event's values.</value></data>
+  <data name="PeopleConcerned" xml:space="preserve"><value>People concerned</value></data>
+  <data name="ToBuildingManagers" xml:space="preserve"><value>Managers of the building</value></data>
+  <data name="ToBuildingManagersHint" xml:space="preserve"><value>Users who hold {0} for the event's building.</value></data>
+  <data name="ToAssignedTechnician" xml:space="preserve"><value>The assigned technician</value></data>
+  <data name="ToRequester" xml:space="preserve"><value>The person who raised it</value></data>
+  <data name="RecipientRoles" xml:space="preserve"><value>Roles</value></data>
+  <data name="RecipientRolesHint" xml:space="preserve"><value>Every active user with one of these roles.</value></data>
+  <data name="RecipientUsers" xml:space="preserve"><value>Named users</value></data>
+  <data name="RecipientUsersHint" xml:space="preserve"><value>Hold Ctrl (or Cmd) to select several.</value></data>
+  <data name="SelectedCount" xml:space="preserve"><value>{0} selected</value></data>
+  <data name="NamedUsers" xml:space="preserve"><value>{0} named user(s)</value></data>
+  <data name="NoRecipients" xml:space="preserve"><value>No recipients</value></data>
+  <data name="Templates" xml:space="preserve"><value>Texts</value></data>
+  <data name="Placeholders" xml:space="preserve"><value>Placeholders</value></data>
+  <data name="SubjectEn" xml:space="preserve"><value>Subject (English)</value></data>
+  <data name="SubjectAr" xml:space="preserve"><value>Subject (Arabic)</value></data>
+  <data name="BodyEn" xml:space="preserve"><value>Body (English)</value></data>
+  <data name="BodyAr" xml:space="preserve"><value>Body (Arabic)</value></data>
+  <data name="Preview" xml:space="preserve"><value>Preview</value></data>
+  <data name="PreviewEn" xml:space="preserve"><value>English preview</value></data>
+  <data name="PreviewAr" xml:space="preserve"><value>Arabic preview</value></data>
+  <data name="UnknownPlaceholders" xml:space="preserve"><value>Unknown placeholders</value></data>
+  <data name="NotificationEventSaved" xml:space="preserve"><value>Notification event saved</value></data>
+  <data name="NotificationEventReset" xml:space="preserve"><value>Notification event reset to its defaults</value></data>
+  <data name="ResetNotificationEventConfirm" xml:space="preserve"><value>Channels, recipients, lead time and texts of this event go back to the shipped defaults. Continue?</value></data>
+  <data name="NotificationCategory.Maintenance" xml:space="preserve"><value>Maintenance</value></data>
+  <data name="NotificationCategory.Preventive" xml:space="preserve"><value>Preventive maintenance</value></data>
+  <data name="NotificationCategory.Movements" xml:space="preserve"><value>Movements</value></data>
+  <data name="NotificationCategory.Contracts" xml:space="preserve"><value>Contracts</value></data>
+  <data name="NotificationCategory.Workers" xml:space="preserve"><value>Workers</value></data>
+  <data name="NotificationCategory.Inventory" xml:space="preserve"><value>Inventory</value></data>
+  <data name="NotificationCategory.Accounts" xml:space="preserve"><value>User accounts</value></data>
+  <data name="NotificationEvent.MaintenanceRequestCreated" xml:space="preserve"><value>Maintenance request raised</value></data>
+  <data name="NotificationEvent.MaintenanceRequestAssigned" xml:space="preserve"><value>Maintenance request assigned</value></data>
+  <data name="NotificationEvent.MaintenanceRequestCompleted" xml:space="preserve"><value>Maintenance request completed</value></data>
+  <data name="NotificationEvent.MaintenanceRequestOverdue" xml:space="preserve"><value>Maintenance request overdue</value></data>
+  <data name="NotificationEvent.PreventiveVisitDue" xml:space="preserve"><value>Preventive visit approaching</value></data>
+  <data name="NotificationEvent.PreventiveVisitOverdue" xml:space="preserve"><value>Preventive visit overdue</value></data>
+  <data name="NotificationEvent.MovementApprovalRequested" xml:space="preserve"><value>Movement awaiting approval</value></data>
+  <data name="NotificationEvent.MovementBatchApprovalRequested" xml:space="preserve"><value>Batch of movements awaiting approval</value></data>
+  <data name="NotificationEvent.MovementDecided" xml:space="preserve"><value>Movement approved or rejected</value></data>
+  <data name="NotificationEvent.ReservationExpiring" xml:space="preserve"><value>Reservation about to expire</value></data>
+  <data name="NotificationEvent.ReservationExpired" xml:space="preserve"><value>Reservation expired</value></data>
+  <data name="NotificationEvent.ContractExpiring" xml:space="preserve"><value>Contract about to expire</value></data>
+  <data name="NotificationEvent.ContractExpired" xml:space="preserve"><value>Contract expired</value></data>
+  <data name="NotificationEvent.IdentityExpiring" xml:space="preserve"><value>Identity document about to expire</value></data>
+  <data name="NotificationEvent.IdentityExpired" xml:space="preserve"><value>Identity document expired</value></data>
+  <data name="NotificationEvent.BedEndDateApproaching" xml:space="preserve"><value>Bed end date approaching</value></data>
+  <data name="NotificationEvent.InventoryCountSubmitted" xml:space="preserve"><value>Inventory count submitted</value></data>
+  <data name="NotificationEvent.UserAccountCreated" xml:space="preserve"><value>User account created</value></data>
+  <data name="NotificationEvent.PasswordChanged" xml:space="preserve"><value>Password changed</value></data>
+  <data name="MyNotificationPreferences" xml:space="preserve"><value>My notifications</value></data>
+  <data name="MyNotificationPreferencesHint" xml:space="preserve"><value>Your language for notification texts and the events you want to receive.</value></data>
+  <data name="Preferences" xml:space="preserve"><value>Preferences</value></data>
+  <data name="PreferredLanguage" xml:space="preserve"><value>Language of notifications</value></data>
+  <data name="PreferredLanguage.Default" xml:space="preserve"><value>Same as the application</value></data>
+  <data name="PreferredLanguageHint" xml:space="preserve"><value>In-app notifications and e-mails are written in this language.</value></data>
+  <data name="OptionalEventsHint" xml:space="preserve"><value>Events with a lock are set by the administrator and always reach you. The others you may switch off per channel.</value></data>
+  <data name="MandatoryEvent" xml:space="preserve"><value>Set by the administrator</value></data>
+  <data name="LastError" xml:space="preserve"><value>Last error</value></data>
 </root>

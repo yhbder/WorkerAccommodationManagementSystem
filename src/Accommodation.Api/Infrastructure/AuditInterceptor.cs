@@ -31,7 +31,8 @@ public sealed class AuditInterceptor(IHttpContextAccessor accessor, TimeProvider
     private static readonly HashSet<Type> NotLogged =
     [
         typeof(AuditEntry), typeof(RefreshToken), typeof(ProcessedIdempotencyKey),
-        typeof(UserRole), typeof(UserBuilding), typeof(RolePermission), typeof(MaintenanceEvent)
+        typeof(UserRole), typeof(UserBuilding), typeof(RolePermission), typeof(MaintenanceEvent),
+        typeof(EmailOutboxMessage), typeof(UserNotificationPreference)
     ];
 
     /// <summary>Bookkeeping columns that never appear in a diff; LastLoginAt is covered by the Login event itself.</summary>
@@ -42,7 +43,7 @@ public sealed class AuditInterceptor(IHttpContextAccessor accessor, TimeProvider
         nameof(AppUser.LastLoginAt)
     ];
 
-    private static readonly HashSet<string> MaskedProperties = [nameof(AppUser.PasswordHash), nameof(RefreshToken.TokenHash), nameof(SystemSettings.GoogleMapsApiKey)];
+    private static readonly HashSet<string> MaskedProperties = [nameof(AppUser.PasswordHash), nameof(RefreshToken.TokenHash), nameof(SystemSettings.GoogleMapsApiKey), nameof(EmailAccountSettings.PasswordProtected)];
 
     public override InterceptionResult<int> SavingChanges(DbContextEventData eventData, InterceptionResult<int> result)
     {

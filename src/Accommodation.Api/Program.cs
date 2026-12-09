@@ -13,6 +13,7 @@ using Accommodation.Api.Reports.Renderers;
 using Accommodation.Contracts;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Diagnostics.HealthChecks;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
@@ -183,11 +184,23 @@ builder.Services.AddScoped<MovementService>();
 builder.Services.AddScoped<Accommodation.Api.Infrastructure.Import.ImportService>();
 builder.Services.AddHostedService<MovementScheduler>();              // every 10 min: expire reservations; daily: refresh contract summaries
 
-// --- Notifications: in-app rows + e-mail copies, sweeps and scheduled report delivery ----------------
+// --- Data protection: protects the SMTP password at rest (Setup > Email account). Same KeysPath rules as the Web app. ----
+var dataProtection = builder.Services.AddDataProtection().SetApplicationName("Accommodation.Api");
+if (builder.Configuration["DataProtection:KeysPath"] is { Length: > 0 } keysPath)
+{
+    dataProtection.PersistKeysToFileSystem(new DirectoryInfo(keysPath));
+    if (OperatingSystem.IsWindows() && builder.Configuration.GetValue("DataProtection:ProtectKeysWithDpapi", true))
+        dataProtection.ProtectKeysWithDpapi();
+}
+
+// --- Notifications: event catalogue + per-event setup, in-app rows, e-mail outbox, sweeps and scheduled report delivery ----
 builder.Services.AddOptions<EmailOptions>().BindConfiguration(EmailOptions.Section);
 builder.Services.AddOptions<NotificationOptions>().BindConfiguration(NotificationOptions.Section);
+builder.Services.AddSingleton<EmailAccountResolver>();                 // saved account (password unprotected on demand) or appsettings fallback
 builder.Services.AddSingleton<IEmailSender, SmtpEmailSender>();
+builder.Services.AddScoped<EmailOutbox>();                              // every outgoing mail is a row first; the dispatcher drains it
 builder.Services.AddScoped<NotificationService>();
+builder.Services.AddScoped<INotificationService>(sp => sp.GetRequiredService<NotificationService>());
 builder.Services.AddScoped<ReportScheduleRunner>();
 builder.Services.AddSingleton<NotificationDispatcher>();
 builder.Services.AddHostedService(sp => sp.GetRequiredService<NotificationDispatcher>());   // every minute: sweeps, e-mails, due schedules
@@ -312,6 +325,8 @@ app.MapAudit();
 app.MapMovements();
 app.MapContracts();
 app.MapSettings();
+app.MapEmailSettings();
+app.MapNotificationSetup();
 app.MapSetup();
 app.MapLocalization();
 app.MapPublic();

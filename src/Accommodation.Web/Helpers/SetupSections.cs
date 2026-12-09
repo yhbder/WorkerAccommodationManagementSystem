@@ -2,8 +2,9 @@ using Accommodation.Contracts.Setup;
 
 namespace Accommodation.Web.Helpers;
 
-/// <summary>One management screen under Setup; a lookup list when <see cref="Kind"/> is set, otherwise its own page.</summary>
-public sealed record SetupScreen(string Slug, string TitleKey, string Icon, LookupKind? Kind, string? HintKey = null)
+/// <summary>One management screen under Setup; a lookup list when <see cref="Kind"/> is set, otherwise its own page. <see cref="Policy"/>
+/// narrows a screen to users with that permission (the section itself needs Setup.View).</summary>
+public sealed record SetupScreen(string Slug, string TitleKey, string Icon, LookupKind? Kind, string? HintKey = null, string? Policy = null)
 {
     public string Href => $"/setup/{Slug}";
 }
@@ -15,7 +16,7 @@ public sealed record SetupSection(string Key, string Icon, IReadOnlyList<SetupSc
 }
 
 /// <summary>
-/// The Setup menu: five sections, eight screens. Each lookup screen edits one <see cref="LookupKind"/>; the
+/// The Setup menu: five sections, eleven screens. Each lookup screen edits one <see cref="LookupKind"/>; the
 /// employers screen lists the contracting companies (their contracts stay on the Contracts page).
 /// </summary>
 public static class SetupSections
@@ -43,7 +44,10 @@ public static class SetupSections
         ]),
         new("SystemSetup", "bi-sliders",
         [
-            new("localization", "Localization", "bi-translate", null, "SetupHint.Localization")
+            new("localization", "Localization", "bi-translate", null, "SetupHint.Localization"),
+            new("email-account", "EmailAccount", "bi-envelope-at", null, "SetupHint.EmailAccount", "EmailSetup.View"),
+            new("email-log", "EmailLog", "bi-envelope-paper", null, "SetupHint.EmailLog", "EmailSetup.View"),
+            new("notifications", "NotificationSetup", "bi-bell", null, "SetupHint.NotificationSetup", "NotificationSetup.View")
         ])
     ];
 

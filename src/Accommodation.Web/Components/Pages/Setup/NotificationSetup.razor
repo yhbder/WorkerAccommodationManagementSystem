@@ -1,0 +1,385 @@
+@page "/setup/notifications"
+@attribute [Authorize(Policy = "NotificationSetup.View")]
+@inject AccommodationApiClient Api
+@inject ToastService Toasts
+@inject AuthenticationStateProvider AuthState
+@inject IStringLocalizer<SharedResource> L
+
+@*
+    Setup › Notifications: the catalogue of events the system raises, each with its channels, recipients (roles,
+    named users, and the people the event concerns), lead time for the "approaching" events, and the English and
+    Arabic templates. Every user receives the text in their own language; an empty Arabic template falls back to
+    the English one. "Optional" lets users mute the event under My notifications.
+*@
+<PageHeader Title="@L["NotificationSetup"]" Subtitle="@L["SetupHint.NotificationSetup"]" BackHref="/setup">
+    <Actions>
+        <a class="btn btn-outline-secondary" href="/setup/email-account"><i class="bi bi-envelope-at me-1" aria-hidden="true"></i>@L["EmailAccount"]</a>
+    </Actions>
+</PageHeader>
+
+<SetupTabs Section="Section" />
+
+<div class="alert alert-light border small py-2"><i class="bi bi-info-circle me-1" aria-hidden="true"></i>@L["NotificationSetupNote"]</div>
+
+@if (_events is null)
+{
+    <Loading />
+}
+else if (_loadError is not null)
+{
+    <ApiError Status="0" Message="@_loadError" OnRetry="LoadAsync" />
+}
+else
+{
+    foreach (var group in _events.GroupBy(e => e.Category))
+    {
+        <div class="card table-card mb-3">
+            <div class="card-header fw-semibold"><i class="bi @CategoryIcon(group.Key) me-2" aria-hidden="true"></i>@L[$"NotificationCategory.{group.Key}"]</div>
+            <div class="table-responsive">
+                <table class="table table-hover align-middle mb-0">
+                    <thead>
+                        <tr>
+                            <th style="width: 5rem">@L["Enabled"]</th>
+                            <th>@L["Event"]</th>
+                            <th>@L["Channels"]</th>
+                            <th>@L["Recipients"]</th>
+                            <th class="text-center">@L["LeadDays"]</th>
+                            <th></th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var e in group)
+                        {
+                            <tr class="@(e.Enabled ? "" : "text-body-secondary")">
+                                <td>
+                                    <div class="form-check form-switch m-0">
+                                        <input class="form-check-input" type="checkbox" id="@($"on-{e.Key}")" checked="@e.Enabled" disabled="@(!_canEdit || _busy)" @onchange="() => ToggleEnabledAsync(e)" aria-label="@L["Enabled"]" />
+                                    </div>
+                                </td>
+                                <td>
+                                    <div class="fw-semibold">@L[$"NotificationEvent.{e.Key}"]</div>
+                                    <div class="small text-body-secondary" dir="auto">@e.SubjectEn</div>
+                                    @if (e.Optional) { <span class="badge text-bg-light border small">@L["OptionalEvent"]</span> }
+                                </td>
+                                <td class="text-nowrap">
+                                    <span class="badge @(e.InApp ? "text-bg-primary" : "text-bg-light border text-body-secondary")"><i class="bi bi-bell me-1" aria-hidden="true"></i>@L["Channel.InApp"]</span>
+                                    <span class="badge @(e.Email ? "text-bg-primary" : "text-bg-light border text-body-secondary")"><i class="bi bi-envelope me-1" aria-hidden="true"></i>@L["Channel.Email"]</span>
+                                </td>
+                                <td class="small">@RecipientsSummary(e)</td>
+                                <td class="text-center">@(e.SupportsLeadDays ? e.LeadDays?.ToString() ?? "—" : "—")</td>
+                                <td class="text-end">
+                                    <button type="button" class="btn btn-sm btn-outline-primary" @onclick="() => Edit(e)"><i class="bi @(_canEdit ? "bi-pencil" : "bi-eye") me-1" aria-hidden="true"></i>@(_canEdit ? L["Edit"] : L["Details"])</button>
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    }
+}
+
+<Modal Open="_open" OpenChanged="v => _open = v" Title="@(_editing is null ? "" : L[$"NotificationEvent.{_editing.Key}"])" Subtitle="@(_editing is null ? null : L[$"NotificationCategory.{_editing.Category}"].Value)"
+       Icon="bi-bell" Size="xl" FormId="@(_canEdit ? "notification-event-form" : null)" Busy="_busy" Error="@_error">
+    <ChildContent>
+        @if (_editing is not null)
+        {
+            <EditForm Model="Model" OnValidSubmit="SaveAsync" FormName="notification-event" id="notification-event-form">
+                <fieldset disabled="@(!_canEdit)">
+                <div class="row g-3">
+                    <FormSection Title="@L["Delivery"]" Icon="bi-send" Hint="@L["DialogHint.NotificationDelivery"]" />
+                    <div class="col-md-3">
+                        <div class="form-check form-switch"><input type="checkbox" class="form-check-input" id="n-enabled" @bind="Model.Enabled" /><label class="form-check-label" for="n-enabled">@L["Enabled"]</label></div>
+                    </div>
+                    <div class="col-md-3">
+                        <div class="form-check form-switch"><input type="checkbox" class="form-check-input" id="n-inapp" @bind="Model.InApp" /><label class="form-check-label" for="n-inapp">@L["Channel.InApp"]</label></div>
+                    </div>
+                    <div class="col-md-3">
+                        <div class="form-check form-switch"><input type="checkbox" class="form-check-input" id="n-email" @bind="Model.Email" /><label class="form-check-label" for="n-email">@L["Channel.Email"]</label></div>
+                    </div>
+                    <div class="col-md-3 text-body-secondary">
+                        <div class="form-check form-switch"><input type="checkbox" class="form-check-input" id="n-push" disabled /><label class="form-check-label" for="n-push">@L["Channel.Push"] <small>(@L["ChannelNotAvailable"])</small></label></div>
+                        <div class="form-check form-switch"><input type="checkbox" class="form-check-input" id="n-sms" disabled /><label class="form-check-label" for="n-sms">@L["Channel.Sms"] <small>(@L["ChannelNotAvailable"])</small></label></div>
+                    </div>
+                    <div class="col-md-6">
+                        <div class="form-check form-switch"><input type="checkbox" class="form-check-input" id="n-optional" @bind="Model.Optional" /><label class="form-check-label" for="n-optional">@L["OptionalEvent"]</label></div>
+                        <div class="form-text">@L["OptionalEventHint"]</div>
+                    </div>
+                    @if (_editing.SupportsLeadDays)
+                    {
+                        <div class="col-md-6">
+                            <FieldLabel For="n-lead" Text="@L["LeadDays"]" Help="@L["LeadDaysHint"]" />
+                            <input id="n-lead" type="number" class="form-control ltr" min="0" max="365" @bind="Model.LeadDays" />
+                        </div>
+                    }
+
+                    <FormSection Title="@L["Recipients"]" Icon="bi-people" Hint="@L["DialogHint.NotificationRecipients"]" />
+                    @if (_editing.SupportsBuildingManagers || _editing.SupportsTechnician || _editing.SupportsRequester)
+                    {
+                        <div class="col-md-6">
+                            <FieldLabel Text="@L["PeopleConcerned"]" />
+                            @if (_editing.SupportsBuildingManagers)
+                            {
+                                <div class="form-check"><input type="checkbox" class="form-check-input" id="n-mgr" @bind="Model.ToBuildingManagers" /><label class="form-check-label" for="n-mgr">@L["ToBuildingManagers"]</label>
+                                    <div class="form-text">@string.Format(L["ToBuildingManagersHint"], _editing.ManagerPermission ?? "—")</div></div>
+                            }
+                            @if (_editing.SupportsTechnician)
+                            {
+                                <div class="form-check"><input type="checkbox" class="form-check-input" id="n-tech" @bind="Model.ToAssignedTechnician" /><label class="form-check-label" for="n-tech">@L["ToAssignedTechnician"]</label></div>
+                            }
+                            @if (_editing.SupportsRequester)
+                            {
+                                <div class="form-check"><input type="checkbox" class="form-check-input" id="n-req" @bind="Model.ToRequester" /><label class="form-check-label" for="n-req">@L["ToRequester"]</label></div>
+                            }
+                        </div>
+                    }
+                    <div class="col-md-6">
+                        <FieldLabel Text="@L["RecipientRoles"]" Help="@L["RecipientRolesHint"]" />
+                        @if (_roles.Count == 0) { <div class="form-text">—</div> }
+                        @foreach (var r in _roles)
+                        {
+                            <div class="form-check">
+                                <input type="checkbox" class="form-check-input" id="@($"n-role-{r.Id}")" checked="@Model.Roles.Contains(r.Name)" @onchange="e => Toggle(Model.Roles, r.Name, e)" />
+                                <label class="form-check-label" for="@($"n-role-{r.Id}")">@r.DisplayName</label>
+                            </div>
+                        }
+                    </div>
+                    <div class="col-md-6">
+                        <FieldLabel For="n-users" Text="@L["RecipientUsers"]" Help="@L["RecipientUsersHint"]" />
+                        <select id="n-users" class="form-select" multiple size="6" @onchange="OnUsersChanged">
+                            @foreach (var u in _users)
+                            {
+                                <option value="@u.Id" selected="@Model.UserIds.Contains(u.Id)">@u.DisplayName (@u.EmployeeNumber)</option>
+                            }
+                        </select>
+                        <div class="form-text">@string.Format(L["SelectedCount"], Model.UserIds.Count)</div>
+                    </div>
+
+                    <FormSection Title="@L["Templates"]" Icon="bi-card-text" Hint="@L["DialogHint.NotificationTemplates"]" />
+                    <div class="col-12">
+                        <div class="small text-body-secondary"><span class="me-1">@L["Placeholders"]:</span>
+                            @foreach (var p in _editing.Placeholders) { <code class="me-1 user-select-all">{@p}</code> }
+                        </div>
+                    </div>
+                    <div class="col-md-6">
+                        <FieldLabel For="n-subj-en" Text="@L["SubjectEn"]" Required />
+                        <input id="n-subj-en" class="form-control" dir="ltr" lang="en" @bind="Model.SubjectEn" />
+                    </div>
+                    <div class="col-md-6">
+                        <FieldLabel For="n-subj-ar" Text="@L["SubjectAr"]" Optional />
+                        <input id="n-subj-ar" class="form-control" dir="rtl" lang="ar" @bind="Model.SubjectAr" />
+                    </div>
+                    <div class="col-md-6">
+                        <FieldLabel For="n-body-en" Text="@L["BodyEn"]" Required />
+                        <textarea id="n-body-en" class="form-control" dir="ltr" lang="en" rows="5" @bind="Model.BodyEn"></textarea>
+                        @if (_editing.BodyEn != _editing.DefaultBodyEn) { <div class="form-text">@L["ShippedText"]: <span dir="ltr">@_editing.DefaultBodyEn</span></div> }
+                    </div>
+                    <div class="col-md-6">
+                        <FieldLabel For="n-body-ar" Text="@L["BodyAr"]" Optional />
+                        <textarea id="n-body-ar" class="form-control" dir="rtl" lang="ar" rows="5" @bind="Model.BodyAr"></textarea>
+                        @if (_editing.BodyAr != _editing.DefaultBodyAr) { <div class="form-text">@L["ShippedText"]: <span dir="rtl" lang="ar">@(_editing.DefaultBodyAr ?? "—")</span></div> }
+                    </div>
+                    <div class="col-12">
+                        <button type="button" class="btn btn-outline-secondary btn-sm" @onclick="PreviewAsync" disabled="@_previewing"><i class="bi bi-eye me-1" aria-hidden="true"></i>@L["Preview"]</button>
+                        @if (_preview is not null)
+                        {
+                            <div class="row g-3 mt-1">
+                                <div class="col-md-6">
+                                    <div class="border rounded p-3 small" dir="ltr" lang="en">
+                                        <div class="text-body-secondary mb-1">@L["PreviewEn"]</div>
+                                        <div class="fw-semibold">@_preview.SubjectEn</div>
+                                        <div style="white-space: pre-wrap">@_preview.BodyEn</div>
+                                    </div>
+                                </div>
+                                <div class="col-md-6">
+                                    <div class="border rounded p-3 small" dir="rtl" lang="ar">
+                                        <div class="text-body-secondary mb-1">@L["PreviewAr"]</div>
+                                        <div class="fw-semibold">@_preview.SubjectAr</div>
+                                        <div style="white-space: pre-wrap">@_preview.BodyAr</div>
+                                    </div>
+                                </div>
+                                @if (_preview.UnknownPlaceholders.Count > 0)
+                                {
+                                    <div class="col-12"><div class="alert alert-warning small py-2 mb-0">@L["UnknownPlaceholders"]: @string.Join(", ", _preview.UnknownPlaceholders.Select(p => "{" + p + "}"))</div></div>
+                                }
+                            </div>
+                        }
+                    </div>
+                </div>
+                </fieldset>
+            </EditForm>
+            @if (_editing.UpdatedAt is not null)
+            {
+                <div class="small text-body-secondary mt-3">@L["LastUpdated"]: <DateText Offset="_editing.UpdatedAt" Format="g" /> · @_editing.UpdatedBy</div>
+            }
+        }
+    </ChildContent>
+    <FooterStart>
+        @if (_canEdit && _editing is not null)
+        {
+            <button type="button" class="btn btn-outline-warning" @onclick="ResetAsync" disabled="@_busy"><i class="bi bi-arrow-counterclockwise me-1" aria-hidden="true"></i>@L["ResetToDefault"]</button>
+        }
+    </FooterStart>
+</Modal>
+
+<ConfirmDialog @ref="_confirm" />
+
+@code {
+    private static readonly SetupSection Section = SetupSections.SectionOf(SetupSections.Find("notifications")!);
+
+    private List<NotificationEventDto>? _events;
+    private List<RoleDto> _roles = [];
+    private List<UserDto> _users = [];
+    private string? _loadError, _error;
+    private bool _canEdit, _busy, _open, _previewing;
+    private NotificationEventDto? _editing;
+    private EventModel Model { get; set; } = new();
+    private NotificationPreviewDto? _preview;
+    private ConfirmDialog _confirm = null!;
+
+    protected override async Task OnInitializedAsync()
+    {
+        _canEdit = (await AuthState.GetAuthenticationStateAsync()).User.Can(Features.NotificationSetup, PermissionAction.Edit);
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        _loadError = null;
+        try
+        {
+            _events = await Api.GetNotificationEventsAsync();
+            if (_roles.Count == 0) _roles = await Api.GetRolesAsync();
+            if (_users.Count == 0)
+            {
+                var users = await Api.GetUsersAsync(new UserFilter { IsActive = true, Take = 200 });
+                if (users.Ok) _users = users.Value!.Items.OrderBy(u => u.DisplayName).ToList();
+            }
+        }
+        catch (HttpRequestException ex) { _loadError = ex.Message; _events ??= []; }
+    }
+
+    private void Edit(NotificationEventDto e)
+    {
+        _editing = e; _error = null; _preview = null;
+        Model = EventModel.From(e);
+        _open = true;
+    }
+
+    private static void Toggle(HashSet<string> set, string value, ChangeEventArgs e)
+    {
+        if (e.Value is true) set.Add(value); else set.Remove(value);
+    }
+
+    private void OnUsersChanged(ChangeEventArgs e)
+    {
+        var values = e.Value switch { string[] a => a, string s when s.Length > 0 => [s], _ => [] };
+        Model.UserIds = values.Select(v => Guid.TryParse(v, out var g) ? g : Guid.Empty).Where(g => g != Guid.Empty).ToHashSet();
+    }
+
+    private SaveNotificationEventRequest ToRequest(EventModel m) => new(m.Enabled, m.InApp, m.Email, m.Roles.ToList(), m.UserIds.ToList(),
+        m.ToBuildingManagers, m.ToAssignedTechnician, m.ToRequester, m.LeadDays, m.Optional, m.SubjectEn, m.SubjectAr, m.BodyEn, m.BodyAr);
+
+    private async Task SaveAsync()
+    {
+        if (_editing is null) return;
+        _busy = true; _error = null;
+        var r = await Api.SaveNotificationEventAsync(_editing.Key, ToRequest(Model));
+        _busy = false;
+        if (!r.Ok) { _error = r.Message; return; }
+        Replace(r.Value!);
+        _open = false;
+        Toasts.Success(L["NotificationEventSaved"]);
+    }
+
+    /// <summary>The switch in the list: everything else stays as stored.</summary>
+    private async Task ToggleEnabledAsync(NotificationEventDto e)
+    {
+        _busy = true;
+        var r = await Api.SaveNotificationEventAsync(e.Key, ToRequest(EventModel.From(e) with { Enabled = !e.Enabled }));
+        _busy = false;
+        if (!r.Ok) { Toasts.Error(r.Message ?? L["Error.Generic"]); return; }
+        Replace(r.Value!);
+    }
+
+    private async Task ResetAsync()
+    {
+        if (_editing is null || !await _confirm.ShowAsync(L["ResetToDefault"], L["ResetNotificationEventConfirm"], L["ResetToDefault"], danger: true)) return;
+        _busy = true; _error = null;
+        var r = await Api.ResetNotificationEventAsync(_editing.Key);
+        _busy = false;
+        if (!r.Ok) { _error = r.Message; return; }
+        Replace(r.Value!);
+        _editing = r.Value;
+        Model = EventModel.From(r.Value!);
+        _preview = null;
+        Toasts.Success(L["NotificationEventReset"]);
+    }
+
+    private async Task PreviewAsync()
+    {
+        if (_editing is null) return;
+        _previewing = true;
+        var r = await Api.PreviewNotificationAsync(_editing.Key, new NotificationPreviewRequest(Model.SubjectEn, Model.SubjectAr, Model.BodyEn, Model.BodyAr));
+        _previewing = false;
+        if (!r.Ok) { _error = r.Message; return; }
+        _error = null;
+        _preview = r.Value;
+    }
+
+    private void Replace(NotificationEventDto updated)
+    {
+        if (_events is null) return;
+        var i = _events.FindIndex(x => x.Key == updated.Key);
+        if (i >= 0) _events[i] = updated; else _events.Add(updated);
+    }
+
+    private string RecipientsSummary(NotificationEventDto e)
+    {
+        var parts = new List<string>();
+        if (e.ToBuildingManagers) parts.Add(L["ToBuildingManagers"]);
+        if (e.ToAssignedTechnician) parts.Add(L["ToAssignedTechnician"]);
+        if (e.ToRequester) parts.Add(L["ToRequester"]);
+        foreach (var role in e.Roles) parts.Add(_roles.FirstOrDefault(r => r.Name == role)?.DisplayName ?? role);
+        if (e.UserIds.Count > 0) parts.Add(string.Format(L["NamedUsers"], e.UserIds.Count));
+        return parts.Count == 0 ? L["NoRecipients"] : string.Join(" · ", parts);
+    }
+
+    private static string CategoryIcon(string category) => category switch
+    {
+        "Maintenance" => "bi-tools",
+        "Preventive" => "bi-calendar-check",
+        "Movements" => "bi-arrow-left-right",
+        "Contracts" => "bi-file-earmark-text",
+        "Workers" => "bi-people",
+        "Inventory" => "bi-grid-3x3-gap",
+        "Accounts" => "bi-person-badge",
+        _ => "bi-bell"
+    };
+
+    public sealed record EventModel
+    {
+        public bool Enabled { get; set; }
+        public bool InApp { get; set; }
+        public bool Email { get; set; }
+        public bool Optional { get; set; }
+        public HashSet<string> Roles { get; set; } = [];
+        public HashSet<Guid> UserIds { get; set; } = [];
+        public bool ToBuildingManagers { get; set; }
+        public bool ToAssignedTechnician { get; set; }
+        public bool ToRequester { get; set; }
+        public int? LeadDays { get; set; }
+        public string SubjectEn { get; set; } = "";
+        public string? SubjectAr { get; set; }
+        public string BodyEn { get; set; } = "";
+        public string? BodyAr { get; set; }
+
+        public static EventModel From(NotificationEventDto e) => new()
+        {
+            Enabled = e.Enabled, InApp = e.InApp, Email = e.Email, Optional = e.Optional,
+            Roles = e.Roles.ToHashSet(StringComparer.OrdinalIgnoreCase), UserIds = e.UserIds.ToHashSet(),
+            ToBuildingManagers = e.ToBuildingManagers, ToAssignedTechnician = e.ToAssignedTechnician, ToRequester = e.ToRequester,
+            LeadDays = e.LeadDays, SubjectEn = e.SubjectEn, SubjectAr = e.SubjectAr, BodyEn = e.BodyEn, BodyAr = e.BodyAr
+        };
+    }
+}

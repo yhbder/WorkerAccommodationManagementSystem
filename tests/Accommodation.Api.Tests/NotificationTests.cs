@@ -27,13 +27,6 @@ public sealed class NotificationTests(ApiFactory factory)
 
     private IEnumerable<string> MailFiles() => Directory.Exists(MailDir) ? Directory.EnumerateFiles(MailDir, "*.eml") : [];
 
-    [Theory]
-    [InlineData(1, MovementType.CheckIn, "1 check-in movement awaits approval")]
-    [InlineData(3, MovementType.Transfer, "3 transfer movements await approval")]
-    [InlineData(2, MovementType.MoveOut, "2 move-out movements await approval")]
-    public void Batch_approval_titles_agree_in_number(int count, MovementType type, string expected) =>
-        Assert.Equal(expected, NotificationService.BulkTitle(count, type));
-
     [Fact]
     public async Task Assigning_a_request_notifies_the_technician_once_and_emails_a_copy()
     {
@@ -60,10 +53,10 @@ public sealed class NotificationTests(ApiFactory factory)
         Assert.Equal($"/maintenance/{created.Id}", n.Link);
         Assert.Null(n.ReadAt);
         Assert.Equal(NotificationEmailStatus.Pending, n.EmailStatus);
-        // The office app renders the text from its code and arguments in the user's language; the English title stays the fallback.
-        Assert.Equal("RequestAssigned", n.Code);
-        Assert.Equal(created.Number, n.Args![0]);
-        Assert.Equal("@MaintenancePriority.High", n.Args[3]);
+        // The text is rendered from the administrator-editable template (Setup > Notifications) in the recipient's language.
+        Assert.Null(n.Code);
+        Assert.Equal($"{created.Number} assigned to you", n.Title);
+        Assert.Contains("Priority high", n.Body);
 
         // Unread count, mark read, and the dispatcher writes the e-mail copy to the pickup folder.
         var unread = await ali.GetAsync<UnreadCountDto>("api/notifications/unread-count");

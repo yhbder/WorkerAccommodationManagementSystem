@@ -1,9 +1,11 @@
+using System.Text.Json;
 using Accommodation.Api.Data;
 using Accommodation.Api.Data.Entities;
 using Accommodation.Contracts;
 using Accommodation.Contracts.Maintenance;
 using Accommodation.Contracts.Movements;
 using Accommodation.Contracts.Notifications;
+using Accommodation.Contracts.Setup;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 
@@ -21,46 +23,169 @@ public sealed class NotificationOptions
 }
 
 /// <summary>
-/// Creates in-app notifications (and queues their e-mail copies), knows every trigger in one place, and runs the
-/// periodic sweeps for conditions nobody "does" (overdue, expiring). Workflow code calls the trigger methods
-/// inside its own unit of work; the sweeps and the e-mail queue are driven by <see cref="NotificationDispatcher"/>.
+/// Everything a trigger knows about what happened: the placeholder values (bilingual where a name has two forms), the
+/// building the event belongs to (scopes the "managers of the building" and role recipients), the user who asked for
+/// the thing and the technician it is assigned to (the Requester / Technician scopes), who should not be told (the
+/// actor), the office-app link and a dedupe key that keeps a sweep from telling the same thing twice.
 /// </summary>
-public sealed class NotificationService(AppDbContext db, IEmailSender email, IOptions<NotificationOptions> options, TimeProvider clock, ILogger<NotificationService> log)
+public sealed class NotificationContext
+{
+    public Dictionary<string, TemplateValue> Values { get; } = new(StringComparer.OrdinalIgnoreCase);
+    public string? BuildingCode { get; set; }
+    public Guid? RequesterUserId { get; set; }
+    public Guid? TechnicianUserId { get; set; }
+    public HashSet<Guid> ExcludeUserIds { get; } = [];
+    public string? Link { get; set; }
+    public string? DedupeKey { get; set; }
+
+    public NotificationContext Set(string key, string? en, string? ar = null) { Values[key] = new TemplateValue(en, ar); return this; }
+    public NotificationContext Set(string key, TemplateValue value) { Values[key] = value; return this; }
+    public NotificationContext Set(string key, DateTimeOffset? at) => Set(key, NotificationTemplates.Date(at));
+    public NotificationContext Set(string key, DateOnly day) => Set(key, NotificationTemplates.Date(day));
+    public NotificationContext Set(string key, int number) => Set(key, number.ToString(System.Globalization.CultureInfo.InvariantCulture));
+    public NotificationContext Exclude(Guid? userId) { if (userId is { } id) ExcludeUserIds.Add(id); return this; }
+}
+
+/// <summary>The central entry point the workflows call; configuration decides who hears about it and how.</summary>
+public interface INotificationService
+{
+    /// <summary>Creates the in-app notifications and queues the e-mails the event's configuration asks for. Rows are added to the context; the caller saves. Returns how many recipients were reached.</summary>
+    Task<int> RaiseAsync(string eventKey, NotificationContext context, CancellationToken ct);
+}
+
+/// <summary>
+/// Turns events into notifications according to Setup › Notifications: resolves recipients (managers of the building,
+/// technician, requester, roles, named users, minus the actor), honours each user's own switches for optional events,
+/// renders the event's templates in the recipient's language with the bilingual-name fallback, creates the in-app rows
+/// and queues e-mail copies in the outbox. Also runs the periodic sweeps for conditions nobody "does" (overdue,
+/// approaching, expired); the dispatcher drives those and the outbox.
+/// </summary>
+public sealed class NotificationService(AppDbContext db, EmailOutbox outbox, IOptions<NotificationOptions> options, TimeProvider clock, ILogger<NotificationService> log) : INotificationService
 {
     private readonly NotificationOptions _opt = options.Value;
+    private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
-    // ---- Creating -------------------------------------------------------------------------------
+    // ---- Configuration ----------------------------------------------------------------------------------
 
-    /// <summary>
-    /// Adds one notification per user (skipping users that already have one with the same dedupe key). Rows are
-    /// added to the context; the caller saves. Returns how many were added. <paramref name="code"/> and
-    /// <paramref name="args"/> are the localisable form of the English title and body (see <see cref="ServerText"/>).
-    /// </summary>
-    public async Task<int> NotifyAsync(IEnumerable<Guid> userIds, NotificationType type, string title, string body, string? link, string? dedupeKey, CancellationToken ct,
-        string? code = null, params object?[] args)
+    /// <summary>The stored configuration of an event, or the catalogue defaults when nothing was stored yet.</summary>
+    public async Task<NotificationEventSetting> SettingAsync(NotificationEventDefinition def, CancellationToken ct) =>
+        await db.NotificationEventSettings.AsNoTracking().FirstOrDefaultAsync(s => s.EventKey == def.Key, ct) ?? Defaults(def);
+
+    public static NotificationEventSetting Defaults(NotificationEventDefinition d) => new()
     {
-        var ids = userIds.Distinct().ToList();
+        EventKey = d.Key, Enabled = true, InApp = d.DefaultInApp, Email = d.DefaultEmail, RolesJson = "[]", UserIdsJson = "[]",
+        ToBuildingManagers = d.DefaultToBuildingManagers, ToAssignedTechnician = d.DefaultToTechnician, ToRequester = d.DefaultToRequester,
+        LeadDays = d.DefaultLeadDays, Optional = d.DefaultOptional, SubjectEn = d.SubjectEn, SubjectAr = d.SubjectAr, BodyEn = d.BodyEn, BodyAr = d.BodyAr
+    };
+
+    public static List<string> Roles(NotificationEventSetting s) => Deserialize<string>(s.RolesJson);
+    public static List<Guid> UserIds(NotificationEventSetting s) => Deserialize<Guid>(s.UserIdsJson);
+    private static List<T> Deserialize<T>(string json)
+    {
+        if (string.IsNullOrWhiteSpace(json)) return [];
+        try { return JsonSerializer.Deserialize<List<T>>(json, Json) ?? []; } catch (JsonException) { return []; }
+    }
+    public static string Serialize<T>(IEnumerable<T> values) => JsonSerializer.Serialize(values.Distinct().ToList(), Json);
+
+    private async Task<int> LeadDaysAsync(string eventKey, CancellationToken ct)
+    {
+        var def = NotificationCatalog.Get(eventKey);
+        var s = await SettingAsync(def, ct);
+        return Math.Max(0, s.LeadDays ?? def.DefaultLeadDays ?? 0);
+    }
+
+    // ---- Raising ----------------------------------------------------------------------------------------
+
+    public async Task<int> RaiseAsync(string eventKey, NotificationContext ctx, CancellationToken ct)
+    {
+        var def = NotificationCatalog.Get(eventKey);
+        var s = await SettingAsync(def, ct);
+        if (!s.Enabled || (!s.InApp && !s.Email)) return 0;
+
+        var ids = await ResolveRecipientsAsync(def, s, ctx, ct);
+        ids.ExceptWith(ctx.ExcludeUserIds);
         if (ids.Count == 0) return 0;
-        var users = await db.Users.Where(u => ids.Contains(u.Id) && u.IsActive).Select(u => new { u.Id, u.Email, u.EmailNotifications }).ToListAsync(ct);
-        var already = dedupeKey is null ? []
-            : (await db.Notifications.Where(n => n.DedupeKey == dedupeKey && ids.Contains(n.UserId)).Select(n => n.UserId).ToListAsync(ct))
-              .Concat(db.ChangeTracker.Entries<Notification>().Where(e => e.Entity.DedupeKey == dedupeKey).Select(e => e.Entity.UserId)).ToHashSet();
+
+        var users = await db.Users.AsNoTracking().Where(u => ids.Contains(u.Id) && u.IsActive)
+            .Select(u => new { u.Id, u.Email, u.EmailNotifications, u.PreferredLanguage }).ToListAsync(ct);
+        var prefs = s.Optional
+            ? await db.UserNotificationPreferences.AsNoTracking().Where(p => p.EventKey == def.Key && ids.Contains(p.UserId)).ToDictionaryAsync(p => p.UserId, ct)
+            : [];
+        var already = await AlreadyNotifiedAsync(ctx.DedupeKey, ids, ct);
+
         var now = clock.GetUtcNow();
         var added = 0;
         foreach (var u in users)
         {
             if (already.Contains(u.Id)) continue;
-            var wantsEmail = u.EmailNotifications && u.Email.Contains('@');
-            db.Notifications.Add(new Notification
+            prefs.TryGetValue(u.Id, out var pref);
+            var inApp = s.InApp && (pref?.InApp ?? true);
+            var email = s.Email && u.EmailNotifications && u.Email.Contains('@') && (pref?.Email ?? true);
+            if (!inApp && !email) continue;
+
+            var arabic = string.Equals(u.PreferredLanguage, "ar", StringComparison.OrdinalIgnoreCase);
+            var subject = NotificationTemplates.Render(NotificationTemplates.Pick(s.SubjectEn, s.SubjectAr, arabic), ctx.Values, arabic);
+            var body = NotificationTemplates.Render(NotificationTemplates.Pick(s.BodyEn, s.BodyAr, arabic), ctx.Values, arabic);
+            if (subject.Length == 0) subject = def.Key;
+
+            Notification? n = null;
+            if (inApp)
             {
-                Id = Guid.NewGuid(), UserId = u.Id, Type = type, Title = Truncate(title, 200), Body = Truncate(body, 2000), Link = link,
-                CreatedAt = now, DedupeKey = dedupeKey, Code = code, Args = code is null ? null : Truncate(ServerText.Pack(args), 2000),
-                EmailStatus = wantsEmail ? NotificationEmailStatus.Pending : NotificationEmailStatus.NotRequested,
-                NextEmailAttemptAt = wantsEmail ? now : null
-            });
+                n = new Notification
+                {
+                    Id = Guid.NewGuid(), UserId = u.Id, Type = def.Type, Title = Truncate(subject, 200), Body = Truncate(body, 2000), Link = ctx.Link,
+                    CreatedAt = now, DedupeKey = ctx.DedupeKey, EmailStatus = email ? NotificationEmailStatus.Pending : NotificationEmailStatus.NotRequested,
+                    NextEmailAttemptAt = email ? now : null
+                };
+                db.Notifications.Add(n);
+            }
+            if (email)
+                outbox.Enqueue(new EmailMessage([u.Email], subject, EmailBody(body, ctx.Link, arabic, now)), EmailOutboxMessage.KindNotification, u.Id, n?.Id, ctx.DedupeKey);
             added++;
         }
+        if (added > 0)
+        {
+            await db.SaveChangesAsync(ct);
+            log.LogDebug("Notification {Event}: {Count} recipient(s)", def.Key, added);
+        }
         return added;
+    }
+
+    private async Task<HashSet<Guid>> ResolveRecipientsAsync(NotificationEventDefinition def, NotificationEventSetting s, NotificationContext ctx, CancellationToken ct)
+    {
+        var ids = new HashSet<Guid>();
+        List<Guid>? managers = null;
+        async Task<List<Guid>> ManagersAsync() => managers ??= def.ManagerPermission is null ? [] : await UsersWithPermissionAsync(def.ManagerPermission, ctx.BuildingCode, ct);
+
+        if (s.ToBuildingManagers && def.SupportsBuildingManagers) ids.UnionWith(await ManagersAsync());
+        if (s.ToAssignedTechnician && def.SupportsTechnician)
+        {
+            // A record without a technician falls back to the building's managers, so an unassigned overdue request is never silent.
+            if (ctx.TechnicianUserId is { } tech) ids.Add(tech);
+            else ids.UnionWith(await ManagersAsync());
+        }
+        if (s.ToRequester && def.SupportsRequester && ctx.RequesterUserId is { } requester) ids.Add(requester);
+
+        var roles = Roles(s);
+        if (roles.Count > 0)
+        {
+            var q = db.Users.Where(u => u.IsActive && u.Roles.Any(r => roles.Contains(r.Role.Name)));
+            if (ctx.BuildingCode is { } code) q = q.Where(u => u.AllBuildings || u.Buildings.Any(b => b.Building.Code == code));
+            ids.UnionWith(await q.Select(u => u.Id).ToListAsync(ct));
+        }
+        var named = UserIds(s);
+        if (named.Count > 0) ids.UnionWith(await db.Users.Where(u => u.IsActive && named.Contains(u.Id)).Select(u => u.Id).ToListAsync(ct));
+        return ids;
+    }
+
+    private async Task<HashSet<Guid>> AlreadyNotifiedAsync(string? dedupeKey, HashSet<Guid> ids, CancellationToken ct)
+    {
+        if (dedupeKey is null) return [];
+        var done = (await db.Notifications.Where(n => n.DedupeKey == dedupeKey && ids.Contains(n.UserId)).Select(n => n.UserId).ToListAsync(ct)).ToHashSet();
+        done.UnionWith(await db.EmailOutbox.Where(m => m.DedupeKey == dedupeKey && m.UserId != null && ids.Contains(m.UserId.Value)).Select(m => m.UserId!.Value).ToListAsync(ct));
+        done.UnionWith(db.ChangeTracker.Entries<Notification>().Where(e => e.Entity.DedupeKey == dedupeKey).Select(e => e.Entity.UserId));
+        done.UnionWith(db.ChangeTracker.Entries<EmailOutboxMessage>().Where(e => e.Entity.DedupeKey == dedupeKey && e.Entity.UserId is not null).Select(e => e.Entity.UserId!.Value));
+        return done;
     }
 
     /// <summary>Active users who hold the permission (directly or through an all-permissions role) and may see the building.</summary>
@@ -71,109 +196,181 @@ public sealed class NotificationService(AppDbContext db, IEmailSender email, IOp
         return await q.Select(u => u.Id).ToListAsync(ct);
     }
 
-    // ---- Triggers called by the workflows --------------------------------------------------------
-
-    public Task<int> RequestAssignedAsync(MaintenanceRequest mr, Guid technicianId, Guid byUserId, CancellationToken ct)
+    private string EmailBody(string body, string? link, bool arabic, DateTimeOffset now)
     {
-        if (technicianId == byUserId) return Task.FromResult(0);
-        return NotifyAsync([technicianId], NotificationType.RequestAssigned, $"{mr.Number} assigned to you",
-            $"{Where(mr)}: {Summary(mr.Description)} Priority {ServerText.Words(mr.Priority)}, due {ServerText.Date(mr.DueAt)}.",
-            $"/maintenance/{mr.Id}", null, ct,
-            "RequestAssigned", mr.Number, Where(mr), Summary(mr.Description), mr.Priority, mr.DueAt);
+        var absolute = link is null ? null : string.IsNullOrWhiteSpace(_opt.WebBaseUrl) ? link : _opt.WebBaseUrl.TrimEnd('/') + link;
+        return arabic
+            ? $"{body}\r\n\r\n{(absolute is null ? "" : $"افتح: {absolute}\r\n\r\n")}— إسكان CPC ({now:yyyy-MM-dd HH:mm} UTC). تصلك هذه الرسالة لأن إشعارات البريد الإلكتروني مفعّلة لحسابك."
+            : $"{body}\r\n\r\n{(absolute is null ? "" : $"Open: {absolute}\r\n\r\n")}— CPC Accommodation ({now:yyyy-MM-dd HH:mm} UTC). You receive this because e-mail notifications are switched on for your account.";
     }
 
-    public async Task<int> MovementApprovalRequestedAsync(Movement m, CancellationToken ct)
+    // ---- Triggers called by the workflows ------------------------------------------------------------
+
+    public async Task<int> RequestCreatedAsync(MaintenanceRequest mr, Guid byUserId, CancellationToken ct)
     {
-        var approvers = (await UsersWithPermissionAsync(Features.Permission(Features.Movements, PermissionAction.Edit), BuildingOf(m), ct))
-            .Where(id => id != m.RequestedByUserId);
-        return await NotifyAsync(approvers, NotificationType.MovementApprovalRequested, $"{m.Number} awaits approval",
-            $"{TypeWords(m.Type, true)} for {m.Worker.FullName} ({m.Worker.EmployeeNumber}){Route(m)}, requested by {m.RequestedByName}.{(m.OverContract ? " The employer is over its contracted beds." : "")}",
-            $"/movements/{m.Id}", $"mv-approval:{m.Id}", ct,
-            m.OverContract ? "MovementApprovalRequested.OverContract" : "MovementApprovalRequested",
-            m.Number, m.Type, m.Worker.FullName, m.Worker.EmployeeNumber, m.FromLocation ?? "—", m.ToLocation ?? "—", m.RequestedByName);
+        var category = await CategoryAsync(mr.Category, ct);
+        var ctx = new NotificationContext { BuildingCode = mr.Building.Code, RequesterUserId = mr.ReportedByUserId, Link = $"/maintenance/{mr.Id}" }
+            .Set("RequestNumber", mr.Number).Set("Location", Where(mr)).Set("Building", mr.Building.Name, mr.Building.NameAr).Set("Category", category)
+            .Set("Priority", Priority(mr.Priority)).Set("Description", Summary(mr.Description)).Set("ReportedBy", mr.ReportedByName).Set("DueDate", mr.DueAt)
+            .Exclude(byUserId);
+        return await RaiseAsync(NotificationEvents.MaintenanceRequestCreated, ctx, ct);
+    }
+
+    public Task<int> RequestAssignedAsync(MaintenanceRequest mr, Guid technicianId, Guid byUserId, string byName, CancellationToken ct)
+    {
+        if (technicianId == byUserId) return Task.FromResult(0);
+        var ctx = new NotificationContext { BuildingCode = mr.Building.Code, TechnicianUserId = technicianId, RequesterUserId = mr.ReportedByUserId, Link = $"/maintenance/{mr.Id}" }
+            .Set("RequestNumber", mr.Number).Set("Location", Where(mr)).Set("Building", mr.Building.Name, mr.Building.NameAr).Set("Description", Summary(mr.Description))
+            .Set("Priority", Priority(mr.Priority)).Set("DueDate", mr.DueAt).Set("AssignedBy", byName).Set("Technician", mr.Technician?.FullName, mr.Technician?.FullNameAr)
+            .Exclude(byUserId);
+        return RaiseAsync(NotificationEvents.MaintenanceRequestAssigned, ctx, ct);
+    }
+
+    public Task<int> RequestCompletedAsync(MaintenanceRequest mr, Guid byUserId, string byName, CancellationToken ct)
+    {
+        var ctx = new NotificationContext { BuildingCode = mr.Building.Code, RequesterUserId = mr.ReportedByUserId, TechnicianUserId = mr.TechnicianId, Link = $"/maintenance/{mr.Id}", DedupeKey = $"mr-completed:{mr.Id}" }
+            .Set("RequestNumber", mr.Number).Set("Location", Where(mr)).Set("Building", mr.Building.Name, mr.Building.NameAr).Set("Description", Summary(mr.Description))
+            .Set("CompletedBy", byName).Set("Technician", mr.Technician?.FullName, mr.Technician?.FullNameAr).Set("CompletedAt", mr.CompletedAt)
+            .Exclude(byUserId);
+        return RaiseAsync(NotificationEvents.MaintenanceRequestCompleted, ctx, ct);
+    }
+
+    public Task<int> MovementApprovalRequestedAsync(Movement m, CancellationToken ct)
+    {
+        var ctx = new NotificationContext { BuildingCode = BuildingOf(m), RequesterUserId = m.RequestedByUserId, Link = $"/movements/{m.Id}", DedupeKey = $"mv-approval:{m.Id}" }
+            .Set("MovementNumber", m.Number).Set("MovementType", TypeWords(m.Type)).Set("WorkerName", m.Worker.FullName, m.Worker.FullNameAr).Set("EmployeeNumber", m.Worker.EmployeeNumber)
+            .Set("From", m.FromLocation ?? "—").Set("To", m.ToLocation ?? "—").Set("RequestedBy", m.RequestedByName)
+            .Set("OverContractNote", m.OverContract ? new TemplateValue("The employer is over its contracted beds.", "صاحب العمل تجاوز الأسرّة المتعاقد عليها.") : new TemplateValue(""))
+            .Exclude(m.RequestedByUserId);
+        return RaiseAsync(NotificationEvents.MovementApprovalRequested, ctx, ct);
     }
 
     /// <summary>A pending batch gets one notification per approver rather than one per movement.</summary>
-    public async Task<int> BulkApprovalRequestedAsync(Guid batchId, int count, MovementType type, Movement first, CancellationToken ct)
+    public Task<int> BulkApprovalRequestedAsync(Guid batchId, int count, MovementType type, Movement first, CancellationToken ct)
     {
-        var approvers = (await UsersWithPermissionAsync(Features.Permission(Features.Movements, PermissionAction.Edit), BuildingOf(first), ct))
-            .Where(id => id != first.RequestedByUserId);
-        return await NotifyAsync(approvers, NotificationType.MovementApprovalRequested, BulkTitle(count, type), BulkBody(count, type, first.Number, first.RequestedByName),
-            "/movements?pending=true", $"mv-approval-batch:{batchId}", ct,
-            "BulkApprovalRequested", count, type, first.Number, first.RequestedByName);
+        var ctx = new NotificationContext { BuildingCode = BuildingOf(first), RequesterUserId = first.RequestedByUserId, Link = "/movements?pending=true", DedupeKey = $"mv-approval-batch:{batchId}" }
+            .Set("Count", count).Set("MovementType", TypeWords(type)).Set("FirstNumber", first.Number).Set("RequestedBy", first.RequestedByName)
+            .Exclude(first.RequestedByUserId);
+        return RaiseAsync(NotificationEvents.MovementBatchApprovalRequested, ctx, ct);
     }
 
-    /// <summary>"1 check-in movement awaits approval" / "3 check-in movements await approval".</summary>
-    public static string BulkTitle(int count, MovementType type) =>
-        count == 1 ? $"1 {TypeWords(type)} movement awaits approval" : $"{count} {TypeWords(type)} movements await approval";
-
-    public static string BulkBody(int count, MovementType type, string firstNumber, string requestedBy) =>
-        count == 1 ? $"A {TypeWords(type)} movement ({firstNumber}) was requested by {requestedBy}."
-                   : $"A batch of {count} {TypeWords(type)} movements starting with {firstNumber} was requested by {requestedBy}.";
-
-    public Task<int> MovementDecidedAsync(Movement m, CancellationToken ct) =>
-        NotifyAsync([m.RequestedByUserId], NotificationType.MovementDecided, $"{m.Number} {Verb(m.Status)}",
-            $"{TypeWords(m.Type, true)} for {m.Worker.FullName}{Route(m)} was {Verb(m.Status)} by {m.DecidedByName}.{(m.DecisionNote is null ? "" : $" Note: {m.DecisionNote}")}",
-            $"/movements/{m.Id}", $"mv-decided:{m.Id}", ct,
-            m.DecisionNote is null ? "MovementDecided" : "MovementDecided.Note",
-            m.Number, $"@MovementVerb.{VerbKey(m.Status)}", m.Type, m.Worker.FullName, m.FromLocation ?? "—", m.ToLocation ?? "—", m.DecidedByName, m.DecisionNote);
+    public Task<int> MovementDecidedAsync(Movement m, CancellationToken ct)
+    {
+        var ctx = new NotificationContext { BuildingCode = BuildingOf(m), RequesterUserId = m.RequestedByUserId, Link = $"/movements/{m.Id}", DedupeKey = $"mv-decided:{m.Id}" }
+            .Set("MovementNumber", m.Number).Set("MovementType", TypeWords(m.Type)).Set("WorkerName", m.Worker.FullName, m.Worker.FullNameAr)
+            .Set("From", m.FromLocation ?? "—").Set("To", m.ToLocation ?? "—").Set("Decision", Decision(m.Status)).Set("DecidedBy", m.DecidedByName)
+            .Set("DecisionNote", m.DecisionNote is null ? new TemplateValue("") : new TemplateValue($"Note: {m.DecisionNote}", $"ملاحظة: {m.DecisionNote}"))
+            .Exclude(m.DecidedByUserId);
+        return RaiseAsync(NotificationEvents.MovementDecided, ctx, ct);
+    }
 
     public Task<int> ReservationExpiredAsync(Movement m, CancellationToken ct) =>
-        NotifyAsync([m.RequestedByUserId], NotificationType.ReservationExpired, $"Reservation {m.Number} expired",
-            $"The bed held for {m.Worker.FullName} at {m.ToLocation} was released; the worker did not check in by {ServerText.Date(m.ReservedUntil ?? clock.GetUtcNow())}.",
-            $"/movements/{m.Id}", $"mv-expired:{m.Id}", ct,
-            "ReservationExpired", m.Number, m.Worker.FullName, m.ToLocation, m.ReservedUntil ?? clock.GetUtcNow());
+        RaiseAsync(NotificationEvents.ReservationExpired, ReservationContext(m, $"mv-expired:{m.Id}"), ct);
+
+    private NotificationContext ReservationContext(Movement m, string dedupe) =>
+        new NotificationContext { BuildingCode = BuildingOf(m), RequesterUserId = m.RequestedByUserId, Link = $"/movements/{m.Id}", DedupeKey = dedupe }
+            .Set("MovementNumber", m.Number).Set("WorkerName", m.Worker.FullName, m.Worker.FullNameAr).Set("Location", m.ToLocation ?? "—").Set("ReservedUntil", m.ReservedUntil ?? clock.GetUtcNow());
+
+    public Task<int> InventoryCountSubmittedAsync(InventoryReport r, CancellationToken ct)
+    {
+        var ctx = new NotificationContext { BuildingCode = r.Building.Code, RequesterUserId = r.CountedByUserId, Link = $"/inventory/reports/{r.Id}", DedupeKey = $"inv-count:{r.Id}" }
+            .Set("Building", r.Building.Code).Set("Room", r.Room is null ? new TemplateValue("(whole building)", "(المبنى كاملاً)") : new TemplateValue($"/ {r.Room.Number}"))
+            .Set("CountedBy", r.CountedByName).Set("BedsCounted", r.BedsCounted).Set("Discrepancies", r.Discrepancies).Set("CountedAt", r.CountedAt)
+            .Exclude(r.CountedByUserId);
+        return RaiseAsync(NotificationEvents.InventoryCountSubmitted, ctx, ct);
+    }
+
+    public Task<int> UserAccountCreatedAsync(AppUser user, IEnumerable<Role> roles, string createdByName, Guid createdById, CancellationToken ct)
+    {
+        var list = roles.ToList();
+        var ctx = new NotificationContext { RequesterUserId = user.Id, Link = "/profile", DedupeKey = $"user-created:{user.Id}" }
+            .Set("FullName", user.FullName, user.FullNameAr).Set("EmployeeNumber", user.EmployeeNumber).Set("Email", user.Email)
+            .Set("Roles", string.Join(", ", list.Select(r => r.Name)), string.Join("، ", list.Select(r => r.NameAr ?? r.Name)))
+            .Set("CreatedBy", createdByName).Set("WebUrl", _opt.WebBaseUrl ?? "")
+            .Exclude(createdById);
+        return RaiseAsync(NotificationEvents.UserAccountCreated, ctx, ct);
+    }
+
+    public Task<int> PasswordChangedAsync(AppUser user, string changedByName, CancellationToken ct)
+    {
+        var ctx = new NotificationContext { RequesterUserId = user.Id, Link = "/profile" }
+            .Set("FullName", user.FullName, user.FullNameAr).Set("ChangedBy", changedByName).Set("ChangedAt", clock.GetUtcNow());
+        return RaiseAsync(NotificationEvents.PasswordChanged, ctx, ct);
+    }
 
     // ---- Sweeps (idempotent through dedupe keys) ---------------------------------------------------
 
-    /// <summary>Finds conditions that need telling about and notifies once per condition. Saves; returns how many were added.</summary>
-    public async Task<int> SweepAsync(DateTimeOffset now, CancellationToken ct)
+    /// <summary>
+    /// Finds conditions that need telling about and notifies once per condition. <paramref name="daily"/> adds the
+    /// "approaching" checks (contracts, identity documents, bed end dates, preventive visits due), which the dispatcher
+    /// runs once a day. Saves; returns how many notifications were added.
+    /// </summary>
+    public async Task<int> SweepAsync(DateTimeOffset now, CancellationToken ct, bool daily = true)
     {
         var added = 0;
         added += await OverdueRequestsAsync(now, ct);
         added += await OverdueVisitsAsync(now, ct);
         added += await ExpiringReservationsAsync(now, ct);
-        added += await ContractsAsync(now, ct);
-        added += await IdentityExpiryAsync(now, ct);
+        if (daily)
+        {
+            added += await ContractsAsync(now, ct);
+            added += await IdentityExpiryAsync(now, ct);
+            added += await BedEndDatesAsync(now, ct);
+            added += await PreventiveVisitsDueAsync(now, ct);
+        }
         if (added > 0) await db.SaveChangesAsync(ct);
         return added;
     }
 
     private async Task<int> OverdueRequestsAsync(DateTimeOffset now, CancellationToken ct)
     {
-        var overdue = await db.MaintenanceRequests.Include(r => r.Building).Include(r => r.Room)
+        var overdue = await db.MaintenanceRequests.Include(r => r.Building).Include(r => r.Room).Include(r => r.Technician)
             .Where(r => r.Status != MaintenanceStatus.Completed && r.Status != MaintenanceStatus.Cancelled && r.DueAt < now)
             .ToListAsync(ct);
         var added = 0;
         foreach (var mr in overdue)
         {
-            var targets = mr.TechnicianId is { } tech ? [tech]
-                : await UsersWithPermissionAsync(Features.Permission(Features.Maintenance, PermissionAction.Edit), mr.Building.Code, ct);
-            added += await NotifyAsync(targets, NotificationType.RequestOverdue, $"{mr.Number} is overdue",
-                $"{Where(mr)}: {Summary(mr.Description)} Due {ServerText.Date(mr.DueAt)}, still {ServerText.Words(mr.Status)}.",
-                $"/maintenance/{mr.Id}", $"mr-overdue:{mr.Id}", ct,
-                "RequestOverdue", mr.Number, Where(mr), Summary(mr.Description), mr.DueAt, mr.Status);
+            var ctx = new NotificationContext { BuildingCode = mr.Building.Code, TechnicianUserId = mr.TechnicianId, RequesterUserId = mr.ReportedByUserId, Link = $"/maintenance/{mr.Id}", DedupeKey = $"mr-overdue:{mr.Id}" }
+                .Set("RequestNumber", mr.Number).Set("Location", Where(mr)).Set("Building", mr.Building.Name, mr.Building.NameAr).Set("Description", Summary(mr.Description))
+                .Set("DueDate", mr.DueAt).Set("Status", Status(mr.Status)).Set("Technician", mr.Technician?.FullName, mr.Technician?.FullNameAr);
+            added += await RaiseAsync(NotificationEvents.MaintenanceRequestOverdue, ctx, ct);
         }
         return added;
     }
 
     private async Task<int> OverdueVisitsAsync(DateTimeOffset now, CancellationToken ct)
     {
-        var overdue = await db.PreventiveOccurrences.Include(o => o.Plan).ThenInclude(p => p.Building)
+        var overdue = await db.PreventiveOccurrences.Include(o => o.Plan).ThenInclude(p => p.Building).Include(o => o.Technician)
             .Where(o => (o.Status == PreventiveOccurrenceStatus.Scheduled || o.Status == PreventiveOccurrenceStatus.InProgress) && o.DueAt < now)
             .ToListAsync(ct);
         var added = 0;
         foreach (var o in overdue)
+            added += await RaiseAsync(NotificationEvents.PreventiveVisitOverdue, VisitContext(o, $"pv-overdue:{o.Id}"), ct);
+        return added;
+    }
+
+    private async Task<int> PreventiveVisitsDueAsync(DateTimeOffset now, CancellationToken ct)
+    {
+        var lead = await LeadDaysAsync(NotificationEvents.PreventiveVisitDue, ct);
+        var limit = now.AddDays(lead + 1);
+        var due = await db.PreventiveOccurrences.Include(o => o.Plan).ThenInclude(p => p.Building).Include(o => o.Technician)
+            .Where(o => o.Status == PreventiveOccurrenceStatus.Scheduled && o.DueAt >= now && o.DueAt < limit)
+            .ToListAsync(ct);
+        var today = DateOnly.FromDateTime(now.UtcDateTime);
+        var added = 0;
+        foreach (var o in due)
         {
-            var targets = o.TechnicianId is { } tech ? [tech]
-                : await UsersWithPermissionAsync(Features.Permission(Features.Maintenance, PermissionAction.Edit), o.Plan.Building.Code, ct);
-            added += await NotifyAsync(targets, NotificationType.PreventiveVisitOverdue, $"Preventive visit overdue: {o.Plan.Title}",
-                $"{o.Plan.Building.Code}: the visit due {ServerText.Date(o.DueAt)} has not been completed.",
-                $"/maintenance/preventive/visits/{o.Id}", $"pv-overdue:{o.Id}", ct,
-                "PreventiveVisitOverdue", o.Plan.Title, o.Plan.Building.Code, o.DueAt);
+            var ctx = VisitContext(o, $"pv-due:{o.Id}:{o.DueAt:yyyyMMdd}");
+            ctx.Set("DaysLeft", Math.Max(0, DateOnly.FromDateTime(o.DueAt.UtcDateTime).DayNumber - today.DayNumber));
+            added += await RaiseAsync(NotificationEvents.PreventiveVisitDue, ctx, ct);
         }
         return added;
     }
+
+    private static NotificationContext VisitContext(PreventiveOccurrence o, string dedupe) =>
+        new NotificationContext { BuildingCode = o.Plan.Building.Code, TechnicianUserId = o.TechnicianId ?? o.Plan.TechnicianId, Link = $"/maintenance/preventive/visits/{o.Id}", DedupeKey = dedupe }
+            .Set("PlanTitle", o.Plan.Title).Set("Building", o.Plan.Building.Code).Set("DueDate", o.DueAt).Set("Category", o.Plan.Category)
+            .Set("Technician", o.Technician?.FullName, o.Technician?.FullNameAr);
 
     private async Task<int> ExpiringReservationsAsync(DateTimeOffset now, CancellationToken ct)
     {
@@ -184,158 +381,145 @@ public sealed class NotificationService(AppDbContext db, IEmailSender email, IOp
             .ToListAsync(ct);
         var added = 0;
         foreach (var m in expiring)
-            added += await NotifyAsync([m.RequestedByUserId], NotificationType.ReservationExpiring, $"Reservation {m.Number} expires soon",
-                $"The bed held for {m.Worker.FullName} at {m.ToLocation} is released at {ServerText.Date(m.ReservedUntil!.Value)} unless the worker checks in.",
-                $"/movements/{m.Id}", $"mv-expiring:{m.Id}", ct,
-                "ReservationExpiring", m.Number, m.Worker.FullName, m.ToLocation, m.ReservedUntil!.Value);
+            added += await RaiseAsync(NotificationEvents.ReservationExpiring, ReservationContext(m, $"mv-expiring:{m.Id}"), ct);
         return added;
     }
 
     private async Task<int> ContractsAsync(DateTimeOffset now, CancellationToken ct)
     {
         var today = DateOnly.FromDateTime(now.UtcDateTime);
-        var warnDays = (await db.SystemSettings.AsNoTracking().FirstOrDefaultAsync(s => s.Id == SystemSettings.SingletonId, ct))?.ContractExpiryWarningDays ?? 60;
-        var limit = today.AddDays(warnDays);
+        var limit = today.AddDays(await LeadDaysAsync(NotificationEvents.ContractExpiring, ct));
         var contracts = await db.EmployerContracts.Include(c => c.Employer)
             .Where(c => c.IsActive && c.EndDate <= limit && c.EndDate >= today.AddDays(-7))
             .ToListAsync(ct);
-        if (contracts.Count == 0) return 0;
-        var viewers = await UsersWithPermissionAsync(Features.Permission(Features.Contracts, PermissionAction.View), null, ct);
         var added = 0;
         foreach (var c in contracts)
         {
             var daysLeft = c.EndDate.DayNumber - today.DayNumber;
+            var ctx = new NotificationContext { Link = "/contracts" }
+                .Set("ContractNumber", c.Number).Set("Employer", c.Employer.Name, c.Employer.NameAr).Set("ContractedBeds", c.ContractedBeds).Set("EndDate", c.EndDate);
             if (daysLeft >= 0)
-                added += await NotifyAsync(viewers, NotificationType.ContractExpiring, $"Contract {c.Number} ends in {daysLeft} day{(daysLeft == 1 ? "" : "s")}",
-                    $"{c.Employer.Name}: {c.ContractedBeds} contracted beds until {c.EndDate:yyyy-MM-dd}. Renew it or plan the check-outs.",
-                    "/contracts", $"ct-expiring:{c.Id}:{c.EndDate:yyyyMMdd}", ct,
-                    "ContractExpiring", daysLeft, c.Number, c.Employer.Name, c.ContractedBeds, c.EndDate);
+            {
+                ctx.DedupeKey = $"ct-expiring:{c.Id}:{c.EndDate:yyyyMMdd}";
+                ctx.Set("DaysLeft", daysLeft);
+                added += await RaiseAsync(NotificationEvents.ContractExpiring, ctx, ct);
+            }
             else
-                added += await NotifyAsync(viewers, NotificationType.ContractExpired, $"Contract {c.Number} has expired",
-                    $"{c.Employer.Name}: the contract ended on {c.EndDate:yyyy-MM-dd}; housed workers no longer have a contracted bed.",
-                    "/contracts", $"ct-expired:{c.Id}:{c.EndDate:yyyyMMdd}", ct,
-                    "ContractExpired", c.Number, c.Employer.Name, c.EndDate);
+            {
+                ctx.DedupeKey = $"ct-expired:{c.Id}:{c.EndDate:yyyyMMdd}";
+                added += await RaiseAsync(NotificationEvents.ContractExpired, ctx, ct);
+            }
         }
         return added;
     }
 
-    /// <summary>
-    /// National ID / Iqama expiry: once per worker per expiry date, within the configured window, to the people who edit
-    /// workers in the worker's building (estate-wide editors when the worker holds no bed).
-    /// </summary>
+    /// <summary>National ID / Iqama expiry: once per worker per expiry date, within the configured lead time, to the worker editors of the worker's building (estate-wide when unhoused).</summary>
     private async Task<int> IdentityExpiryAsync(DateTimeOffset now, CancellationToken ct)
     {
         var today = DateOnly.FromDateTime(now.UtcDateTime);
-        var warnDays = (await db.SystemSettings.AsNoTracking().FirstOrDefaultAsync(s => s.Id == SystemSettings.SingletonId, ct))?.NationalIdExpiryWarningDays ?? 30;
-        var limit = today.AddDays(warnDays);
-        var workers = await db.Workers.AsNoTracking().Include(w => w.Employer)
+        var limit = today.AddDays(await LeadDaysAsync(NotificationEvents.IdentityExpiring, ct));
+        var workers = await db.Workers.AsNoTracking()
             .Where(w => w.IsActive && w.NationalIdExpiry != null && w.NationalIdExpiry <= limit && w.NationalIdExpiry >= today.AddDays(-30))
-            .Select(w => new { w.Id, w.FullName, w.EmployeeNumber, Employer = w.Employer.Name, Expiry = w.NationalIdExpiry!.Value,
+            .Select(w => new { w.Id, w.FullName, w.FullNameAr, w.EmployeeNumber, Employer = w.Employer.Name, EmployerAr = w.Employer.NameAr, Expiry = w.NationalIdExpiry!.Value,
                 BuildingCode = db.Beds.Where(b => b.WorkerId == w.Id).Select(b => b.Room.Building.Code).FirstOrDefault() })
             .ToListAsync(ct);
-        if (workers.Count == 0) return 0;
-        var editors = new Dictionary<string, List<Guid>>();
         var added = 0;
         foreach (var w in workers)
         {
-            var key = w.BuildingCode ?? "*";
-            if (!editors.TryGetValue(key, out var targets))
-                editors[key] = targets = await UsersWithPermissionAsync(Features.Permission(Features.Workers, PermissionAction.Edit), w.BuildingCode, ct);
             var daysLeft = w.Expiry.DayNumber - today.DayNumber;
-            var title = daysLeft >= 0 ? $"ID of {w.FullName} expires in {daysLeft} day{(daysLeft == 1 ? "" : "s")}" : $"ID of {w.FullName} expired";
-            added += await NotifyAsync(targets, NotificationType.IdentityExpiring, title,
-                $"{w.FullName} ({w.EmployeeNumber}, {w.Employer}): national ID / Iqama valid until {w.Expiry:yyyy-MM-dd}. Renew it or plan the check-out.",
-                $"/workers?search={Uri.EscapeDataString(w.EmployeeNumber)}", $"id-expiry:{w.Id}:{w.Expiry:yyyyMMdd}", ct,
-                daysLeft >= 0 ? "IdentityExpiring" : "IdentityExpired", Math.Max(daysLeft, 0), w.FullName, w.EmployeeNumber, w.Employer, w.Expiry);
+            var ctx = new NotificationContext { BuildingCode = w.BuildingCode, Link = $"/workers?search={Uri.EscapeDataString(w.EmployeeNumber)}", DedupeKey = $"id-expiry:{w.Id}:{w.Expiry:yyyyMMdd}" }
+                .Set("WorkerName", w.FullName, w.FullNameAr).Set("EmployeeNumber", w.EmployeeNumber).Set("Employer", w.Employer, w.EmployerAr).Set("ExpiryDate", w.Expiry)
+                .Set("DaysLeft", Math.Max(daysLeft, 0)).Set("Building", w.BuildingCode ?? "—");
+            added += await RaiseAsync(daysLeft >= 0 ? NotificationEvents.IdentityExpiring : NotificationEvents.IdentityExpired, ctx, ct);
         }
         return added;
     }
 
-    // ---- E-mail queue ----------------------------------------------------------------------------
-
-    /// <summary>Sends due e-mail copies (at most <paramref name="batch"/>), with exponential backoff on failure. Returns the number sent.</summary>
-    public async Task<int> SendPendingEmailsAsync(DateTimeOffset now, int batch, CancellationToken ct)
+    /// <summary>Housed workers whose expected check-out falls within the lead time: once per worker and date, to the movement editors of the building.</summary>
+    private async Task<int> BedEndDatesAsync(DateTimeOffset now, CancellationToken ct)
     {
-        var due = await db.Notifications.Include(n => n.User)
-            .Where(n => n.EmailStatus == NotificationEmailStatus.Pending && n.NextEmailAttemptAt <= now)
-            .OrderBy(n => n.NextEmailAttemptAt).Take(batch).ToListAsync(ct);
-        var sent = 0;
-        foreach (var n in due)
+        var today = DateOnly.FromDateTime(now.UtcDateTime);
+        var limit = today.AddDays(await LeadDaysAsync(NotificationEvents.BedEndDateApproaching, ct));
+        var rows = await db.Beds.AsNoTracking()
+            .Where(b => b.WorkerId != null && b.Worker!.IsActive && b.Worker.ExpectedCheckOut != null && b.Worker.ExpectedCheckOut >= today && b.Worker.ExpectedCheckOut <= limit)
+            .Select(b => new { b.Worker!.Id, b.Worker.FullName, b.Worker.FullNameAr, b.Worker.EmployeeNumber, Employer = b.Worker.Employer.Name, EmployerAr = b.Worker.Employer.NameAr,
+                EndDate = b.Worker.ExpectedCheckOut!.Value, BuildingCode = b.Room.Building.Code, Location = b.Room.Building.Code + " / " + b.Room.Number + " / " + b.Code })
+            .ToListAsync(ct);
+        var added = 0;
+        foreach (var r in rows)
         {
-            n.EmailAttempts++;
-            try
-            {
-                await email.SendAsync(new EmailMessage([n.User.Email], n.Title, EmailBody(n)), ct);
-                n.EmailStatus = NotificationEmailStatus.Sent;
-                n.EmailSentAt = now;
-                n.EmailError = null;
-                n.NextEmailAttemptAt = null;
-                sent++;
-            }
-            catch (Exception ex) when (ex is not OperationCanceledException)
-            {
-                n.EmailError = Truncate(ex.Message, 1000);
-                if (n.EmailAttempts >= _opt.MaxEmailAttempts) { n.EmailStatus = NotificationEmailStatus.Failed; n.NextEmailAttemptAt = null; }
-                else n.NextEmailAttemptAt = now + Backoff(n.EmailAttempts);
-                log.LogWarning(ex, "E-mail for notification {Id} failed (attempt {Attempt})", n.Id, n.EmailAttempts);
-            }
+            var ctx = new NotificationContext { BuildingCode = r.BuildingCode, Link = $"/workers?search={Uri.EscapeDataString(r.EmployeeNumber)}", DedupeKey = $"bed-end:{r.Id}:{r.EndDate:yyyyMMdd}" }
+                .Set("WorkerName", r.FullName, r.FullNameAr).Set("EmployeeNumber", r.EmployeeNumber).Set("Employer", r.Employer, r.EmployerAr).Set("Location", r.Location)
+                .Set("Building", r.BuildingCode).Set("EndDate", r.EndDate).Set("DaysLeft", r.EndDate.DayNumber - today.DayNumber);
+            added += await RaiseAsync(NotificationEvents.BedEndDateApproaching, ctx, ct);
         }
-        if (due.Count > 0) await db.SaveChangesAsync(ct);
-        return sent;
-    }
-
-    public static TimeSpan Backoff(int attempts) => attempts switch { <= 1 => TimeSpan.FromMinutes(1), 2 => TimeSpan.FromMinutes(5), 3 => TimeSpan.FromMinutes(15), _ => TimeSpan.FromHours(1) };
-
-    private string EmailBody(Notification n)
-    {
-        var link = n.Link is null ? null : string.IsNullOrWhiteSpace(_opt.WebBaseUrl) ? n.Link : _opt.WebBaseUrl.TrimEnd('/') + n.Link;
-        return $"{n.Body}\r\n\r\n{(link is null ? "" : $"Open: {link}\r\n\r\n")}— CPC Accommodation ({n.CreatedAt:yyyy-MM-dd HH:mm} UTC). " +
-               "You receive this because e-mail notifications are switched on for your account.";
+        return added;
     }
 
     // ---- Text helpers ----------------------------------------------------------------------------
+
+    private async Task<TemplateValue> CategoryAsync(string code, CancellationToken ct)
+    {
+        var item = await db.LookupItems.AsNoTracking().Where(x => x.Kind == LookupKind.MaintenanceCategory && x.Code == code).Select(x => new { x.Name, x.NameAr }).FirstOrDefaultAsync(ct);
+        return item is null ? new TemplateValue(code) : new TemplateValue(item.Name, item.NameAr);
+    }
 
     private static string Where(MaintenanceRequest mr) => mr.Room is null ? mr.Building.Code : $"{mr.Building.Code} / {mr.Room.Number}";
     private static string Summary(string text) => text.Length <= 140 ? text : text[..137] + "…";
     private static string Truncate(string s, int max) => s.Length <= max ? s : s[..max];
     /// <summary>The building code is the first segment of the "B1 / 101 / A" location snapshot, so no navigation has to be loaded.</summary>
     private static string? BuildingOf(Movement m) => (m.ToLocation ?? m.FromLocation)?.Split('/')[0].Trim();
-    private static string Route(Movement m) => (m.FromLocation, m.ToLocation) switch
+
+    public static TemplateValue Priority(MaintenancePriority p) => p switch
     {
-        (null, null) => "",
-        (null, var to) => $" to {to}",
-        (var from, null) => $" from {from}",
-        var (from, to) => $" from {from} to {to}"
+        MaintenancePriority.Low => new("low", "منخفضة"),
+        MaintenancePriority.Normal => new("normal", "عادية"),
+        MaintenancePriority.High => new("high", "عالية"),
+        MaintenancePriority.Urgent => new("urgent", "عاجلة"),
+        _ => new(ServerText.Words(p))
     };
-    private static string Verb(MovementStatus s) => VerbKey(s).ToLowerInvariant();
-    /// <summary>Resource key suffix (MovementVerb.*) of the decision a status expresses; Executed is a decision that was approved and carried out.</summary>
-    private static string VerbKey(MovementStatus s) => s switch
+
+    public static TemplateValue Status(MaintenanceStatus s) => s switch
     {
-        MovementStatus.Approved or MovementStatus.Executed => "Approved",
-        MovementStatus.Rejected => "Rejected",
-        MovementStatus.Cancelled => "Cancelled",
-        _ => s.ToString()
+        MaintenanceStatus.New => new("new", "جديد"),
+        MaintenanceStatus.Assigned => new("assigned", "مُسند"),
+        MaintenanceStatus.InProgress => new("in progress", "قيد التنفيذ"),
+        MaintenanceStatus.OnHold => new("on hold", "معلّق"),
+        MaintenanceStatus.Completed => new("completed", "مكتمل"),
+        MaintenanceStatus.Cancelled => new("cancelled", "ملغي"),
+        _ => new(ServerText.Words(s))
     };
-    /// <summary>"check-in", "move-out", ... (capitalised when it starts a sentence).</summary>
-    private static string TypeWords(MovementType t, bool capital = false)
+
+    /// <summary>"approved" / "rejected" / "cancelled" (Executed is a decision that was approved and carried out).</summary>
+    public static TemplateValue Decision(MovementStatus s) => s switch
     {
-        var s = t switch
-        {
-            MovementType.CheckIn => "check-in",
-            MovementType.CheckOut => "check-out",
-            MovementType.MoveOut => "move-out",
-            _ => t.ToString().ToLowerInvariant()
-        };
-        return capital ? char.ToUpperInvariant(s[0]) + s[1..] : s;
-    }
+        MovementStatus.Approved or MovementStatus.Executed => new("approved", "تمت الموافقة عليها"),
+        MovementStatus.Rejected => new("rejected", "رُفضت"),
+        MovementStatus.Cancelled => new("cancelled", "أُلغيت"),
+        _ => new(s.ToString().ToLowerInvariant())
+    };
+
+    /// <summary>"Check-in", "Move-out", ... with the Arabic movement words.</summary>
+    public static TemplateValue TypeWords(MovementType t) => t switch
+    {
+        MovementType.Reservation => new("Reservation", "حجز"),
+        MovementType.CheckIn => new("Check-in", "تسجيل دخول"),
+        MovementType.Transfer => new("Transfer", "نقل"),
+        MovementType.CheckOut => new("Check-out", "تسجيل خروج"),
+        MovementType.MoveOut => new("Move-out", "خروج نهائي"),
+        _ => new(t.ToString())
+    };
 }
 
 /// <summary>
-/// Every minute: runs the sweeps, sends queued e-mails and runs due report schedules. Each pass has its own
-/// service scope. The test host turns it off (Notifications:DispatcherEnabled=false) and calls RunOnceAsync directly.
+/// Every minute: runs the sweeps (the daily "approaching" checks once a day), runs due report schedules and drains the
+/// e-mail outbox. Each pass has its own service scope. The test host turns it off (Notifications:DispatcherEnabled=false)
+/// and calls RunOnceAsync directly.
 /// </summary>
 public sealed class NotificationDispatcher(IServiceScopeFactory scopes, IOptions<NotificationOptions> options, TimeProvider clock, ILogger<NotificationDispatcher> log) : BackgroundService
 {
+    private DateOnly? _dailyDoneOn;
+
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         if (!options.Value.DispatcherEnabled) return;
@@ -349,14 +533,17 @@ public sealed class NotificationDispatcher(IServiceScopeFactory scopes, IOptions
         while (await timer.WaitForNextTickAsync(stoppingToken));
     }
 
-    public async Task<(int Notified, int Emailed, int Reports)> RunOnceAsync(CancellationToken ct)
+    public async Task<(int Notified, int Emailed, int Reports)> RunOnceAsync(CancellationToken ct, bool forceDaily = false)
     {
         using var scope = scopes.CreateScope();
         var now = clock.GetUtcNow();
+        var today = DateOnly.FromDateTime(now.UtcDateTime);
+        var daily = forceDaily || _dailyDoneOn != today;
         var notifications = scope.ServiceProvider.GetRequiredService<NotificationService>();
-        var notified = await notifications.SweepAsync(now, ct);
+        var notified = await notifications.SweepAsync(now, ct, daily);
+        if (daily) _dailyDoneOn = today;
         var reports = await scope.ServiceProvider.GetRequiredService<ReportScheduleRunner>().RunDueAsync(now, ct);
-        var emailed = await notifications.SendPendingEmailsAsync(now, 50, ct);
+        var emailed = await scope.ServiceProvider.GetRequiredService<EmailOutbox>().DrainAsync(clock.GetUtcNow(), 50, ct);
         if (notified + emailed + reports > 0) log.LogInformation("Notifications: {Notified} created, {Emailed} e-mailed, {Reports} scheduled report(s) sent", notified, emailed, reports);
         // Same pass keeps the field app's crash-report table bounded (rows older than ClientLog.RetentionDays); one indexed delete, cheap when empty.
         var purged = await Endpoints.ClientLogEndpoints.PurgeAsync(scope.ServiceProvider.GetRequiredService<AppDbContext>(), now, ct);

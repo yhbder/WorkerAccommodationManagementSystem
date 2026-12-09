@@ -98,7 +98,7 @@ public static class InventoryEndpoints
     }
 
     private static async Task<IResult> SubmitReportAsync(
-        SubmitInventoryRequest request, HttpContext http, AppDbContext db, BuildingScope scope, TimeProvider clock, CancellationToken ct)
+        SubmitInventoryRequest request, HttpContext http, AppDbContext db, BuildingScope scope, TimeProvider clock, NotificationService notifications, CancellationToken ct)
     {
         var now = clock.GetUtcNow();
         if (request.Beds is null || request.Beds.Count == 0)
@@ -175,6 +175,7 @@ public static class InventoryEndpoints
 
         report.Building = building;
         report.Room = room;
+        await notifications.InventoryCountSubmittedAsync(report, ct);
         return Results.Created($"/api/inventory/reports/{report.Id}", report.ToDto());
     }
 

@@ -16,7 +16,7 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261209094653_AddArabicNames";
+    public override string LastMigrationId => "20261209124019_AddEmailAndNotificationSetup";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -273,6 +273,10 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                 b.Property<string>("Phone")
                     .HasMaxLength(30)
                     .HasColumnType("nvarchar(30)");
+
+                b.Property<string>("PreferredLanguage")
+                    .HasMaxLength(5)
+                    .HasColumnType("nvarchar(5)");
 
                 b.Property<DateTimeOffset?>("ValidUntil")
                     .HasColumnType("datetimeoffset");
@@ -696,6 +700,161 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                 b.HasIndex("RoomId");
 
                 b.ToTable("ContractRooms");
+            });
+
+        modelBuilder.Entity("Accommodation.Api.Data.Entities.EmailAccountSettings", b =>
+            {
+                b.Property<int>("Id")
+                    .HasColumnType("int");
+
+                b.Property<Guid?>("CreatedByUserId")
+                    .HasColumnType("uniqueidentifier");
+
+                b.Property<DateTime>("CreatedOnUtc")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("datetime2")
+                    .HasDefaultValueSql("SYSUTCDATETIME()");
+
+                b.Property<bool>("Enabled")
+                    .HasColumnType("bit");
+
+                b.Property<string>("FromAddress")
+                    .HasMaxLength(200)
+                    .HasColumnType("nvarchar(200)");
+
+                b.Property<string>("FromName")
+                    .HasMaxLength(200)
+                    .HasColumnType("nvarchar(200)");
+
+                b.Property<string>("Host")
+                    .HasMaxLength(200)
+                    .HasColumnType("nvarchar(200)");
+
+                b.Property<Guid?>("ModifiedByUserId")
+                    .HasColumnType("uniqueidentifier");
+
+                b.Property<DateTime?>("ModifiedOnUtc")
+                    .HasColumnType("datetime2");
+
+                b.Property<string>("PasswordProtected")
+                    .HasMaxLength(2000)
+                    .HasColumnType("nvarchar(2000)");
+
+                b.Property<int>("Port")
+                    .HasColumnType("int");
+
+                b.Property<string>("ReplyTo")
+                    .HasMaxLength(200)
+                    .HasColumnType("nvarchar(200)");
+
+                b.Property<string>("Security")
+                    .IsRequired()
+                    .HasMaxLength(20)
+                    .HasColumnType("nvarchar(20)");
+
+                b.Property<DateTimeOffset?>("UpdatedAt")
+                    .HasColumnType("datetimeoffset");
+
+                b.Property<string>("UpdatedByName")
+                    .HasMaxLength(200)
+                    .HasColumnType("nvarchar(200)");
+
+                b.Property<string>("Username")
+                    .HasMaxLength(200)
+                    .HasColumnType("nvarchar(200)");
+
+                b.HasKey("Id");
+
+                b.ToTable("EmailAccountSettings");
+            });
+
+        modelBuilder.Entity("Accommodation.Api.Data.Entities.EmailOutboxMessage", b =>
+            {
+                b.Property<Guid>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uniqueidentifier");
+
+                b.Property<byte[]>("AttachmentContent")
+                    .HasColumnType("varbinary(max)");
+
+                b.Property<string>("AttachmentContentType")
+                    .HasMaxLength(100)
+                    .HasColumnType("nvarchar(100)");
+
+                b.Property<string>("AttachmentName")
+                    .HasMaxLength(200)
+                    .HasColumnType("nvarchar(200)");
+
+                b.Property<int>("Attempts")
+                    .HasColumnType("int");
+
+                b.Property<string>("Body")
+                    .IsRequired()
+                    .HasColumnType("nvarchar(max)");
+
+                b.Property<DateTimeOffset>("CreatedAt")
+                    .HasColumnType("datetimeoffset");
+
+                b.Property<string>("DedupeKey")
+                    .HasMaxLength(120)
+                    .HasColumnType("nvarchar(120)");
+
+                b.Property<string>("Kind")
+                    .IsRequired()
+                    .HasMaxLength(40)
+                    .HasColumnType("nvarchar(40)");
+
+                b.Property<string>("LastError")
+                    .HasMaxLength(1000)
+                    .HasColumnType("nvarchar(1000)");
+
+                b.Property<DateTimeOffset?>("NextAttemptAt")
+                    .HasColumnType("datetimeoffset");
+
+                b.Property<Guid?>("NotificationId")
+                    .HasColumnType("uniqueidentifier");
+
+                b.Property<string>("ReplyTo")
+                    .HasMaxLength(200)
+                    .HasColumnType("nvarchar(200)");
+
+                b.Property<DateTimeOffset?>("SentAt")
+                    .HasColumnType("datetimeoffset");
+
+                b.Property<string>("SentVia")
+                    .HasMaxLength(20)
+                    .HasColumnType("nvarchar(20)");
+
+                b.Property<string>("Status")
+                    .IsRequired()
+                    .HasMaxLength(20)
+                    .HasColumnType("nvarchar(20)");
+
+                b.Property<string>("Subject")
+                    .IsRequired()
+                    .HasMaxLength(500)
+                    .HasColumnType("nvarchar(500)");
+
+                b.Property<string>("To")
+                    .IsRequired()
+                    .HasMaxLength(2000)
+                    .HasColumnType("nvarchar(2000)");
+
+                b.Property<Guid?>("UserId")
+                    .HasColumnType("uniqueidentifier");
+
+                b.HasKey("Id");
+
+                b.HasIndex("CreatedAt");
+
+                b.HasIndex("NotificationId");
+
+                b.HasIndex("Status", "NextAttemptAt");
+
+                b.HasIndex("UserId", "DedupeKey")
+                    .HasFilter("[DedupeKey] IS NOT NULL");
+
+                b.ToTable("EmailMessages");
             });
 
         modelBuilder.Entity("Accommodation.Api.Data.Entities.Employer", b =>
@@ -1602,6 +1761,90 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                 b.ToTable("Notifications");
             });
 
+        modelBuilder.Entity("Accommodation.Api.Data.Entities.NotificationEventSetting", b =>
+            {
+                b.Property<string>("EventKey")
+                    .HasMaxLength(60)
+                    .HasColumnType("nvarchar(60)");
+
+                b.Property<string>("BodyAr")
+                    .HasMaxLength(4000)
+                    .HasColumnType("nvarchar(4000)");
+
+                b.Property<string>("BodyEn")
+                    .IsRequired()
+                    .HasMaxLength(4000)
+                    .HasColumnType("nvarchar(4000)");
+
+                b.Property<Guid?>("CreatedByUserId")
+                    .HasColumnType("uniqueidentifier");
+
+                b.Property<DateTime>("CreatedOnUtc")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("datetime2")
+                    .HasDefaultValueSql("SYSUTCDATETIME()");
+
+                b.Property<bool>("Email")
+                    .HasColumnType("bit");
+
+                b.Property<bool>("Enabled")
+                    .HasColumnType("bit");
+
+                b.Property<bool>("InApp")
+                    .HasColumnType("bit");
+
+                b.Property<int?>("LeadDays")
+                    .HasColumnType("int");
+
+                b.Property<Guid?>("ModifiedByUserId")
+                    .HasColumnType("uniqueidentifier");
+
+                b.Property<DateTime?>("ModifiedOnUtc")
+                    .HasColumnType("datetime2");
+
+                b.Property<bool>("Optional")
+                    .HasColumnType("bit");
+
+                b.Property<string>("RolesJson")
+                    .IsRequired()
+                    .HasMaxLength(2000)
+                    .HasColumnType("nvarchar(2000)");
+
+                b.Property<string>("SubjectAr")
+                    .HasMaxLength(300)
+                    .HasColumnType("nvarchar(300)");
+
+                b.Property<string>("SubjectEn")
+                    .IsRequired()
+                    .HasMaxLength(300)
+                    .HasColumnType("nvarchar(300)");
+
+                b.Property<bool>("ToAssignedTechnician")
+                    .HasColumnType("bit");
+
+                b.Property<bool>("ToBuildingManagers")
+                    .HasColumnType("bit");
+
+                b.Property<bool>("ToRequester")
+                    .HasColumnType("bit");
+
+                b.Property<DateTimeOffset?>("UpdatedAt")
+                    .HasColumnType("datetimeoffset");
+
+                b.Property<string>("UpdatedByName")
+                    .HasMaxLength(200)
+                    .HasColumnType("nvarchar(200)");
+
+                b.Property<string>("UserIdsJson")
+                    .IsRequired()
+                    .HasMaxLength(4000)
+                    .HasColumnType("nvarchar(4000)");
+
+                b.HasKey("EventKey");
+
+                b.ToTable("NotificationEventSettings");
+            });
+
         modelBuilder.Entity("Accommodation.Api.Data.Entities.NumberSequence", b =>
             {
                 b.Property<string>("Prefix")
@@ -2252,6 +2495,26 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                 b.HasIndex("BuildingId");
 
                 b.ToTable("UserBuildings");
+            });
+
+        modelBuilder.Entity("Accommodation.Api.Data.Entities.UserNotificationPreference", b =>
+            {
+                b.Property<Guid>("UserId")
+                    .HasColumnType("uniqueidentifier");
+
+                b.Property<string>("EventKey")
+                    .HasMaxLength(60)
+                    .HasColumnType("nvarchar(60)");
+
+                b.Property<bool>("Email")
+                    .HasColumnType("bit");
+
+                b.Property<bool>("InApp")
+                    .HasColumnType("bit");
+
+                b.HasKey("UserId", "EventKey");
+
+                b.ToTable("UserNotificationPreferences");
             });
 
         modelBuilder.Entity("Accommodation.Api.Data.Entities.UserRole", b =>
@@ -3033,6 +3296,15 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                 b.Navigation("Building");
 
                 b.Navigation("User");
+            });
+
+        modelBuilder.Entity("Accommodation.Api.Data.Entities.UserNotificationPreference", b =>
+            {
+                b.HasOne("Accommodation.Api.Data.Entities.AppUser", null)
+                    .WithMany()
+                    .HasForeignKey("UserId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
             });
 
         modelBuilder.Entity("Accommodation.Api.Data.Entities.UserRole", b =>

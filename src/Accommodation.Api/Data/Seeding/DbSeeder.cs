@@ -33,6 +33,7 @@ public sealed class DbSeeder(AppDbContext db, IOptions<SeedOptions> options, IPa
         await SeedPermissionsAsync(ct);
         await SeedRolesAsync(ct);
         await SeedSettingsAsync(ct);
+        await SeedNotificationEventsAsync(ct);
         await SeedLookupsAsync(ct);
         if (_opt.DemoData && !await db.Sites.AnyAsync(ct)) await SeedEstateAsync(ct);
         if (_opt.DemoData && !await db.Assets.AnyAsync(ct)) await SeedAssetsAsync(ct);
@@ -199,11 +200,22 @@ public sealed class DbSeeder(AppDbContext db, IOptions<SeedOptions> options, IPa
             P(Features.Reports, PermissionAction.View), P(Features.Reports, PermissionAction.Export),
             P(Features.Inquiries, PermissionAction.View), P(Features.Inquiries, PermissionAction.Export));
         await EnsureRole(CampManagerRole, "مدير المجمع", "Runs the camp: sees everything, edits operations, exports reports", false,
-            Features.All.Where(f => f is not (Features.Users or Features.Roles or Features.Settings))
+            Features.All.Where(f => f is not (Features.Users or Features.Roles or Features.Settings or Features.EmailSetup or Features.NotificationSetup))
                 .SelectMany(f => new[] { P(f, PermissionAction.View), P(f, PermissionAction.Edit), P(f, PermissionAction.Export) })
                 .Append(Features.WorkersViewSensitive).ToArray());
 
         static string P(string feature, PermissionAction action) => Features.Permission(feature, action);
+    }
+
+    // ---- Notification events -----------------------------------------------------------------------
+    /// <summary>One row per catalogue event with the shipped defaults; rows the office already edited are left alone.</summary>
+    private async Task SeedNotificationEventsAsync(CancellationToken ct)
+    {
+        var existing = await db.NotificationEventSettings.Select(s => s.EventKey).ToHashSetAsync(ct);
+        foreach (var def in NotificationCatalog.All)
+            if (existing.Add(def.Key))
+                db.NotificationEventSettings.Add(NotificationService.Defaults(def));
+        await db.SaveChangesAsync(ct);
     }
 
     // ---- Users ---------------------------------------------------------------------------------

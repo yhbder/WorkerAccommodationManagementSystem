@@ -19,6 +19,8 @@ public sealed class AppUser : AuditableEntity
     public bool AllBuildings { get; set; }
     /// <summary>Send an e-mail copy of in-app notifications (the address is the user's e-mail).</summary>
     public bool EmailNotifications { get; set; } = true;
+    /// <summary>"ar" when the user wants notifications and e-mails in Arabic; null or "en" = English.</summary>
+    public string? PreferredLanguage { get; set; }
     public DateTimeOffset? ValidUntil { get; set; }
     /// <summary>Hash of the one-time MFA code mailed for the current challenge, its expiry and failed attempts.</summary>
     public string? MfaCodeHash { get; set; }

@@ -289,6 +289,47 @@ public sealed class AccommodationApiClient(HttpClient http)
     public Task<ApiResult<Unit>> DeleteLookupAsync(LookupKind kind, Guid id, CancellationToken ct = default) =>
         SendAsync<Unit>(HttpMethod.Delete, $"api/setup/lookups/{kind}/{id}", ct);
 
+    // ---- Setup › Email account and e-mail log (EmailSetup) --------------------------------------------
+    public Task<ApiResult<EmailAccountSettingsDto>> GetEmailAccountAsync(CancellationToken ct = default) =>
+        GetResultAsync<EmailAccountSettingsDto>("api/settings/email", ct);
+
+    public Task<ApiResult<EmailAccountSettingsDto>> SaveEmailAccountAsync(SaveEmailAccountSettingsRequest request, CancellationToken ct = default) =>
+        SendAsync<SaveEmailAccountSettingsRequest, EmailAccountSettingsDto>(HttpMethod.Put, "api/settings/email", request, null, ct);
+
+    public Task<ApiResult<SendTestEmailResultDto>> SendTestEmailAsync(string to, CancellationToken ct = default) =>
+        SendAsync<SendTestEmailRequest, SendTestEmailResultDto>(HttpMethod.Post, "api/settings/email/test", new SendTestEmailRequest(to), Guid.NewGuid(), ct);
+
+    public Task<ApiResult<PagedResult<EmailMessageDto>>> GetEmailOutboxAsync(EmailOutboxFilter filter, CancellationToken ct = default) =>
+        GetResultAsync<PagedResult<EmailMessageDto>>($"api/settings/email/outbox?{filter.ToQuery()}", ct);
+
+    public Task<ApiResult<EmailOutboxSummaryDto>> GetEmailOutboxSummaryAsync(CancellationToken ct = default) =>
+        GetResultAsync<EmailOutboxSummaryDto>("api/settings/email/outbox/summary", ct);
+
+    public Task<ApiResult<EmailMessageDetailDto>> GetEmailMessageAsync(Guid id, CancellationToken ct = default) =>
+        GetResultAsync<EmailMessageDetailDto>($"api/settings/email/outbox/{id}", ct);
+
+    public Task<ApiResult<EmailMessageDto>> RetryEmailAsync(Guid id, CancellationToken ct = default) =>
+        SendAsync<object, EmailMessageDto>(HttpMethod.Post, $"api/settings/email/outbox/{id}/retry", new { }, Guid.NewGuid(), ct);
+
+    // ---- Setup › Notifications (NotificationSetup) and My notifications ------------------------------
+    public async Task<List<NotificationEventDto>> GetNotificationEventsAsync(CancellationToken ct = default) =>
+        await GetAsync<List<NotificationEventDto>>("api/setup/notifications", ct) ?? [];
+
+    public Task<ApiResult<NotificationEventDto>> SaveNotificationEventAsync(string key, SaveNotificationEventRequest request, CancellationToken ct = default) =>
+        SendAsync<SaveNotificationEventRequest, NotificationEventDto>(HttpMethod.Put, $"api/setup/notifications/{Uri.EscapeDataString(key)}", request, null, ct);
+
+    public Task<ApiResult<NotificationEventDto>> ResetNotificationEventAsync(string key, CancellationToken ct = default) =>
+        SendAsync<object, NotificationEventDto>(HttpMethod.Post, $"api/setup/notifications/{Uri.EscapeDataString(key)}/reset", new { }, Guid.NewGuid(), ct);
+
+    public Task<ApiResult<NotificationPreviewDto>> PreviewNotificationAsync(string key, NotificationPreviewRequest request, CancellationToken ct = default) =>
+        SendAsync<NotificationPreviewRequest, NotificationPreviewDto>(HttpMethod.Post, $"api/setup/notifications/{Uri.EscapeDataString(key)}/preview", request, null, ct);
+
+    public Task<ApiResult<MyNotificationPreferencesDto>> GetMyNotificationPreferencesAsync(CancellationToken ct = default) =>
+        GetResultAsync<MyNotificationPreferencesDto>("api/me/notification-preferences", ct);
+
+    public Task<ApiResult<MyNotificationPreferencesDto>> SaveMyNotificationPreferencesAsync(UpdateMyNotificationPreferencesRequest request, CancellationToken ct = default) =>
+        SendAsync<UpdateMyNotificationPreferencesRequest, MyNotificationPreferencesDto>(HttpMethod.Put, "api/me/notification-preferences", request, null, ct);
+
     // ---- Setup › Localization (the bundle itself is read by LocalizationStore on the plain client) -----
     public Task<ApiResult<PagedResult<LocalizationResourceDto>>> SearchLocalizationAsync(string? search, bool missingArabic, bool customized, int skip, int take, CancellationToken ct = default) =>
         GetResultAsync<PagedResult<LocalizationResourceDto>>("api/setup/localization" + Query(("search", search), ("missingArabic", missingArabic ? "true" : null), ("customized", customized ? "true" : null), ("skip", skip.ToString()), ("take", take.ToString())), ct);

@@ -29,7 +29,7 @@ Never write a password into an e-mail, a ticket, a screenshot or this guide. Ref
 4. [Technician on the web](#4-technician-on-the-web)
    - 4.1 My requests · 4.2 Change the status of a request · 4.3 Add photos · 4.4 Preventive visits
 5. [Administrator](#5-administrator)
-   - 5.1 Users · 5.2 Roles and permissions · 5.3 Building scope · 5.4 MFA and passwords · 5.5 Settings · 5.6 Audit log · 5.7 Data import · 5.8 QR labels
+   - 5.1 Users · 5.2 Roles and permissions · 5.3 Building scope · 5.4 MFA and passwords · 5.5 Settings · 5.6 Audit log · 5.7 Data import · 5.8 QR labels · 5.9 Email account · 5.10 Email log · 5.11 Notification setup
 6. [Quick reference: messages](#6-quick-reference-messages)
 7. [Revision history](#7-revision-history)
 
@@ -126,8 +126,14 @@ notifications** opens **Notifications [الإشعارات]** (`/notifications`, 
 ![Notification bell](images/guide/office-notification-bell.png)
 
 To receive a copy of every notification by e-mail: avatar → **My profile [ملفي الشخصي]** (`/profile`) → switch on
-**E-mail me a copy of my notifications** → toast "Preferences saved". In-app notifications are always kept. An entry
-that was also e-mailed shows an envelope ("E-mail copy sent").
+**E-mail me a copy of my notifications** → toast "Preferences saved". An entry that was also e-mailed shows an
+envelope ("E-mail copy sent").
+
+**My notifications [إشعاراتي]** (`/notifications/preferences`, the **Preferences** button on the Notifications page or
+the link on your profile) holds your own choices: **Language of notifications** (same as the application, English or
+Arabic: in-app texts and e-mails are then written in that language), the e-mail switch, and one line per event you can
+receive with an **In-app** and an **E-mail** tick. Events with a lock were made mandatory by the administrator and always
+reach you; the others you may switch off per channel. Press **Save** → "Preferences saved".
 
 Who receives what is listed in [2.13](#213-notifications-you-will-receive).
 
@@ -580,18 +586,30 @@ schedule "…"?" ("Schedule deleted").
 
 ### 2.13 Notifications you will receive
 
-| Event | Who is notified | Title (example) |
-|---|---|---|
-| Movement waits for approval | every approver except the requester | "MV-… awaits approval" (bulk: "3 check-in movements await approval") |
-| Approval decided | the requester | "MV-… approved" / "MV-… rejected" |
-| Reservation about to expire / expired | the requester | "Reservation MV-… expires soon" / "Reservation MV-… expired" |
-| Request assigned | the technician | "MR-… assigned to you" |
-| Request overdue (once per request) | its technician; when unassigned, the users who can edit maintenance in that building | "MR-… is overdue" |
-| Preventive visit overdue (once per visit) | the visit's technician; when unassigned, the users who can edit maintenance in that building | "Preventive visit overdue: …" |
-| Contract ending within the window | users with Contracts View | "Contract CT-… ends in n days" |
-| Worker's ID / Iqama expiring or expired | the building's worker editors | "ID of … expires in n days" / "ID of … expired" |
+The administrator decides, per event, who is notified, through which channel and with which wording (see
+[5.11](#511-notification-setup)). As shipped:
 
-The notification sweep runs every minute.
+| Event | Who is notified | In-app / e-mail | Title (example) |
+|---|---|---|---|
+| Maintenance request raised | the users who can edit maintenance in that building (optional) | in-app | "New request MR-… at B1 / 101" |
+| Request assigned | the technician | both | "MR-… assigned to you" |
+| Request completed | the person who raised it (optional) | in-app | "MR-… completed" |
+| Request overdue (once per request) | its technician; when unassigned, the users who can edit maintenance in that building | both | "MR-… is overdue" |
+| Preventive visit approaching (lead time 1 day, checked daily; optional) | the visit's technician, else the building's maintenance editors | in-app | "Preventive visit due: …" |
+| Preventive visit overdue (once per visit) | the visit's technician; when unassigned, the users who can edit maintenance in that building | both | "Preventive visit overdue: …" |
+| Movement waits for approval | every approver of the building except the requester | both | "MV-… awaits approval" (bulk: "3 check-in movement(s) await approval") |
+| Approval decided | the requester | both | "MV-… approved" / "MV-… rejected" |
+| Reservation about to expire / expired (optional) | the requester | in-app | "Reservation MV-… expires soon" / "Reservation MV-… expired" |
+| Contract ending within the lead time (60 days, checked daily) / expired | users with Contracts View | both | "Contract CT-… ends in n days" / "Contract CT-… has expired" |
+| Worker's ID / Iqama expiring (lead time 30 days, checked daily) / expired | the building's worker editors | both | "ID of … expires in n days" / "ID of … expired" |
+| Bed end date approaching (lead time 7 days, checked daily) | the users who can edit movements in that building | in-app | "Bed of … ends in n days" |
+| Inventory count submitted (optional) | the users who can edit inventory in that building | in-app | "Inventory count for B1 / 101 submitted" |
+| User account created | the new user (a welcome, by e-mail too) and user administrators | both | "Your CPC Accommodation account" |
+| Password changed by an administrator or through the reset link | the account's owner | both | "Your password was changed" |
+
+Nobody is told about their own action. Each user receives the text in the language chosen under **My notifications**
+([1.5](#15-notifications-and-e-mail-copies)); an event marked *optional* can be switched off there. The sweep for
+overdue work and reservations runs every minute; the "approaching" checks run once a day.
 
 ### 2.14 Setup lists
 
@@ -1045,6 +1063,73 @@ many reports from this device; please wait a minute and try again."
 Rooms, floors and beds (and their QR tokens) are created in **Estate setup** (`/inventory/estate`: **New site**, **New
 building**, **New floor** — each with an English and an optional Arabic name — **New room**, **Add beds in bulk**) or with the Structure template ([5.7](#57-data-import)).
 
+### 5.9 Email account
+
+**When:** before go-live, and whenever the mail server, its credentials or the sender address change.
+
+**Where:** **Setup › System setup › Email account** (`/setup/email-account`). Only users with the *EmailSetup* permission
+(administrators) see the card and the tab.
+
+1. Switch on **Use this account for outgoing e-mail**. While it is off, the server's own mail settings apply, or mails
+   are written to a pickup folder on the server when none are set; the side card **Active mail source** says which.
+2. **Outgoing mail server**: **SMTP host** (for example `smtp.office365.com`), **Port** and **Security** (**STARTTLS**,
+   usually port 587; **SSL/TLS**, usually 465; **None**). Choosing a security suggests the usual port. **Username** and
+   **Password** when the server needs them: the password is stored encrypted and is never shown again. Leave the
+   password empty on later saves to keep the stored one; tick **Remove the stored password** to drop it.
+3. **Sender identity**: **From address** (required while the account is on), **From name** and an optional **Reply-to
+   address**.
+4. **Save** → "Email account saved". The audit log records who saved the account; the password is masked.
+5. **Send test e-mail**: type an address (yours is suggested) and press **Send**. The box reports "The test e-mail was
+   sent." with the time it took, or the server's answer when it failed ("Cannot reach the server …", "SMTP error (…)").
+   The attempt is kept in the e-mail log either way.
+
+![Email account](images/guide/office-email-account.png)
+
+**Afterwards:** sign-in codes, password-reset links, notification copies and scheduled reports go through this account.
+
+### 5.10 Email log
+
+**When:** a user says a code or a report never arrived, or after a mail server outage.
+
+**Where:** **Setup › System setup › Email log** (`/setup/email-log`).
+
+The tiles count the messages **Waiting**, **Failed** and **Sent in the last 24 hours** and show the **Last sent** time.
+Filter by **Status** or search by recipient, subject or error. Each row shows when it was created, the recipient, the
+subject (and attachment), the **Kind** (Notification, Sign-in / password, Scheduled report, Test), the status with the
+next attempt or the sent time, the number of attempts and the last error. A waiting message is retried by the system
+after 1, 5 and 15 minutes and then hourly, five times in all, after which it is **Failed**. Press the subject or the
+eye to read the message (the text of sign-in codes and reset links is not kept), and **Retry** on a failed or waiting
+row to queue it again with a fresh set of attempts → "The e-mail is queued again; the dispatcher sends it within a
+minute."
+
+### 5.11 Notification setup
+
+**When:** a team wants a different audience or wording for an event, a reminder should come earlier, or users should
+be able to mute an event.
+
+**Where:** **Setup › System setup › Notifications** (`/setup/notifications`). Only users with the *NotificationSetup*
+permission (administrators) see it.
+
+The page lists every event the system raises, grouped by area (Maintenance, Preventive maintenance, Movements,
+Contracts, Workers, Inventory, User accounts), with an **Enabled** switch, the channels in use, who receives it and the
+lead time of the "approaching" events. The switch turns an event on or off for everyone at once. Press **Edit** on a row:
+
+1. **Delivery**: **Enabled**, **In-app**, **E-mail**. **Push** and **SMS** are listed for later and cannot be switched
+   on. **Optional for users** lets each user mute the event under My notifications; a mandatory event always reaches
+   its recipients. Events tied to a date show **Lead time (days)**: how many days before the date the reminder is
+   raised (checked once a day).
+2. **Recipients**: **People concerned** (the managers of the building, the assigned technician, the person who raised
+   it, as the event allows), whole **Roles**, and **Named users** (hold Ctrl or Cmd to pick several). A user is notified
+   once even when several rules match, and never about their own action.
+3. **Texts**: **Subject** and **Body** in English and in Arabic (right-to-left box). The placeholders listed above the
+   fields, such as `{RequestNumber}` or `{Building}`, are replaced with the event's values; a placeholder the event
+   does not know is refused on save with the list of the allowed ones. Leave the Arabic text empty to send the English
+   one to Arabic readers too. **Preview** renders both languages with sample values.
+4. **Save** → "Notification event saved"; **Reset to defaults** puts the shipped channels, recipients, lead time and
+   texts back.
+
+![Notification setup](images/guide/office-notification-setup.png)
+
 ---
 
 ## 6. Quick reference: messages
@@ -1074,8 +1159,7 @@ building**, **New floor** — each with an English and an optional Arabic name �
 
 ## 7. Revision history
 
-| Date | What changed |
-|---|---|
+$1| 9 December 2026 | Email account, e-mail log and notification setup (1.5, 2.13, 5.9–5.11): administrators enter the SMTP account under Setup › System setup (password stored encrypted, test send), every outgoing mail is listed in an e-mail log with retry, and each notification event has its own channels, recipients (roles, named users, people concerned), lead time and English / Arabic texts; users pick the language of their notifications and mute optional events under My notifications. |
 | 8 December 2026 | First version, written from `docs/uat-runbook.md` (version 1.0) and checked against the running office app (demo estate, English UI, light theme); 40 screenshots in `docs/images/guide/`. |
 | 8 December 2026 | Contracts by rooms (section 2.7): a contract is by beds, by a number of rooms (rooms × beds per room) or by specific rooms, which are the employer's alone while the contract runs; the movement dialog and the recommended beds follow it. |
 | 9 December 2026 | Localization (2.15): every text of the office and field apps is editable in English and Arabic under Setup › System setup › Localization, without a redeploy. |

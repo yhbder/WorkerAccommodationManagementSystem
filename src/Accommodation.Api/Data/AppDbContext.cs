@@ -42,6 +42,10 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
     public DbSet<ClientLog> ClientLogs => Set<ClientLog>();
     public DbSet<LookupItem> LookupItems => Set<LookupItem>();
     public DbSet<LocalizationResource> LocalizationResources => Set<LocalizationResource>();
+    public DbSet<EmailAccountSettings> EmailAccountSettings => Set<EmailAccountSettings>();
+    public DbSet<EmailOutboxMessage> EmailOutbox => Set<EmailOutboxMessage>();
+    public DbSet<NotificationEventSetting> NotificationEventSettings => Set<NotificationEventSetting>();
+    public DbSet<UserNotificationPreference> UserNotificationPreferences => Set<UserNotificationPreference>();
 
     protected override void OnModelCreating(ModelBuilder b)
     {
@@ -196,6 +200,7 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
             e.Property(x => x.Email).HasMaxLength(200);
             e.Property(x => x.FullName).HasMaxLength(200);
             e.Property(x => x.FullNameAr).HasMaxLength(200);
+            e.Property(x => x.PreferredLanguage).HasMaxLength(5);
             e.Property(x => x.PasswordHash).HasMaxLength(500);
             e.Property(x => x.Phone).HasMaxLength(30);
             e.Property(x => x.MfaCodeHash).HasMaxLength(64);
@@ -273,5 +278,6 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
         b.ConfigureClientLogs();
         b.ConfigureSetup();
         b.ConfigureAddressesAndContacts();
+        b.ConfigureEmailAndNotificationSetup();
     }
 }

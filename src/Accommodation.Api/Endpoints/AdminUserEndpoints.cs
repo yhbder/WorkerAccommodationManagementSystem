@@ -87,7 +87,7 @@ public static class AdminUserEndpoints
 
     // ---- commands -----------------------------------------------------------------------------------
     private static async Task<IResult> CreateAsync(CreateUserRequest request, HttpContext http, AppDbContext db, BuildingScope scope,
-        IPasswordHasher<AppUser> hasher, TimeProvider clock, CancellationToken ct)
+        IPasswordHasher<AppUser> hasher, TimeProvider clock, NotificationService notifications, CancellationToken ct)
     {
         var employee = Required(request.EmployeeNumber, nameof(request.EmployeeNumber), 30);
         var email = Required(request.Email, nameof(request.Email), 200).ToLowerInvariant();
@@ -122,6 +122,7 @@ public static class AdminUserEndpoints
         foreach (var b in buildings) user.Buildings.Add(new UserBuilding { UserId = user.Id, BuildingId = b.Id, Building = b });
         db.Users.Add(user);
         await db.SaveChangesAsync(ct);
+        await notifications.UserAccountCreatedAsync(user, roles, http.User.DisplayName(), http.User.UserId(), ct);
         return Results.Created($"/api/admin/users/{user.Id}", ToDto(user));
     }
 
@@ -191,8 +192,8 @@ public static class AdminUserEndpoints
         return Results.Ok(ToDto(user));
     }
 
-    private static async Task<IResult> SetPasswordAsync(Guid id, SetPasswordRequest request, AppDbContext db, BuildingScope scope,
-        IPasswordHasher<AppUser> hasher, TimeProvider clock, CancellationToken ct)
+    private static async Task<IResult> SetPasswordAsync(Guid id, SetPasswordRequest request, HttpContext http, AppDbContext db, BuildingScope scope,
+        IPasswordHasher<AppUser> hasher, TimeProvider clock, NotificationService notifications, CancellationToken ct)
     {
         var user = await LoadForEditAsync(id, db, scope, ct);
         ValidatePassword(request.NewPassword, nameof(request.NewPassword));
@@ -200,6 +201,7 @@ public static class AdminUserEndpoints
         user.FailedLoginAttempts = 0; user.LockedUntil = null;      // an administrator reset also unlocks the account
         await RevokeTokensAsync(user.Id, db, clock, ct);
         await db.SaveChangesAsync(ct);
+        await notifications.PasswordChangedAsync(user, http.User.DisplayName(), ct);
         return Results.NoContent();
     }
 

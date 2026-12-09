@@ -15,7 +15,7 @@ namespace Accommodation.Api.Infrastructure;
 /// Renders a saved report schedule with its creator's permissions and building scope and e-mails the file.
 /// The dispatcher calls <see cref="RunDueAsync"/>; "run now" calls <see cref="RunAsync"/> for one schedule.
 /// </summary>
-public sealed class ReportScheduleRunner(AppDbContext db, ReportCatalog catalog, BuildingScope scope, IEmailSender email, TimeProvider clock, ILogger<ReportScheduleRunner> log)
+public sealed class ReportScheduleRunner(AppDbContext db, ReportCatalog catalog, BuildingScope scope, EmailOutbox outbox, TimeProvider clock, ILogger<ReportScheduleRunner> log)
 {
     public static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
@@ -60,11 +60,11 @@ public sealed class ReportScheduleRunner(AppDbContext db, ReportCatalog catalog,
                        $"Generated {now:yyyy-MM-dd HH:mm} UTC for the schedule \"{s.Title}\" ({s.Frequency}).\r\n" +
                        (filters.Count == 0 ? "No filters.\r\n" : $"Filters: {string.Join(", ", filters)}.\r\n") +
                        $"\r\nThe report is attached as {fileName}.\r\n\r\n— CPC Accommodation";
-            await email.SendAsync(new EmailMessage(Recipients(s.Recipients), $"[CPC Accommodation] {document.Title}: {s.Title}", body,
-                [new EmailAttachment(fileName, renderer.ContentType, bytes)]), ct);
+            var sent = await outbox.EnqueueAndSendNowAsync(new EmailMessage(Recipients(s.Recipients), $"[CPC Accommodation] {document.Title}: {s.Title}", body,
+                [new EmailAttachment(fileName, renderer.ContentType, bytes)]), EmailOutboxMessage.KindReport, null, ct);
 
             s.LastRunSucceeded = true;
-            s.LastResult = $"Sent {fileName} ({bytes.Length / 1024} KB) to {s.Recipients}";
+            s.LastResult = sent ? $"Sent {fileName} ({bytes.Length / 1024} KB) to {s.Recipients}" : $"Queued {fileName} ({bytes.Length / 1024} KB) for {s.Recipients}; delivery is retried from the e-mail log";
             await db.SaveChangesAsync(ct);
             return true;
         }

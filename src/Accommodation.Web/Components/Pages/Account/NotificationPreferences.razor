@@ -1,0 +1,131 @@
+@page "/notifications/preferences"
+@attribute [Authorize]
+@inject AccommodationApiClient Api
+@inject ToastService Toasts
+@inject IStringLocalizer<SharedResource> L
+
+@*
+    My notifications: the signed-in user's language for notification texts, the e-mail switch, and a per-event
+    choice of channels for the events the administrator marked optional. Mandatory events are listed read-only so
+    the user sees what will always reach them.
+*@
+<PageHeader Title="@L["MyNotificationPreferences"]" Subtitle="@L["MyNotificationPreferencesHint"]" BackHref="/notifications" />
+
+@if (_result is null)
+{
+    <Loading />
+}
+else if (!_result.Ok)
+{
+    <ApiError Status="_result.Status" Message="@_result.Message" OnRetry="LoadAsync" />
+}
+else
+{
+    <div class="row g-3">
+        <div class="col-lg-4">
+            <div class="card h-100">
+                <div class="card-header fw-semibold"><i class="bi bi-sliders me-2" aria-hidden="true"></i>@L["Delivery"]</div>
+                <div class="card-body">
+                    <div class="form-check form-switch mb-3">
+                        <input class="form-check-input" type="checkbox" id="p-email" @bind="_emailNotifications" />
+                        <label class="form-check-label" for="p-email">@L["EmailMe"]</label>
+                        <div class="form-text">@string.Format(L["EmailMeHint"], _result.Value!.Email ?? "—")</div>
+                    </div>
+                    <FieldLabel For="p-lang" Text="@L["PreferredLanguage"]" Help="@L["PreferredLanguageHint"]" />
+                    <select id="p-lang" class="form-select" @bind="_language">
+                        <option value="">@L["PreferredLanguage.Default"]</option>
+                        <option value="en">@L["English"]</option>
+                        <option value="ar">@L["Arabic"]</option>
+                    </select>
+                    <p class="small text-body-secondary mt-3 mb-0">@L["OptionalEventsHint"]</p>
+                </div>
+            </div>
+        </div>
+        <div class="col-lg-8">
+            <div class="card table-card">
+                <div class="table-responsive">
+                    <table class="table align-middle mb-0">
+                        <thead>
+                            <tr>
+                                <th>@L["Event"]</th>
+                                <th class="text-center" style="width: 7rem">@L["Channel.InApp"]</th>
+                                <th class="text-center" style="width: 7rem">@L["Channel.Email"]</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var group in _result.Value!.Events.GroupBy(e => e.Category))
+                            {
+                                <tr class="table-light"><td colspan="3" class="small fw-semibold text-body-secondary">@L[$"NotificationCategory.{group.Key}"]</td></tr>
+                                @foreach (var e in group)
+                                {
+                                    var p = _prefs[e.EventKey];
+                                    <tr>
+                                        <td>
+                                            @L[$"NotificationEvent.{e.EventKey}"]
+                                            @if (!e.Optional) { <i class="bi bi-lock ms-1 text-body-secondary" title="@L["MandatoryEvent"]" aria-label="@L["MandatoryEvent"]"></i> }
+                                        </td>
+                                        <td class="text-center">
+                                            @if (e.InAppAvailable) { <input type="checkbox" class="form-check-input" checked="@(e.Optional ? p.InApp : true)" disabled="@(!e.Optional)" @onchange="v => p.InApp = v.Value is true" aria-label="@L["Channel.InApp"]" /> }
+                                            else { <span class="text-body-secondary">—</span> }
+                                        </td>
+                                        <td class="text-center">
+                                            @if (e.EmailAvailable) { <input type="checkbox" class="form-check-input" checked="@(e.Optional ? p.Email : true)" disabled="@(!e.Optional || !_emailNotifications)" @onchange="v => p.Email = v.Value is true" aria-label="@L["Channel.Email"]" /> }
+                                            else { <span class="text-body-secondary">—</span> }
+                                        </td>
+                                    </tr>
+                                }
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+        <div class="col-12">
+            @if (_error is not null) { <div class="alert alert-danger py-2">@_error</div> }
+            <button type="button" class="btn btn-primary" @onclick="SaveAsync" disabled="@_busy">
+                @if (_busy) { <span class="spinner-border spinner-border-sm me-2" role="status" aria-hidden="true"></span> }
+                else { <i class="bi bi-check-lg me-1" aria-hidden="true"></i> }
+                @L["Save"]
+            </button>
+        </div>
+    </div>
+}
+
+@code {
+    private ApiResult<MyNotificationPreferencesDto>? _result;
+    private readonly Dictionary<string, Pref> _prefs = new(StringComparer.OrdinalIgnoreCase);
+    private bool _emailNotifications, _busy;
+    private string _language = "";
+    private string? _error;
+
+    protected override Task OnInitializedAsync() => LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        _result = await Api.GetMyNotificationPreferencesAsync();
+        if (_result.Ok) Apply(_result.Value!);
+    }
+
+    private void Apply(MyNotificationPreferencesDto dto)
+    {
+        _emailNotifications = dto.EmailNotifications;
+        _language = dto.PreferredLanguage ?? "";
+        _prefs.Clear();
+        foreach (var e in dto.Events) _prefs[e.EventKey] = new Pref { InApp = e.InApp, Email = e.Email };
+    }
+
+    private async Task SaveAsync()
+    {
+        _busy = true; _error = null;
+        var events = _result!.Value!.Events.Where(e => e.Optional)
+            .Select(e => new MyNotificationPreferenceItem(e.EventKey, _prefs[e.EventKey].InApp, _prefs[e.EventKey].Email)).ToList();
+        var r = await Api.SaveMyNotificationPreferencesAsync(new UpdateMyNotificationPreferencesRequest(_emailNotifications, _language.Length == 0 ? null : _language, events));
+        _busy = false;
+        if (!r.Ok) { _error = r.Message; return; }
+        _result = r;
+        Apply(r.Value!);
+        Toasts.Success(L["PreferencesSaved"]);
+    }
+
+    private sealed class Pref { public bool InApp { get; set; } public bool Email { get; set; } }
+}

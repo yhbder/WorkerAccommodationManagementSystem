@@ -2,7 +2,8 @@
 @attribute [Authorize(Policy = "Setup.View")]
 @inject IStringLocalizer<SharedResource> L
 
-@* Landing page of the Setup area: the four sections and their management screens. *@
+@* Landing page of the Setup area: the sections and their management screens. A screen with its own permission
+   (e-mail account, notifications) is listed only for users who hold it. *@
 <PageHeader Title="@L["Setup"]" Subtitle="@L["SetupSubtitle"]" />
 
 <div class="row g-3">
@@ -14,17 +15,29 @@
                 <div class="list-group list-group-flush">
                     @foreach (var screen in section.Screens)
                     {
-                        <a class="list-group-item list-group-item-action d-flex align-items-center gap-3" href="@screen.Href">
-                            <i class="bi @screen.Icon fs-5 text-body-secondary" aria-hidden="true"></i>
-                            <div class="flex-grow-1">
-                                <div class="fw-semibold">@L[screen.TitleKey]</div>
-                                @if (screen.HintKey is not null) { <div class="small text-body-secondary">@L[screen.HintKey]</div> }
-                            </div>
-                            <i class="bi bi-chevron-right flip-rtl text-body-secondary" aria-hidden="true"></i>
-                        </a>
+                        if (screen.Policy is null)
+                        {
+                            @ScreenLink(screen)
+                        }
+                        else
+                        {
+                            <AuthorizeView Policy="@screen.Policy"><Authorized>@ScreenLink(screen)</Authorized></AuthorizeView>
+                        }
                     }
                 </div>
             </div>
         </div>
     }
 </div>
+
+@code {
+    private RenderFragment<SetupScreen> ScreenLink => screen =>
+        @<a class="list-group-item list-group-item-action d-flex align-items-center gap-3" href="@screen.Href">
+            <i class="bi @screen.Icon fs-5 text-body-secondary" aria-hidden="true"></i>
+            <div class="flex-grow-1">
+                <div class="fw-semibold">@L[screen.TitleKey]</div>
+                @if (screen.HintKey is not null) { <div class="small text-body-secondary">@L[screen.HintKey]</div> }
+            </div>
+            <i class="bi bi-chevron-right flip-rtl text-body-secondary" aria-hidden="true"></i>
+        </a>;
+}
