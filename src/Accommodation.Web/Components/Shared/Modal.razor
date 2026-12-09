@@ -3,7 +3,7 @@
 @* Bootstrap-styled modal driven by Blazor state (no JS plugin), so forms inside it re-render normally. *@
 @if (Open)
 {
-    <div class="modal fade show d-block" tabindex="-1" role="dialog" aria-modal="true" aria-labelledby="@_titleId" @onkeydown="OnKeyDown">
+    <div class="modal fade show d-block" tabindex="-1" role="dialog" aria-modal="true" aria-labelledby="@_titleId" style="@ZIndex(1055)" @onkeydown="OnKeyDown" @onkeydown:stopPropagation>
         <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable @Size">
             <div class="modal-content">
                 <div class="modal-header">
@@ -18,7 +18,7 @@
             </div>
         </div>
     </div>
-    <div class="modal-backdrop fade show" @onclick="CloseAsync"></div>
+    <div class="modal-backdrop fade show" style="@ZIndex(1050)" @onclick="CloseAsync"></div>
 }
 
 @code {
@@ -26,10 +26,14 @@
     [Parameter] public EventCallback<bool> OpenChanged { get; set; }
     [Parameter] public string? Title { get; set; }
     [Parameter] public string Size { get; set; } = "";
+    /// <summary>0 for a dialog over the page; 1, 2 … for a dialog opened above another dialog (each level sits above the previous one).</summary>
+    [Parameter] public int Level { get; set; }
     [Parameter] public RenderFragment? ChildContent { get; set; }
     [Parameter] public RenderFragment? Footer { get; set; }
 
     private readonly string _titleId = $"modal-{Guid.NewGuid():N}";
+
+    private string ZIndex(int baseIndex) => $"z-index: {baseIndex + Level * 20};";
 
     private Task CloseAsync() => OpenChanged.InvokeAsync(false);
 

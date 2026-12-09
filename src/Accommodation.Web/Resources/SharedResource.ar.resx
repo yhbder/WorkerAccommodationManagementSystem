@@ -1060,7 +1060,7 @@
   <data name="AddressLine" xml:space="preserve"><value>العنوان (كما يظهر في خرائط Google)</value></data>
   <data name="AddressCardHint" xml:space="preserve"><value>اختر مكانًا من البحث أو انقر على الخريطة أو اسحب الدبوس؛ يُحفظ العنوان والإحداثيات مع السجل. يُكتب العنوان المختصر على حدة.</value></data>
   <data name="SearchPlace" xml:space="preserve"><value>ابحث عن مكان أو عنوان</value></data>
-  <data name="ShortAddress" xml:space="preserve"><value>العنوان المختصر (العنوان الوطني)</value></data>
+  <data name="ShortAddress" xml:space="preserve"><value>العنوان المختصر</value></data>
   <data name="ShortAddressHint" xml:space="preserve"><value>4 أحرف و4 أرقام، مثل RRRD2929</value></data>
   <data name="Latitude" xml:space="preserve"><value>خط العرض</value></data>
   <data name="Longitude" xml:space="preserve"><value>خط الطول</value></data>
@@ -1084,4 +1084,19 @@
   <data name="FinishContactFirst" xml:space="preserve"><value>أكمل جهة الاتصال الجاري تعديلها أو ألغِها قبل الحفظ.</value></data>
   <data name="OtherContacts" xml:space="preserve"><value>+{0} أخرى</value></data>
   <data name="Entity.EmployerContact" xml:space="preserve"><value>جهة اتصال صاحب العمل</value></data>
+  <data name="ContactPerson" xml:space="preserve"><value>جهة الاتصال</value></data>
+  <data name="FullNameArabic" xml:space="preserve"><value>الاسم الكامل (بالعربية)</value></data>
+  <data name="JobTitleArabic" xml:space="preserve"><value>المسمى الوظيفي (بالعربية)</value></data>
+  <data name="BuildingNumber" xml:space="preserve"><value>رقم المبنى</value></data>
+  <data name="Street" xml:space="preserve"><value>الشارع</value></data>
+  <data name="District" xml:space="preserve"><value>الحي</value></data>
+  <data name="City" xml:space="preserve"><value>المدينة</value></data>
+  <data name="Region" xml:space="preserve"><value>المنطقة</value></data>
+  <data name="Country" xml:space="preserve"><value>الدولة</value></data>
+  <data name="PostalCode" xml:space="preserve"><value>الرمز البريدي</value></data>
+  <data name="AdditionalNumber" xml:space="preserve"><value>الرقم الإضافي</value></data>
+  <data name="PickOnMap" xml:space="preserve"><value>تحديد على الخريطة</value></data>
+  <data name="UseMyLocation" xml:space="preserve"><value>استخدام موقعي</value></data>
+  <data name="LocationUnavailable" xml:space="preserve"><value>موقعك غير متاح: اسمح بالوصول إلى الموقع في المتصفح وحاول مرة أخرى، أو حدد المكان على الخريطة.</value></data>
+  <data name="OK" xml:space="preserve"><value>موافق</value></data>
 </root>

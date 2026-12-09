@@ -332,7 +332,7 @@ else
         _error = null;
         if (_kind is Kind.Site or Kind.Building or Kind.Room or Kind.Bed && string.IsNullOrWhiteSpace(Form.Code)) { _error = ValidationText.Required; return; }
         if (_kind is Kind.Site or Kind.Building && string.IsNullOrWhiteSpace(Form.Name)) { _error = ValidationText.Required; return; }
-        if (_kind is Kind.Building && !Form.Address.IsValid) { _error = Form.Address.IsShortAddressValid ? AddressMessages.CoordinatesInvalid : AddressMessages.ShortAddressInvalid; return; }
+        if (_kind is Kind.Building && Form.Address.FirstError is { } addressError) { _error = addressError; return; }
         _busy = true;
         ApiResult<Unit>? outcome = null;
         string? message = null;

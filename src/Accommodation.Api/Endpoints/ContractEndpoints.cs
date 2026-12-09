@@ -294,7 +294,7 @@ public static class ContractEndpoints
         if (primary is not null)
         {
             e.ContactName = primary.FullName;
-            e.ContactPhone = primary.Mobile;
+            e.ContactPhone = primary.Mobile ?? primary.Phone;
             e.ContactEmail = primary.Email;
         }
         else
@@ -328,8 +328,15 @@ public static class ContractEndpoints
             var field = $"Contacts[{i}]";
             var name = r.FullName?.Trim() ?? "";
             if (name.Length is 0 or > 200) throw ApiProblemException.Validation($"{field}.FullName", "The contact's full name is required (at most 200 characters).");
+            var nameAr = string.IsNullOrWhiteSpace(r.FullNameAr) ? null : r.FullNameAr.Trim();
+            if (nameAr is { Length: > 200 }) throw ApiProblemException.Validation($"{field}.FullNameAr", "The Arabic name must be at most 200 characters.");
             var title = string.IsNullOrWhiteSpace(r.JobTitle) ? null : r.JobTitle.Trim();
             if (title is { Length: > 100 }) throw ApiProblemException.Validation($"{field}.JobTitle", "The job title must be at most 100 characters.");
+            var titleAr = string.IsNullOrWhiteSpace(r.JobTitleAr) ? null : r.JobTitleAr.Trim();
+            if (titleAr is { Length: > 100 }) throw ApiProblemException.Validation($"{field}.JobTitleAr", "The Arabic job title must be at most 100 characters.");
+            var phone = string.IsNullOrWhiteSpace(r.Phone) ? null : r.Phone.Trim();
+            if (phone is { Length: > AddressRules.PhoneMaxLength } || !AddressRules.IsValidPhone(phone))
+                throw ApiProblemException.Validation($"{field}.Phone", "Enter a Saudi phone number (01x xxx xxxx or +966 1x xxx xxxx) or an international number starting with +.");
             var mobile = string.IsNullOrWhiteSpace(r.Mobile) ? null : r.Mobile.Trim();
             if (mobile is { Length: > AddressRules.MobileMaxLength } || !AddressRules.IsValidMobile(mobile))
                 throw ApiProblemException.Validation($"{field}.Mobile", "Enter a Saudi mobile number (05x xxx xxxx or +966 5x xxx xxxx) or an international number starting with +.");
@@ -345,7 +352,10 @@ public static class ContractEndpoints
                 db.EmployerContacts.Add(contact);
             }
             contact.FullName = name;
+            contact.FullNameAr = nameAr;
             contact.JobTitle = title;
+            contact.JobTitleAr = titleAr;
+            contact.Phone = phone;
             contact.Mobile = mobile;
             contact.Email = email;
             AddressValidation.Apply(contact.Address, r.Address ?? AddressDto.Empty, $"{field}.Address");

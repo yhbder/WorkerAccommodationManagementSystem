@@ -97,10 +97,46 @@ public sealed class AddressAndContactTests(ApiFactory factory)
         Assert.Equal("Address.Longitude", await RejectedAsync(new AddressDto(Latitude: 26, Longitude: 181)));
         Assert.Equal("Address.Latitude", await RejectedAsync(new AddressDto(Latitude: 26)));                      // half a pin
         Assert.Equal("Address.Line", await RejectedAsync(new AddressDto(Line: new string('x', 501))));
+        Assert.Equal("Address.BuildingNumber", await RejectedAsync(new AddressDto(BuildingNumber: "665")));         // 4 digits
+        Assert.Equal("Address.PostalCode", await RejectedAsync(new AddressDto(PostalCode: "2321")));                // 5 digits
+        Assert.Equal("Address.AdditionalNumber", await RejectedAsync(new AddressDto(AdditionalNumber: "33A7")));
+        Assert.Equal("Address.Street", await RejectedAsync(new AddressDto(Street: new string('s', 201))));
 
         Assert.True(AddressRules.IsValidShortAddress("rrrd2929"));
         Assert.False(AddressRules.IsValidShortAddress("RRRD 2929"));
         Assert.True(AddressRules.IsValidShortAddress(null));
+
+        // The one-line address is composed from the National Address parts in order when the client sends none.
+        Assert.Equal("6658 King Fahad Road, Ash Sharafiyah, Jeddah 23213 – 3327, Makkah Province, Saudi Arabia",
+            AddressRules.Compose("6658", "King Fahad Road", "Ash Sharafiyah", "Jeddah", "Makkah Province", "Saudi Arabia", "23213", "3327"));
+        Assert.Equal("Jeddah, Saudi Arabia", AddressRules.Compose(null, null, null, "Jeddah", null, "Saudi Arabia", null, null));
+        Assert.Null(AddressRules.Compose(null, " ", null, null, null, null, null, null));
+    }
+
+    [Fact]
+    public async Task National_address_parts_are_saved_and_compose_the_address_line()
+    {
+        var faisal = await factory.AsAsync(TestUsers.Faisal);
+        var siteId = (await faisal.GetAsync<List<SiteDetailDto>>("api/estate/sites"))[0].Id;
+        var parts = new AddressDto(ShortAddress: "RRRD2929", BuildingNumber: "6658", Street: "King Fahad Road", District: "Ash Sharafiyah", City: "Jeddah",
+            Region: "Makkah Province", Country: "Saudi Arabia", PostalCode: "23213", AdditionalNumber: "3327");
+
+        using var created = await faisal.PostAsync("api/estate/buildings", new SaveBuildingRequest(siteId, $"AP{Suffix()}", "Parts building", Address: parts), Guid.NewGuid().ToString());
+        var building = (await created.ReadAsync<EstateBuildingDto>()).Building;
+        var saved = building.Address!;
+        Assert.Equal("6658 King Fahad Road, Ash Sharafiyah, Jeddah 23213 – 3327, Makkah Province, Saudi Arabia", saved.Line);   // composed by the API
+        Assert.Equal(parts with { Line = saved.Line }, saved);
+        Assert.True(saved.HasParts);
+        Assert.Equal(saved.Line, saved.Display);
+
+        // A pin picked on the map keeps Google's own line instead of the composed one.
+        var picked = parts with { Line = "King Fahd Rd, Ash Sharafiyah, Jeddah 23213, Saudi Arabia", Latitude = 21.54, Longitude = 39.17, PlaceId = "ChIJtest-jeddah" };
+        using var updated = await faisal.PutAsJsonAsync($"api/estate/buildings/{building.Id}", new SaveBuildingRequest(siteId, building.Code, building.Name, Address: picked), ApiTestClient.Json);
+        Assert.Equal(picked, (await updated.ReadAsync<EstateBuildingDto>()).Building.Address);
+
+        var admin = await factory.AsAsync(TestUsers.Admin);
+        using var deleted = await admin.DeleteAsync($"api/estate/buildings/{building.Id}");
+        Assert.Equal(HttpStatusCode.NoContent, deleted.StatusCode);
     }
 
     [Fact]
@@ -110,7 +146,8 @@ public sealed class AddressAndContactTests(ApiFactory factory)
         var code = $"AC{Suffix()}";
         var contacts = new List<SaveEmployerContactRequest>
         {
-            new(null, "Hassan Ali", "Camp liaison", "+966 50 123 4567", "hassan@contacts.example", new AddressDto("Office 12, Al Khobar", "KHBR1234", 26.28, 50.21), IsPrimary: true),
+            new(null, "Hassan Ali", "Camp liaison", "+966 50 123 4567", "hassan@contacts.example", new AddressDto("Office 12, Al Khobar", "KHBR1234", 26.28, 50.21), IsPrimary: true,
+                FullNameAr: "حسن علي", JobTitleAr: "منسق السكن", Phone: "+966 13 800 0000"),
             new(null, "Sara Noor", "Accountant", "0551234567", "sara@contacts.example")
         };
         var employer = await CreateEmployerAsync(admin, new SaveEmployerRequest(code, "Contacts & Address Ltd", "ignored", "ignored", "ignored@example", Dammam, contacts));
@@ -121,6 +158,9 @@ public sealed class AddressAndContactTests(ApiFactory factory)
         Assert.Equal("Hassan Ali", primary.FullName);
         Assert.Equal("+966 50 123 4567", primary.Mobile);                       // stored as typed
         Assert.Equal("KHBR1234", primary.Address.ShortAddress);
+        Assert.Equal("حسن علي", primary.FullNameAr);
+        Assert.Equal("منسق السكن", primary.JobTitleAr);
+        Assert.Equal("+966 13 800 0000", primary.Phone);
         Assert.Equal(primary, employer.PrimaryContact);
         Assert.Equal(primary.Id, employer.Contacts[0].Id);                      // primary first
         // Legacy columns mirror the primary contact, not the three values sent in the request.
@@ -255,12 +295,22 @@ public sealed class AddressAndContactTests(ApiFactory factory)
         Assert.Equal("Contacts[0].Address.ShortAddress", (await RejectedAsync(new(null, "Bad Short", Address: new AddressDto(ShortAddress: "RR2929")))).Field);
         Assert.Equal("Contacts[0].Address.Latitude", (await RejectedAsync(new(null, "Bad Pin", Address: new AddressDto(Latitude: 91, Longitude: 50)))).Field);
         Assert.Equal("Contacts[0].JobTitle", (await RejectedAsync(new(null, "Long Title", JobTitle: new string('t', 101)))).Field);
+        Assert.Equal("Contacts[0].Phone", (await RejectedAsync(new(null, "Bad Phone", Phone: "12345"))).Field);
+        Assert.Equal("Contacts[0].FullNameAr", (await RejectedAsync(new(null, "Long Arabic", FullNameAr: new string('ع', 201)))).Field);
 
         foreach (var mobile in new[] { "0501234567", "050 123 4567", "+966501234567", "+966 50 123 4567", "00966501234567", "501234567", "+971501234567" })
         {
             var saved = await UpdateEmployerAsync(admin, employer.Id, new SaveEmployerRequest(code, "Validation Co.", Contacts: [new(null, "Mobile Form", Mobile: mobile)]));
             Assert.Equal(mobile, saved.Contacts!.Single().Mobile);
             Assert.Equal(mobile, saved.ContactPhone);
+        }
+
+        // Without a mobile the legacy ContactPhone falls back to the office phone.
+        foreach (var phone in new[] { "0138000000", "013 800 0000", "+966 13 800 0000", "+44 20 7946 0000" })
+        {
+            var saved = await UpdateEmployerAsync(admin, employer.Id, new SaveEmployerRequest(code, "Validation Co.", Contacts: [new(null, "Phone Form", Phone: phone)]));
+            Assert.Equal(phone, saved.Contacts!.Single().Phone);
+            Assert.Equal(phone, saved.ContactPhone);
         }
 
         // Permissions: the employer routes need Contracts.Edit (Faisal has it, the technician does not).

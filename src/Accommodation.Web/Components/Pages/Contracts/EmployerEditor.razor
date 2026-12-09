@@ -51,17 +51,18 @@
                     <div class="list-group-item d-flex flex-wrap align-items-center gap-2 @(ReferenceEquals(c, _editingSource) ? "list-group-item-primary" : "")">
                         <div class="flex-grow-1 min-w-0">
                             <div class="fw-semibold d-flex align-items-center gap-2" dir="auto">
-                                @c.FullName
+                                <span dir="auto">@c.DisplayName</span>
                                 @if (c.IsPrimary) { <span class="badge text-bg-primary"><i class="bi bi-star-fill me-1" aria-hidden="true"></i>@L["Primary"]</span> }
                             </div>
                             <div class="small text-body-secondary">
-                                @if (!string.IsNullOrWhiteSpace(c.JobTitle)) { <span dir="auto">@c.JobTitle</span> }
+                                @if (!string.IsNullOrWhiteSpace(c.DisplayJobTitle)) { <span dir="auto">@c.DisplayJobTitle</span> }
+                                @if (!string.IsNullOrWhiteSpace(c.Phone)) { <span class="ms-2"><i class="bi bi-telephone me-1" aria-hidden="true"></i><span class="ltr">@c.Phone</span></span> }
                                 @if (!string.IsNullOrWhiteSpace(c.Mobile)) { <span class="ms-2"><i class="bi bi-phone me-1" aria-hidden="true"></i><span class="ltr">@c.Mobile</span></span> }
                                 @if (!string.IsNullOrWhiteSpace(c.Email)) { <span class="ms-2"><i class="bi bi-envelope me-1" aria-hidden="true"></i><span class="ltr">@c.Email</span></span> }
                             </div>
                             @if (!c.Address.IsEmpty)
                             {
-                                <div class="small text-body-secondary"><i class="bi bi-geo-alt me-1" aria-hidden="true"></i><AddressText Address="c.Address.ToDto()" Small="true" IconOnly="true" /></div>
+                                <div class="small text-body-secondary"><AddressText Address="c.Address.ToDto()" Small="true" IconOnly="true" /></div>
                             }
                         </div>
                         <div class="btn-group btn-group-sm">
@@ -158,7 +159,7 @@
     {
         _error = null;
         if (_editing is not null) { _error = L["FinishContactFirst"]; return; }
-        if (!Model.Address.IsValid) { _error = Model.Address.IsShortAddressValid ? AddressMessages.CoordinatesInvalid : AddressMessages.ShortAddressInvalid; return; }
+        if (Model.Address.FirstError is { } addressError) { _error = addressError; return; }
         _busy = true;
         var request = new SaveEmployerRequest(Model.Code.Trim(), Model.Name.Trim(), Address: Model.Address.ToDto(), Contacts: _contacts.Select(c => c.ToRequest()).ToList());
         var r = _id is null ? await Api.CreateEmployerAsync(request) : await Api.UpdateEmployerAsync(_id.Value, request);

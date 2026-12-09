@@ -92,7 +92,19 @@ public sealed record EmployerContactDto(
     string? Mobile,
     string? Email,
     AddressDto Address,
-    bool IsPrimary);
+    bool IsPrimary,
+    /// <summary>Name and job title in Arabic, for Arabic letters and the Arabic UI.</summary>
+    string? FullNameAr = null,
+    string? JobTitleAr = null,
+    /// <summary>Office (landline) number.</summary>
+    string? Phone = null)
+{
+    /// <summary>The name for the current UI language: Arabic when available under "ar", else the Latin name.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public string DisplayName => System.Globalization.CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "ar" && !string.IsNullOrWhiteSpace(FullNameAr) ? FullNameAr : FullName;
+    [System.Text.Json.Serialization.JsonIgnore]
+    public string? DisplayJobTitle => System.Globalization.CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "ar" && !string.IsNullOrWhiteSpace(JobTitleAr) ? JobTitleAr : JobTitle;
+}
 
 /// <summary>A contact as the editor sends it: Id null for a new one; a contact missing from the list is removed.</summary>
 public sealed record SaveEmployerContactRequest(
@@ -102,7 +114,10 @@ public sealed record SaveEmployerContactRequest(
     string? Mobile = null,
     string? Email = null,
     AddressDto? Address = null,
-    bool IsPrimary = false);
+    bool IsPrimary = false,
+    string? FullNameAr = null,
+    string? JobTitleAr = null,
+    string? Phone = null);
 
 /// <summary>
 /// Creates or updates an employer. <see cref="Address"/> null leaves the stored address unchanged (an empty address clears it).

@@ -162,3 +162,7 @@ table.quickgrid > tbody > tr:not([aria-rowindex]) { display: none; }
 .address-card legend { font-size: .95rem; }
 .address-search gmp-place-autocomplete { display: block; width: 100%; }
 .address-map { background: var(--bs-tertiary-bg); }
+
+/* address and contact grids: label-left rows like a desktop form */
+.address-grid .col-form-label, .contact-grid .col-form-label { font-weight: 500; line-height: 1.2; }
+.modal .address-card { background: var(--bs-body-bg); }

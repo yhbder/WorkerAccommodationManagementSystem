@@ -21,16 +21,20 @@ public static class Mapping
             b.Rooms.SelectMany(r => r.Beds).Count(x => x.Status == BedStatus.Available),
             b.Rooms.SelectMany(r => r.Beds).Count(x => x.Status == BedStatus.UnderMaintenance),
             b.Rooms.SelectMany(r => r.Beds).Count(x => x.Status == BedStatus.OutOfService),
-            new AddressDto(b.Address.Line, b.Address.ShortAddress, b.Address.Latitude, b.Address.Longitude, b.Address.PlaceId)));
+            new AddressDto(b.Address.Line, b.Address.ShortAddress, b.Address.Latitude, b.Address.Longitude, b.Address.PlaceId,
+                b.Address.BuildingNumber, b.Address.Street, b.Address.District, b.Address.City, b.Address.Region, b.Address.Country, b.Address.PostalCode, b.Address.AdditionalNumber)));
 
     /// <summary>An employer with its contract summary, head count, address and contacts (primary first), translated by EF.</summary>
     public static IQueryable<EmployerDto> ToEmployerDtos(this IQueryable<Employer> employers) =>
         employers.Select(e => new EmployerDto(e.Id, e.Code, e.Name, e.ContractedBeds, e.ContractStart, e.ContractEnd, e.Workers.Count(w => w.IsActive),
             e.ContactName, e.ContactPhone, e.ContactEmail,
-            new AddressDto(e.Address.Line, e.Address.ShortAddress, e.Address.Latitude, e.Address.Longitude, e.Address.PlaceId),
+            new AddressDto(e.Address.Line, e.Address.ShortAddress, e.Address.Latitude, e.Address.Longitude, e.Address.PlaceId,
+                e.Address.BuildingNumber, e.Address.Street, e.Address.District, e.Address.City, e.Address.Region, e.Address.Country, e.Address.PostalCode, e.Address.AdditionalNumber),
             e.Contacts.OrderByDescending(c => c.IsPrimary).ThenBy(c => c.FullName)
                 .Select(c => new EmployerContactDto(c.Id, c.FullName, c.JobTitle, c.Mobile, c.Email,
-                    new AddressDto(c.Address.Line, c.Address.ShortAddress, c.Address.Latitude, c.Address.Longitude, c.Address.PlaceId), c.IsPrimary))
+                    new AddressDto(c.Address.Line, c.Address.ShortAddress, c.Address.Latitude, c.Address.Longitude, c.Address.PlaceId,
+                        c.Address.BuildingNumber, c.Address.Street, c.Address.District, c.Address.City, c.Address.Region, c.Address.Country, c.Address.PostalCode, c.Address.AdditionalNumber),
+                    c.IsPrimary, c.FullNameAr, c.JobTitleAr, c.Phone))
                 .ToList()));
 
     /// <summary>Room state derived from its beds (the room has no state of its own).</summary>

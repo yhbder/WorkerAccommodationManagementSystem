@@ -619,19 +619,27 @@ the same section.
 The Employer editor (from **Setup › Employers** or **Contracts › New employer / pencil**) has three parts: the code and
 name, the **Address** card and the **Contacts** list.
 
-1. **Address card.** When IT has configured the Google Maps key, type a place or street in **Search for a place or
-   address** and pick a result: the pin moves there and the **Address (as shown on Google Maps)**, **Latitude** and
-   **Longitude** fill in. Drag the pin (or click the map) to the exact entrance; the address line follows the pin.
-   The **Short Address (National Address)** is a separate field: type the employer's 4 letters + 4 digits (e.g.
-   `RRRD2929`); the map never changes it, and a wrong pattern is refused ("The Short Address is 4 letters followed by
-   4 digits"). **Open in Google Maps** opens the saved pin in a new tab; **Clear address** empties the card. Without a
-   Maps key the card says "Google Maps is not configured on this server" and the same fields are typed by hand.
-2. **Contacts.** **New contact** opens a contact card: **Full name** (required), **Job title**, **Mobile** (Saudi numbers
-   as you write them, `05x xxx xxxx` or `+966 5x xxx xxxx`, or an international number starting with `+`), **E-mail**,
-   the **Primary contact** switch and the contact's own address card. **Done** puts the contact in the list (nothing is
-   saved yet); the pencil edits it, the bin removes it, the star makes it the primary contact.
+1. **Address card.** The address is laid out like the Saudi National Address: **Building No.** (4 digits), **Street**,
+   **District**, **Country** (Saudi Arabia is offered first), **City** and **Region** (pick from the list or type),
+   **Postal Code** (5 digits), **Additional No.** (4 digits), the **Short Address** (4 letters + 4 digits, e.g.
+   `RRRD2929`; a wrong pattern is refused: "The Short Address is 4 letters followed by 4 digits") and the pin's
+   **Latitude** / **Longitude**. Under the fields: **Pick on map** opens a map dialog when IT has configured the Google
+   Maps key: type a place or street in the search box and pick a result, or click / drag the pin to the exact
+   entrance, then **OK**: the coordinates fill in and the parts Google knows (street, district, city, region, postal
+   code) are filled where they were empty; the Short Address and Additional No. are never changed by the map.
+   **Use my location** takes the position of the computer or phone you are on (the browser asks once for permission).
+   **Open in Google Maps** opens the saved pin in a new tab; **Clear address** empties the card. Without a Maps key
+   the **Pick on map** button is greyed with the hint "Google Maps is not configured on this server" and everything
+   is typed by hand.
+2. **Contacts.** **New contact** opens the **Contact person** dialog: **Full name** (required) and **Job title**, the
+   same two in Arabic (shown instead of the English ones when the screen is in Arabic), **E-mail**, **Phone** (the
+   office number, `01x xxx xxxx` or `+966 11 000 0000`), **Mobile** (Saudi numbers as you write them, `05x xxx xxxx`
+   or `+966 5x xxx xxxx`, or an international number starting with `+`), the **Primary contact** box and the contact's
+   optional address (same layout as above). **OK** puts the contact in the list (nothing is saved yet), **Cancel**
+   drops the changes; in the list the pencil edits a contact, the bin removes it, the star makes it the primary contact.
 3. Exactly one contact is **Primary** (badge). Switching the star or the switch to another contact clears the previous
-   one; the first contact added is primary by default. The primary contact's name, mobile and e-mail are what reports
+   one; the first contact added is primary by default. The primary contact's name, mobile (or office phone when there is
+no mobile) and e-mail are what reports
    and the "Contract … ends in n days" e-mails use as the employer's contact details.
 4. **Save** stores the employer, its address and all its contacts together. The **Contracts** page shows the primary
    contact under the employer name, and the **Buildings** detail page shows a building's address the same way (the

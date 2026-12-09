@@ -262,11 +262,12 @@ The app listens on `https://localhost:7301` and calls the API at `Api:BaseUrl`
 `Microsoft.Web.LibraryManager.Build` package on build (not committed). Sign in with a seeded account;
 administrators get the MFA step (any 6-digit code in this phase).
 
-**Google Maps (optional).** The address card on the Building and Employer forms loads the Maps JavaScript
-API with a browser key from `GoogleMaps:ApiKey`. The repo keeps the key empty; for development put it in the
+**Google Maps (optional).** The address card on the Building, Employer and Contact person forms loads the Maps
+JavaScript API with a browser key from `GoogleMaps:ApiKey` when the office clicks **Pick on map**. The repo keeps the key empty; for development put it in the
 web project's user secrets (id `accommodation-web-dev`), on a server set `GoogleMaps__ApiKey`. Enable the
 Maps JavaScript API, Places API and Geocoding API on the key and restrict it to the office app's HTTP
-referrers. Without a key the card says so and the address, Short Address and coordinates are typed by hand.
+referrers. Without a key the **Pick on map** button is disabled with a hint and the National Address parts, Short Address and
+coordinates are typed by hand (**Use my location** still works through the browser's own geolocation).
 
 ```bash
 dotnet user-secrets set GoogleMaps:ApiKey "<browser key>" --project src/Accommodation.Web

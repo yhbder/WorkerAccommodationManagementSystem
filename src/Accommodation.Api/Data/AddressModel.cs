@@ -19,7 +19,10 @@ public static class AddressModel
         b.Entity<EmployerContact>(e =>
         {
             e.Property(x => x.FullName).HasMaxLength(200);
+            e.Property(x => x.FullNameAr).HasMaxLength(200);
             e.Property(x => x.JobTitle).HasMaxLength(100);
+            e.Property(x => x.JobTitleAr).HasMaxLength(100);
+            e.Property(x => x.Phone).HasMaxLength(AddressRules.PhoneMaxLength);
             e.Property(x => x.Mobile).HasMaxLength(AddressRules.MobileMaxLength);
             e.Property(x => x.Email).HasMaxLength(200);
             e.OwnsAddress(x => x.Address);
@@ -30,7 +33,7 @@ public static class AddressModel
     }
 
     /// <summary>
-    /// The address shares the owner's table (AddressLine, ShortAddress, Latitude, Longitude, PlaceId). It is required so
+    /// The address shares the owner's table (AddressLine, ShortAddress, Latitude, Longitude, PlaceId and the National Address parts). It is required so
     /// EF always materialises it, even when every column is null; the fields themselves are optional.
     /// </summary>
     private static void OwnsAddress<T>(this Microsoft.EntityFrameworkCore.Metadata.Builders.EntityTypeBuilder<T> e, System.Linq.Expressions.Expression<Func<T, Address?>> navigation) where T : class
@@ -42,6 +45,14 @@ public static class AddressModel
             a.Property(x => x.Latitude).HasColumnName("Latitude");
             a.Property(x => x.Longitude).HasColumnName("Longitude");
             a.Property(x => x.PlaceId).HasColumnName("PlaceId").HasMaxLength(AddressRules.PlaceIdMaxLength);
+            a.Property(x => x.BuildingNumber).HasColumnName("BuildingNumber").HasMaxLength(AddressRules.NumberMaxLength);
+            a.Property(x => x.Street).HasColumnName("Street").HasMaxLength(AddressRules.StreetMaxLength);
+            a.Property(x => x.District).HasColumnName("District").HasMaxLength(AddressRules.DistrictMaxLength);
+            a.Property(x => x.City).HasColumnName("City").HasMaxLength(AddressRules.CityMaxLength);
+            a.Property(x => x.Region).HasColumnName("Region").HasMaxLength(AddressRules.RegionMaxLength);
+            a.Property(x => x.Country).HasColumnName("Country").HasMaxLength(AddressRules.CountryMaxLength);
+            a.Property(x => x.PostalCode).HasColumnName("PostalCode").HasMaxLength(AddressRules.NumberMaxLength);
+            a.Property(x => x.AdditionalNumber).HasColumnName("AdditionalNumber").HasMaxLength(AddressRules.NumberMaxLength);
             a.Ignore(x => x.IsEmpty);
         });
         e.Navigation(navigation).IsRequired();

@@ -16,7 +16,7 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261208210522_AddLocalizationResources";
+    public override string LastMigrationId => "20261209071626_AddNationalAddressPartsAndContactPhones";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -767,10 +767,18 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                     .HasMaxLength(200)
                     .HasColumnType("nvarchar(200)");
 
+                b.Property<string>("FullNameAr")
+                    .HasMaxLength(200)
+                    .HasColumnType("nvarchar(200)");
+
                 b.Property<bool>("IsPrimary")
                     .HasColumnType("bit");
 
                 b.Property<string>("JobTitle")
+                    .HasMaxLength(100)
+                    .HasColumnType("nvarchar(100)");
+
+                b.Property<string>("JobTitleAr")
                     .HasMaxLength(100)
                     .HasColumnType("nvarchar(100)");
 
@@ -783,6 +791,10 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
 
                 b.Property<DateTime?>("ModifiedOnUtc")
                     .HasColumnType("datetime2");
+
+                b.Property<string>("Phone")
+                    .HasMaxLength(30)
+                    .HasColumnType("nvarchar(30)");
 
                 b.HasKey("Id");
 
@@ -2413,6 +2425,31 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                         b1.Property<Guid>("BuildingId")
                             .HasColumnType("uniqueidentifier");
 
+                        b1.Property<string>("AdditionalNumber")
+                            .HasMaxLength(10)
+                            .HasColumnType("nvarchar(10)")
+                            .HasColumnName("AdditionalNumber");
+
+                        b1.Property<string>("BuildingNumber")
+                            .HasMaxLength(10)
+                            .HasColumnType("nvarchar(10)")
+                            .HasColumnName("BuildingNumber");
+
+                        b1.Property<string>("City")
+                            .HasMaxLength(100)
+                            .HasColumnType("nvarchar(100)")
+                            .HasColumnName("City");
+
+                        b1.Property<string>("Country")
+                            .HasMaxLength(100)
+                            .HasColumnType("nvarchar(100)")
+                            .HasColumnName("Country");
+
+                        b1.Property<string>("District")
+                            .HasMaxLength(200)
+                            .HasColumnType("nvarchar(200)")
+                            .HasColumnName("District");
+
                         b1.Property<double?>("Latitude")
                             .HasColumnType("float")
                             .HasColumnName("Latitude");
@@ -2431,10 +2468,25 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                             .HasColumnType("nvarchar(200)")
                             .HasColumnName("PlaceId");
 
+                        b1.Property<string>("PostalCode")
+                            .HasMaxLength(10)
+                            .HasColumnType("nvarchar(10)")
+                            .HasColumnName("PostalCode");
+
+                        b1.Property<string>("Region")
+                            .HasMaxLength(100)
+                            .HasColumnType("nvarchar(100)")
+                            .HasColumnName("Region");
+
                         b1.Property<string>("ShortAddress")
                             .HasMaxLength(8)
                             .HasColumnType("nvarchar(8)")
                             .HasColumnName("ShortAddress");
+
+                        b1.Property<string>("Street")
+                            .HasMaxLength(200)
+                            .HasColumnType("nvarchar(200)")
+                            .HasColumnName("Street");
 
                         b1.HasKey("BuildingId");
 
@@ -2495,6 +2547,31 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                         b1.Property<Guid>("EmployerId")
                             .HasColumnType("uniqueidentifier");
 
+                        b1.Property<string>("AdditionalNumber")
+                            .HasMaxLength(10)
+                            .HasColumnType("nvarchar(10)")
+                            .HasColumnName("AdditionalNumber");
+
+                        b1.Property<string>("BuildingNumber")
+                            .HasMaxLength(10)
+                            .HasColumnType("nvarchar(10)")
+                            .HasColumnName("BuildingNumber");
+
+                        b1.Property<string>("City")
+                            .HasMaxLength(100)
+                            .HasColumnType("nvarchar(100)")
+                            .HasColumnName("City");
+
+                        b1.Property<string>("Country")
+                            .HasMaxLength(100)
+                            .HasColumnType("nvarchar(100)")
+                            .HasColumnName("Country");
+
+                        b1.Property<string>("District")
+                            .HasMaxLength(200)
+                            .HasColumnType("nvarchar(200)")
+                            .HasColumnName("District");
+
                         b1.Property<double?>("Latitude")
                             .HasColumnType("float")
                             .HasColumnName("Latitude");
@@ -2513,10 +2590,25 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                             .HasColumnType("nvarchar(200)")
                             .HasColumnName("PlaceId");
 
+                        b1.Property<string>("PostalCode")
+                            .HasMaxLength(10)
+                            .HasColumnType("nvarchar(10)")
+                            .HasColumnName("PostalCode");
+
+                        b1.Property<string>("Region")
+                            .HasMaxLength(100)
+                            .HasColumnType("nvarchar(100)")
+                            .HasColumnName("Region");
+
                         b1.Property<string>("ShortAddress")
                             .HasMaxLength(8)
                             .HasColumnType("nvarchar(8)")
                             .HasColumnName("ShortAddress");
+
+                        b1.Property<string>("Street")
+                            .HasMaxLength(200)
+                            .HasColumnType("nvarchar(200)")
+                            .HasColumnName("Street");
 
                         b1.HasKey("EmployerId");
 
@@ -2543,6 +2635,31 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                         b1.Property<Guid>("EmployerContactId")
                             .HasColumnType("uniqueidentifier");
 
+                        b1.Property<string>("AdditionalNumber")
+                            .HasMaxLength(10)
+                            .HasColumnType("nvarchar(10)")
+                            .HasColumnName("AdditionalNumber");
+
+                        b1.Property<string>("BuildingNumber")
+                            .HasMaxLength(10)
+                            .HasColumnType("nvarchar(10)")
+                            .HasColumnName("BuildingNumber");
+
+                        b1.Property<string>("City")
+                            .HasMaxLength(100)
+                            .HasColumnType("nvarchar(100)")
+                            .HasColumnName("City");
+
+                        b1.Property<string>("Country")
+                            .HasMaxLength(100)
+                            .HasColumnType("nvarchar(100)")
+                            .HasColumnName("Country");
+
+                        b1.Property<string>("District")
+                            .HasMaxLength(200)
+                            .HasColumnType("nvarchar(200)")
+                            .HasColumnName("District");
+
                         b1.Property<double?>("Latitude")
                             .HasColumnType("float")
                             .HasColumnName("Latitude");
@@ -2561,10 +2678,25 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                             .HasColumnType("nvarchar(200)")
                             .HasColumnName("PlaceId");
 
+                        b1.Property<string>("PostalCode")
+                            .HasMaxLength(10)
+                            .HasColumnType("nvarchar(10)")
+                            .HasColumnName("PostalCode");
+
+                        b1.Property<string>("Region")
+                            .HasMaxLength(100)
+                            .HasColumnType("nvarchar(100)")
+                            .HasColumnName("Region");
+
                         b1.Property<string>("ShortAddress")
                             .HasMaxLength(8)
                             .HasColumnType("nvarchar(8)")
                             .HasColumnName("ShortAddress");
+
+                        b1.Property<string>("Street")
+                            .HasMaxLength(200)
+                            .HasColumnType("nvarchar(200)")
+                            .HasColumnName("Street");
 
                         b1.HasKey("EmployerContactId");
 

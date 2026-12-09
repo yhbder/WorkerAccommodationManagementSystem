@@ -1060,7 +1060,7 @@
   <data name="AddressLine" xml:space="preserve"><value>Address (as shown on Google Maps)</value></data>
   <data name="AddressCardHint" xml:space="preserve"><value>Pick a place from the search, click the map or drag the pin; the address and the coordinates are saved with the record. The Short Address is typed separately.</value></data>
   <data name="SearchPlace" xml:space="preserve"><value>Search for a place or address</value></data>
-  <data name="ShortAddress" xml:space="preserve"><value>Short Address (National Address)</value></data>
+  <data name="ShortAddress" xml:space="preserve"><value>Short Address</value></data>
   <data name="ShortAddressHint" xml:space="preserve"><value>4 letters and 4 digits, e.g. RRRD2929</value></data>
   <data name="Latitude" xml:space="preserve"><value>Latitude</value></data>
   <data name="Longitude" xml:space="preserve"><value>Longitude</value></data>
@@ -1084,4 +1084,19 @@
   <data name="FinishContactFirst" xml:space="preserve"><value>Finish or cancel the contact being edited before saving.</value></data>
   <data name="OtherContacts" xml:space="preserve"><value>+{0} more</value></data>
   <data name="Entity.EmployerContact" xml:space="preserve"><value>Employer contact</value></data>
+  <data name="ContactPerson" xml:space="preserve"><value>Contact person</value></data>
+  <data name="FullNameArabic" xml:space="preserve"><value>Full name (Arabic)</value></data>
+  <data name="JobTitleArabic" xml:space="preserve"><value>Job title (Arabic)</value></data>
+  <data name="BuildingNumber" xml:space="preserve"><value>Building No.</value></data>
+  <data name="Street" xml:space="preserve"><value>Street</value></data>
+  <data name="District" xml:space="preserve"><value>District</value></data>
+  <data name="City" xml:space="preserve"><value>City</value></data>
+  <data name="Region" xml:space="preserve"><value>Region</value></data>
+  <data name="Country" xml:space="preserve"><value>Country</value></data>
+  <data name="PostalCode" xml:space="preserve"><value>Postal Code</value></data>
+  <data name="AdditionalNumber" xml:space="preserve"><value>Additional No.</value></data>
+  <data name="PickOnMap" xml:space="preserve"><value>Pick on map</value></data>
+  <data name="UseMyLocation" xml:space="preserve"><value>Use my location</value></data>
+  <data name="LocationUnavailable" xml:space="preserve"><value>Your location is not available: allow location access in the browser and try again, or pick the place on the map.</value></data>
+  <data name="OK" xml:space="preserve"><value>OK</value></data>
 </root>

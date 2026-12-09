@@ -97,7 +97,12 @@ public sealed class EmployerContact : AuditableEntity
     public Guid EmployerId { get; set; }
     public Employer Employer { get; set; } = null!;
     public string FullName { get; set; } = "";
+    /// <summary>The name in Arabic, for Arabic letters and the Arabic UI.</summary>
+    public string? FullNameAr { get; set; }
     public string? JobTitle { get; set; }
+    public string? JobTitleAr { get; set; }
+    /// <summary>Office (landline) number, stored as typed.</summary>
+    public string? Phone { get; set; }
     /// <summary>Stored as typed (Saudi mobile or international + form accepted).</summary>
     public string? Mobile { get; set; }
     public string? Email { get; set; }
@@ -112,15 +117,25 @@ public sealed class EmployerContact : AuditableEntity
 /// </summary>
 public sealed class Address
 {
-    /// <summary>Google's formatted address, or whatever the office typed when Maps is not configured.</summary>
+    /// <summary>The address on one line: Google's formatted address for a picked pin, otherwise the parts composed by AddressValidation.</summary>
     public string? Line { get; set; }
+    /// <summary>National Address parts: building number (4 digits), street, district, city, region, country, postal code (5 digits), additional number (4 digits).</summary>
+    public string? BuildingNumber { get; set; }
+    public string? Street { get; set; }
+    public string? District { get; set; }
+    public string? City { get; set; }
+    public string? Region { get; set; }
+    public string? Country { get; set; }
+    public string? PostalCode { get; set; }
+    public string? AdditionalNumber { get; set; }
     /// <summary>4 letters + 4 digits, upper case (e.g. RRRD2929).</summary>
     public string? ShortAddress { get; set; }
     public double? Latitude { get; set; }
     public double? Longitude { get; set; }
     public string? PlaceId { get; set; }
 
-    public bool IsEmpty => Line is null && ShortAddress is null && Latitude is null && Longitude is null && PlaceId is null;
+    public bool IsEmpty => Line is null && ShortAddress is null && Latitude is null && Longitude is null && PlaceId is null
+        && BuildingNumber is null && Street is null && District is null && City is null && Region is null && Country is null && PostalCode is null && AdditionalNumber is null;
 }
 
 public sealed class Worker : AuditableEntity

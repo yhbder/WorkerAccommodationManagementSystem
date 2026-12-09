@@ -11,7 +11,7 @@
 else
 {
     <span class="address-text d-inline-flex flex-wrap align-items-center gap-2">
-        @if (!string.IsNullOrWhiteSpace(Address.Line)) { <span dir="auto">@Address.Line</span> }
+        @if (Address.Display is { } line) { <span dir="auto">@line</span> }
         @if (!string.IsNullOrWhiteSpace(Address.ShortAddress)) { <span class="badge text-bg-light border ltr" title="@L["ShortAddress"]">@Address.ShortAddress</span> }
         @if (Address.MapsUrl is { } url)
         {
