@@ -577,7 +577,7 @@ Shell: bottom tabs on phones, rail on tablets, sidebar on desktop (`Components/L
 | `/more`, `/more/sync`, `/more/reports` | `More/More.razor`, `SyncStatus.razor`, `Reports.razor` | signed in / `Reports.Export` | Language (EN/AR, RTL), theme, Hijri, sync queue, report download |
 
 Texts: every `L["Key"]` goes through `ServerStringLocalizer<T>`, which serves the office-edited wording from
-`TranslationStore` (loaded at start-up in `Routes.razor`, JSON-cached, re-checked every two minutes) and falls back
+`TranslationStore` (loaded at start-up in `Routes.razor`, JSON-cached, re-checked every minute while the app is open and on reconnect; the shell re-renders at once and a screen already open shows the new wording when it is next opened) and falls back
 to the embedded resx; the shell re-renders when a newer bundle arrives.
 
 ---

@@ -8,21 +8,22 @@ namespace Accommodation.Mobile.Services.Data;
 /// The texts the office edits under Setup › Localization, for the device: loaded from <c>GET api/localization</c>
 /// (anonymous, so the sign-in screen is covered too), kept in memory for the synchronous lookups the localizer
 /// makes while rendering, and persisted in the JSON cache so an offline start still shows the office's wording.
-/// Re-checked with the bundle's ETag every few minutes; the embedded resx stays the fallback for any key the
-/// bundle does not hold.
+/// Re-checked with the bundle's ETag every minute while the app is open (and when the device comes back online);
+/// the embedded resx stays the fallback for any key the bundle does not hold.
 /// </summary>
 public sealed class TranslationStore(JsonCache cache, AccommodationApiClient api, IConnectivity net)
 {
     private const string CacheKey = "translations";
-    private static readonly TimeSpan RefreshEvery = TimeSpan.FromMinutes(2);
+    private static readonly TimeSpan RefreshEvery = TimeSpan.FromMinutes(1);
     private static readonly TimeSpan RetryAfterFailure = TimeSpan.FromMinutes(1);
+    private static readonly TimeSpan Slack = TimeSpan.FromSeconds(5);       // a timer tick lands just short of the interval
 
     private readonly SemaphoreSlim _gate = new(1, 1);
     private volatile Dictionary<string, LocalizationEntryDto> _items = new(StringComparer.Ordinal);
     private string? _version;
     private bool _cacheRead;
     private DateTime _refreshedUtc = DateTime.MinValue, _failedUtc = DateTime.MinValue;
-    private Task? _refreshing;
+    private Task? _refreshing, _loop;
 
     private bool Online => net.NetworkAccess == NetworkAccess.Internet;
 
@@ -46,14 +47,23 @@ public sealed class TranslationStore(JsonCache cache, AccommodationApiClient api
                     var cached = await cache.GetAsync<LocalizationBundleDto>(CacheKey);
                     if (cached is not null) Swap(cached.Value.Value);
                     _cacheRead = true;
+                    _loop = PollAsync();
+                    net.ConnectivityChanged += (_, e) => { if (e.NetworkAccess == NetworkAccess.Internet) _ = EnsureLoadedAsync(); };
                 }
             }
             finally { _gate.Release(); }
         }
         var now = DateTime.UtcNow;
-        if (!Online || now - _refreshedUtc < RefreshEvery || now - _failedUtc < RetryAfterFailure) return;
+        if (!Online || now - _refreshedUtc < RefreshEvery - Slack || now - _failedUtc < RetryAfterFailure) return;
         if (_refreshing is not { IsCompleted: false }) _refreshing = RefreshAsync();
         if (_items.Count == 0) await _refreshing;        // first start: wait so the first screen is already in the office's wording
+    }
+
+    /// <summary>Keeps the texts current while the app is open: one conditional request per minute, answered 304 when nothing changed.</summary>
+    private async Task PollAsync()
+    {
+        using var timer = new PeriodicTimer(RefreshEvery);
+        while (await timer.WaitForNextTickAsync()) await EnsureLoadedAsync();
     }
 
     private async Task RefreshAsync()

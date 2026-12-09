@@ -660,7 +660,7 @@ in Arabic, without waiting for a new release.
    Arabic UI; **Edited** lists what the office has changed.
 2. Open the pencil: the key is locked; change the **English** and / or **Arabic** text → **Save** → "Text saved".
    The screen you are on shows the new wording from the next click; other users and other servers follow within a
-   minute, the field app within a few minutes (or at its next start).
+   minute, the field app within a minute while it is open (or at its next start).
 3. A text that contains placeholders such as `{0}` must keep them in both languages (the application fills them in,
    e.g. the item's name); the editor refuses a text that drops one.
 4. **Reset to shipped text** puts both languages back to the wording the release came with and clears the
