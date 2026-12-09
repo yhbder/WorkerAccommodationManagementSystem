@@ -150,19 +150,13 @@ else
     </div>
 }
 
-<Modal Open="_completeOpen" OpenChanged="v => _completeOpen = v" Title="@L["MarkDone"]">
-    <ChildContent>
-        @if (_completing is { } cc)
-        {
-            <p>@string.Format(L["MarkDoneText"], L[$"AccessCommandType.{cc.Type}"].Value.ToLowerInvariant(), cc.WorkerName, cc.GroupCode)</p>
-            <label class="form-label" for="ac-note">@L["Note"] <span class="text-body-secondary small">(@L["Optional"])</span></label>
-            <textarea id="ac-note" class="form-control" rows="2" @bind="_note"></textarea>
-        }
-    </ChildContent>
-    <Footer>
-        <button type="button" class="btn btn-outline-secondary" @onclick="() => _completeOpen = false">@L["Cancel"]</button>
-        <button type="button" class="btn btn-success" @onclick="CompleteAsync" disabled="@_busy">@L["MarkDone"]</button>
-    </Footer>
+<Modal Open="_completeOpen" OpenChanged="v => _completeOpen = v" Title="@L["MarkDone"]" Icon="bi-check2-circle" IconClass="bg-success-subtle text-success" OnPrimary="CompleteAsync" PrimaryText="@L["MarkDone"]" PrimaryClass="btn-success" PrimaryIcon="bi-check2" Busy="_busy">
+    @if (_completing is { } cc)
+    {
+        <p>@string.Format(L["MarkDoneText"], L[$"AccessCommandType.{cc.Type}"].Value.ToLowerInvariant(), cc.WorkerName, cc.GroupCode)</p>
+        <FieldLabel For="ac-note" Text="@L["Note"]" Optional />
+        <textarea id="ac-note" class="form-control" rows="2" @bind="_note"></textarea>
+    }
 </Modal>
 <ConfirmDialog @ref="_confirm" />
 

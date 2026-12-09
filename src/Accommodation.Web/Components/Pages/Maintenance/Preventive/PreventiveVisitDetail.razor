@@ -133,69 +133,53 @@ else
     </div>
 }
 
-<Modal @bind-Open="_skipOpen" Title="@L["SkipVisit"]">
-    <ChildContent>
-        <label class="form-label" for="skipreason">@L["SkipReason"]</label>
-        <textarea id="skipreason" class="form-control" rows="3" @bind="_skipReason"></textarea>
-    </ChildContent>
-    <Footer>
-        <button type="button" class="btn btn-outline-secondary" @onclick="() => _skipOpen = false">@L["Cancel"]</button>
-        <button type="button" class="btn btn-primary" @onclick="SkipAsync" disabled="@_busy">@L["SkipVisit"]</button>
-    </Footer>
+<Modal @bind-Open="_skipOpen" Title="@L["SkipVisit"]" Subtitle="@_v?.PlanTitle" Icon="bi-skip-forward" IconClass="bg-warning-subtle text-warning-emphasis" OnPrimary="SkipAsync" PrimaryText="@L["SkipVisit"]" PrimaryIcon="bi-skip-forward" Busy="_busy">
+    <FieldLabel For="skipreason" Text="@L["SkipReason"]" />
+    <textarea id="skipreason" class="form-control" rows="3" @bind="_skipReason"></textarea>
 </Modal>
 
-<Modal @bind-Open="_raiseOpen" Title="@L["RaiseRequest"]" Size="modal-lg">
-    <ChildContent>
-        <div class="row g-3">
-            @if (_v?.RoomId is null)
-            {
-                <div class="col-md-6">
-                    <label class="form-label" for="rroom">@L["Room"] <span class="text-body-secondary small">(@L["Optional"])</span></label>
-                    <select id="rroom" class="form-select" value="@_raiseRoomId" @onchange="e => { _raiseRoomId = e.Value?.ToString() ?? string.Empty; _raiseBedId = string.Empty; }" disabled="@(_snapshot is null)">
-                        <option value="">—</option>
-                        @if (_snapshot is not null) { foreach (var room in _snapshot.Rooms) { <option value="@room.Id">@room.Number</option> } }
-                    </select>
-                </div>
-            }
-            <div class="col-md-6">
-                <label class="form-label" for="rbed">@L["Bed"] <span class="text-body-secondary small">(@L["Optional"])</span></label>
-                <select id="rbed" class="form-select" @bind="_raiseBedId" disabled="@(_snapshot is null || string.IsNullOrEmpty(RaiseRoomId))">
+<Modal @bind-Open="_raiseOpen" Title="@L["RaiseRequest"]" Subtitle="@L["RaiseRequestHint"]" Icon="bi-tools" Size="lg" OnPrimary="RaiseAsync" PrimaryText="@L["RaiseRequest"]" PrimaryIcon="bi-tools" PrimaryDisabled="@string.IsNullOrWhiteSpace(_raiseDescription)" Busy="_busy" Error="@_raiseError">
+    <div class="row g-3">
+        @if (_v?.RoomId is null)
+        {
+            <div class="col-md-4">
+                <FieldLabel For="rroom" Text="@L["Room"]" />
+                <select id="rroom" class="form-select" value="@_raiseRoomId" @onchange="e => { _raiseRoomId = e.Value?.ToString() ?? string.Empty; _raiseBedId = string.Empty; }" disabled="@(_snapshot is null)">
                     <option value="">—</option>
-                    @if (_snapshot is not null && Guid.TryParse(RaiseRoomId, out var rid))
-                    {
-                        foreach (var bed in _snapshot.Beds.Where(x => x.RoomId == rid)) { <option value="@bed.Id">@bed.Code · @L[$"BedStatus.{bed.Status}"]</option> }
-                    }
+                    @if (_snapshot is not null) { foreach (var room in _snapshot.Rooms) { <option value="@room.Id">@room.Number</option> } }
                 </select>
             </div>
-            <div class="col-md-6">
-                <label class="form-label" for="rpri">@L["Priority"]</label>
-                <select id="rpri" class="form-select" @bind="_raisePriority">
-                    @foreach (var p in Enum.GetValues<MaintenancePriority>()) { <option value="@p">@L[$"MaintenancePriority.{p}"]</option> }
-                </select>
-            </div>
-            <div class="col-12">
-                <label class="form-label" for="rdesc">@L["Description"]</label>
-                <textarea id="rdesc" class="form-control" rows="3" @bind="_raiseDescription" maxlength="2000"></textarea>
-            </div>
-            <div class="col-12">
-                <div class="form-check form-switch">
-                    <input class="form-check-input" type="checkbox" id="raffects" @bind="_raiseAffectsBed" disabled="@string.IsNullOrEmpty(_raiseBedId)" />
-                    <label class="form-check-label" for="raffects">@L["AffectsBedAvailability"]</label>
-                </div>
-            </div>
-            <div class="col-12">
-                <PhotoUploader @ref="_photos" EntityType="MaintenanceRequest" Disabled="_busy" />
+        }
+        <div class="col-md-4">
+            <FieldLabel For="rbed" Text="@L["Bed"]" />
+            <select id="rbed" class="form-select" @bind="_raiseBedId" disabled="@(_snapshot is null || string.IsNullOrEmpty(RaiseRoomId))">
+                <option value="">—</option>
+                @if (_snapshot is not null && Guid.TryParse(RaiseRoomId, out var rid))
+                {
+                    foreach (var bed in _snapshot.Beds.Where(x => x.RoomId == rid)) { <option value="@bed.Id">@bed.Code · @L[$"BedStatus.{bed.Status}"]</option> }
+                }
+            </select>
+        </div>
+        <div class="col-md-4">
+            <FieldLabel For="rpri" Text="@L["Priority"]" Required />
+            <select id="rpri" class="form-select" @bind="_raisePriority">
+                @foreach (var p in Enum.GetValues<MaintenancePriority>()) { <option value="@p">@L[$"MaintenancePriority.{p}"]</option> }
+            </select>
+        </div>
+        <div class="col-12">
+            <FieldLabel For="rdesc" Text="@L["Description"]" Required />
+            <textarea id="rdesc" class="form-control" rows="3" @bind="_raiseDescription" maxlength="2000"></textarea>
+        </div>
+        <div class="col-12">
+            <div class="form-check form-switch">
+                <input class="form-check-input" type="checkbox" id="raffects" @bind="_raiseAffectsBed" disabled="@string.IsNullOrEmpty(_raiseBedId)" />
+                <label class="form-check-label" for="raffects">@L["AffectsBedAvailability"]</label>
             </div>
         </div>
-        @if (_raiseError is not null) { <div class="alert alert-danger py-2 mt-3 mb-0">@_raiseError</div> }
-    </ChildContent>
-    <Footer>
-        <button type="button" class="btn btn-outline-secondary" @onclick="() => _raiseOpen = false">@L["Cancel"]</button>
-        <button type="button" class="btn btn-primary" @onclick="RaiseAsync" disabled="@(_busy || string.IsNullOrWhiteSpace(_raiseDescription))">
-            @if (_busy) { <span class="spinner-border spinner-border-sm me-2"></span> }
-            @L["RaiseRequest"]
-        </button>
-    </Footer>
+        <div class="col-12">
+            <PhotoUploader @ref="_photos" EntityType="MaintenanceRequest" Disabled="_busy" />
+        </div>
+    </div>
 </Modal>
 
 @code {

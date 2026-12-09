@@ -4,34 +4,35 @@
 @inject IStringLocalizer<SharedResource> L
 
 @* Create / edit an asset in a modal. The building drives the room list, the room drives the bed list. *@
-<Modal Open="_open" OpenChanged="v => _open = v" Title="@(_id is null ? L["NewAsset"] : L["EditAsset"])" Size="modal-lg">
+<Modal Open="_open" OpenChanged="v => _open = v" Title="@(_id is null ? L["NewAsset"] : L["EditAsset"])" Subtitle="@L["DialogHint.Asset"]" Icon="bi-box-seam" Size="lg" FormId="asset-form" Busy="_busy" Error="@_error">
     <ChildContent>
         <EditForm EditContext="_ctx" OnValidSubmit="SaveAsync" FormName="asset" id="asset-form">
             <DataAnnotationsValidator />
             <div class="row g-3">
+                <FormSection Title="@L["Section.Identity"]" Icon="bi-tag" />
                 <div class="col-md-4">
-                    <label class="form-label" for="a-tag">@L["AssetTag"]</label>
+                    <FieldLabel For="a-tag" Text="@L["AssetTag"]" Required />
                     <InputText id="a-tag" class="form-control ltr" @bind-Value="Model.Tag" placeholder="B1-AC-101" />
                     <ValidationMessage For="() => Model.Tag" />
                 </div>
                 <div class="col-md-4">
-                    <label class="form-label" for="a-name">@L["NameEnglish"]</label>
-                    <InputText id="a-name" class="form-control ltr" dir="ltr" @bind-Value="Model.Name" />
+                    <FieldLabel For="a-name" Text="@L["NameEnglish"]" Required />
+                    <InputText id="a-name" class="form-control ltr" dir="ltr" @bind-Value="Model.Name" placeholder="@L["EnglishNamePlaceholder"]" />
                     <ValidationMessage For="() => Model.Name" />
                 </div>
                 <div class="col-md-4">
-                    <label class="form-label" for="a-name-ar">@L["NameArabic"] <span class="text-body-secondary small">(@L["Optional"])</span></label>
-                    <InputText id="a-name-ar" class="form-control" dir="rtl" @bind-Value="Model.NameAr" />
+                    <FieldLabel For="a-name-ar" Text="@L["NameArabic"]" />
+                    <InputText id="a-name-ar" class="form-control" dir="rtl" lang="ar" @bind-Value="Model.NameAr" placeholder="@L["ArabicNamePlaceholder"]" />
                     <ValidationMessage For="() => Model.NameAr" />
                 </div>
                 <div class="col-md-6">
-                    <label class="form-label" for="a-cat">@L["Category"]</label>
+                    <FieldLabel For="a-cat" Text="@L["Category"]" Required />
                     <InputSelect id="a-cat" class="form-select" @bind-Value="Model.Category">
                         @foreach (var c in Enum.GetValues<AssetCategory>()) { <option value="@c">@L[$"AssetCategory.{c}"]</option> }
                     </InputSelect>
                 </div>
                 <div class="col-md-6">
-                    <label class="form-label" for="a-status">@L["Status"]</label>
+                    <FieldLabel For="a-status" Text="@L["Status"]" Required Help="@L["AssetStatusHint"]" />
                     <InputSelect id="a-status" class="form-select" @bind-Value="Model.Status">
                         @foreach (var s in Enum.GetValues<AssetStatus>().Where(s => s != AssetStatus.UnderMaintenance || Model.Status == AssetStatus.UnderMaintenance))
                         {
@@ -40,16 +41,18 @@
                     </InputSelect>
                     <div class="form-text">@L["AssetStatusHint"]</div>
                 </div>
+
+                <FormSection Title="@L["Location"]" Icon="bi-geo-alt" />
                 <div class="col-md-4">
-                    <label class="form-label" for="a-building">@L["Building"]</label>
-                    <select id="a-building" class="form-select" value="@_buildingId" @onchange="OnBuildingChangedAsync">
+                    <FieldLabel For="a-building" Text="@L["Building"]" Required />
+                    <select id="a-building" class="form-select @(_buildingMissing ? "invalid" : "")" value="@_buildingId" @onchange="OnBuildingChangedAsync">
                         <option value="">@L["SelectBuilding"]</option>
                         @foreach (var b in Buildings) { <option value="@b.Id">@b.Code · @b.DisplayName</option> }
                     </select>
-                    @if (_buildingMissing) { <div class="text-danger small mt-1">@L["FieldRequired"]</div> }
+                    @if (_buildingMissing) { <div class="validation-message">@L["FieldRequired"]</div> }
                 </div>
                 <div class="col-md-4">
-                    <label class="form-label" for="a-room">@L["Room"] <span class="text-body-secondary small">(@L["Optional"])</span></label>
+                    <FieldLabel For="a-room" Text="@L["Room"]" />
                     <select id="a-room" class="form-select" value="@_roomId" @onchange="e => { _roomId = e.Value?.ToString() ?? string.Empty; _bedId = string.Empty; }" disabled="@(_snapshot is null)">
                         <option value="">@L["BuildingOnly"]</option>
                         @if (_snapshot is not null)
@@ -59,7 +62,7 @@
                     </select>
                 </div>
                 <div class="col-md-4">
-                    <label class="form-label" for="a-bed">@L["Bed"] <span class="text-body-secondary small">(@L["Optional"])</span></label>
+                    <FieldLabel For="a-bed" Text="@L["Bed"]" />
                     <select id="a-bed" class="form-select" @bind="_bedId" disabled="@(string.IsNullOrEmpty(_roomId))">
                         <option value="">—</option>
                         @if (_snapshot is not null && Guid.TryParse(_roomId, out var rid))
@@ -68,8 +71,10 @@
                         }
                     </select>
                 </div>
+
+                <FormSection Title="@L["Section.Purchase"]" Icon="bi-receipt" />
                 <div class="col-md-4">
-                    <label class="form-label" for="a-maker">@L["Manufacturer"] <span class="text-body-secondary small">(@L["Optional"])</span></label>
+                    <FieldLabel For="a-maker" Text="@L["Manufacturer"]" />
                     <InputSelect id="a-maker" class="form-select" @bind-Value="Model.Manufacturer" @bind-Value:after="OnManufacturerChanged">
                         <option value="">—</option>
                         @foreach (var m in Catalog.Items(LookupKind.AssetManufacturer, keep: Model.Manufacturer)) { <option value="@m.Code">@LookupCatalog.NameOf(m)</option> }
@@ -77,7 +82,7 @@
                     <ValidationMessage For="() => Model.Manufacturer" />
                 </div>
                 <div class="col-md-4">
-                    <label class="form-label" for="a-model">@L["Model"] <span class="text-body-secondary small">(@L["Optional"])</span></label>
+                    <FieldLabel For="a-model" Text="@L["Model"]" />
                     <InputSelect id="a-model" class="form-select" @bind-Value="Model.Model" disabled="@string.IsNullOrEmpty(Model.Manufacturer)">
                         <option value="">—</option>
                         @foreach (var m in Catalog.Items(LookupKind.AssetModel, keep: Model.Model, parentCode: Model.Manufacturer)) { <option value="@m.Code">@LookupCatalog.NameOf(m)</option> }
@@ -85,39 +90,31 @@
                     <ValidationMessage For="() => Model.Model" />
                 </div>
                 <div class="col-md-4">
-                    <label class="form-label" for="a-serial">@L["SerialNumber"] <span class="text-body-secondary small">(@L["Optional"])</span></label>
+                    <FieldLabel For="a-serial" Text="@L["SerialNumber"]" />
                     <InputText id="a-serial" class="form-control ltr" @bind-Value="Model.SerialNumber" />
                     <ValidationMessage For="() => Model.SerialNumber" />
                 </div>
                 <div class="col-md-4">
-                    <label class="form-label" for="a-bought">@L["PurchaseDate"] <span class="text-body-secondary small">(@L["Optional"])</span></label>
+                    <FieldLabel For="a-bought" Text="@L["PurchaseDate"]" />
                     <InputDate id="a-bought" class="form-control ltr" @bind-Value="Model.PurchaseDate" />
                 </div>
                 <div class="col-md-4">
-                    <label class="form-label" for="a-cost">@L["PurchaseCost"] <span class="text-body-secondary small">(@L["Optional"])</span></label>
+                    <FieldLabel For="a-cost" Text="@L["PurchaseCost"]" />
                     <InputNumber id="a-cost" class="form-control ltr" @bind-Value="Model.PurchaseCost" min="0" step="0.01" />
                     <ValidationMessage For="() => Model.PurchaseCost" />
                 </div>
                 <div class="col-md-4">
-                    <label class="form-label" for="a-warranty">@L["WarrantyEnd"] <span class="text-body-secondary small">(@L["Optional"])</span></label>
+                    <FieldLabel For="a-warranty" Text="@L["WarrantyEnd"]" />
                     <InputDate id="a-warranty" class="form-control ltr" @bind-Value="Model.WarrantyEnd" />
                 </div>
                 <div class="col-12">
-                    <label class="form-label" for="a-notes">@L["Notes"] <span class="text-body-secondary small">(@L["Optional"])</span></label>
+                    <FieldLabel For="a-notes" Text="@L["Notes"]" />
                     <InputTextArea id="a-notes" class="form-control" rows="2" @bind-Value="Model.Notes" />
                     <ValidationMessage For="() => Model.Notes" />
                 </div>
             </div>
-            @if (_error is not null) { <div class="alert alert-danger py-2 mt-3 mb-0">@_error</div> }
         </EditForm>
     </ChildContent>
-    <Footer>
-        <button type="button" class="btn btn-outline-secondary" @onclick="() => _open = false">@L["Cancel"]</button>
-        <button type="submit" form="asset-form" class="btn btn-primary" disabled="@_busy">
-            @if (_busy) { <span class="spinner-border spinner-border-sm me-2"></span> }
-            @L["Save"]
-        </button>
-    </Footer>
 </Modal>
 
 @code {

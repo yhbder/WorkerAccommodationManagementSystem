@@ -151,7 +151,7 @@ else
     </div>
 }
 
-<Modal Open="_open" OpenChanged="v => _open = v" Title="@_title" Size="@(_kind == Kind.Building ? "modal-lg" : "")">
+<Modal Open="_open" OpenChanged="v => _open = v" Title="@_title" Subtitle="@DialogHint" Icon="@DialogIcon" Size="@(_kind is Kind.Site or Kind.Building ? "lg" : "md")" FormId="estate-form" Busy="_busy" Error="@_error">
     <ChildContent>
         <EditForm Model="Form" OnValidSubmit="SaveAsync" FormName="estate" id="estate-form">
             <DataAnnotationsValidator />
@@ -159,66 +159,131 @@ else
                 @switch (_kind)
                 {
                     case Kind.Site:
-                        <div class="col-md-4"><label class="form-label" for="f-code">@L["Code"]</label><InputText id="f-code" class="form-control ltr" @bind-Value="Form.Code" /><ValidationMessage For="() => Form.Code" /></div>
-                        <div class="col-md-4"><label class="form-label" for="f-name">@L["NameEnglish"]</label><InputText id="f-name" class="form-control ltr" dir="ltr" @bind-Value="Form.Name" /><ValidationMessage For="() => Form.Name" /></div>
-                        <div class="col-md-4"><label class="form-label" for="f-name-ar">@L["NameArabic"] <span class="text-body-secondary small">(@L["Optional"])</span></label><InputText id="f-name-ar" class="form-control" dir="rtl" @bind-Value="Form.NameAr" /><ValidationMessage For="() => Form.NameAr" /></div>
-                        <div class="col-md-6"><label class="form-label" for="f-city">@L["City"] <span class="text-body-secondary small">(@L["Optional"])</span></label><InputText id="f-city" class="form-control" @bind-Value="Form.City" /></div>
+                        <div class="col-md-4">
+                            <FieldLabel For="f-code" Text="@L["Code"]" Required />
+                            <InputText id="f-code" class="form-control ltr" @bind-Value="Form.Code" placeholder="MAIN" />
+                            <ValidationMessage For="() => Form.Code" />
+                        </div>
+                        <div class="col-md-4">
+                            <FieldLabel For="f-name" Text="@L["NameEnglish"]" Required />
+                            <InputText id="f-name" class="form-control ltr" dir="ltr" @bind-Value="Form.Name" placeholder="@L["EnglishNamePlaceholder"]" />
+                            <ValidationMessage For="() => Form.Name" />
+                        </div>
+                        <div class="col-md-4">
+                            <FieldLabel For="f-name-ar" Text="@L["NameArabic"]" />
+                            <InputText id="f-name-ar" class="form-control" dir="rtl" lang="ar" @bind-Value="Form.NameAr" placeholder="@L["ArabicNamePlaceholder"]" />
+                            <ValidationMessage For="() => Form.NameAr" />
+                        </div>
+                        <div class="col-md-6">
+                            <FieldLabel For="f-city" Text="@L["City"]" />
+                            <InputText id="f-city" class="form-control" dir="auto" @bind-Value="Form.City" />
+                        </div>
                         break;
                     case Kind.Building:
-                        <div class="col-md-6"><label class="form-label" for="f-site">@L["Site"]</label>
-                            <InputSelect id="f-site" class="form-select" @bind-Value="Form.SiteId">@foreach (var st in _sites) { <option value="@st.Id">@st.Code · @st.DisplayName</option> }</InputSelect></div>
-                        <div class="col-md-6"><label class="form-label" for="f-code">@L["Code"]</label><InputText id="f-code" class="form-control ltr" @bind-Value="Form.Code" disabled="@(!_allBuildings)" /><ValidationMessage For="() => Form.Code" /></div>
-                        <div class="col-md-5"><label class="form-label" for="f-name">@L["NameEnglish"]</label><InputText id="f-name" class="form-control ltr" dir="ltr" @bind-Value="Form.Name" /><ValidationMessage For="() => Form.Name" /></div>
-                        <div class="col-md-4"><label class="form-label" for="f-name-ar">@L["NameArabic"] <span class="text-body-secondary small">(@L["Optional"])</span></label><InputText id="f-name-ar" class="form-control" dir="rtl" @bind-Value="Form.NameAr" /><ValidationMessage For="() => Form.NameAr" /></div>
-                        <div class="col-md-3 d-flex align-items-end"><div class="form-check form-switch"><InputCheckbox id="f-active" class="form-check-input" @bind-Value="Form.IsActive" /><label class="form-check-label" for="f-active">@L["Active"]</label></div></div>
-                        <div class="col-12"><AddressCard Model="Form.Address" IdPrefix="f-addr" Disabled="_busy" /></div>
+                        <FormSection Title="@L["Building"]" Icon="bi-building" />
+                        <div class="col-md-6">
+                            <FieldLabel For="f-site" Text="@L["Site"]" Required />
+                            <InputSelect id="f-site" class="form-select" @bind-Value="Form.SiteId">@foreach (var st in _sites) { <option value="@st.Id">@st.Code · @st.DisplayName</option> }</InputSelect>
+                        </div>
+                        <div class="col-md-6">
+                            <FieldLabel For="f-code" Text="@L["Code"]" Required />
+                            <InputText id="f-code" class="form-control ltr" @bind-Value="Form.Code" disabled="@(!_allBuildings)" placeholder="B1" />
+                            <ValidationMessage For="() => Form.Code" />
+                        </div>
+                        <div class="col-md-6">
+                            <FieldLabel For="f-name" Text="@L["NameEnglish"]" Required />
+                            <InputText id="f-name" class="form-control ltr" dir="ltr" @bind-Value="Form.Name" placeholder="@L["EnglishNamePlaceholder"]" />
+                            <ValidationMessage For="() => Form.Name" />
+                        </div>
+                        <div class="col-md-6">
+                            <FieldLabel For="f-name-ar" Text="@L["NameArabic"]" />
+                            <InputText id="f-name-ar" class="form-control" dir="rtl" lang="ar" @bind-Value="Form.NameAr" placeholder="@L["ArabicNamePlaceholder"]" />
+                            <ValidationMessage For="() => Form.NameAr" />
+                        </div>
+                        <div class="col-12">
+                            <div class="form-check form-switch"><InputCheckbox id="f-active" class="form-check-input" @bind-Value="Form.IsActive" /><label class="form-check-label" for="f-active">@L["Active"]</label></div>
+                        </div>
+                        <FormSection Title="@L["Address"]" Icon="bi-geo-alt" Hint="@L["AddressCardHint"]" />
+                        <div class="col-12"><AddressCard Model="Form.Address" IdPrefix="f-addr" Disabled="_busy" ShowTitle="false" /></div>
                         break;
                     case Kind.Floor:
-                        <div class="col-md-4"><label class="form-label" for="f-no">@L["FloorNumber"]</label><InputNumber id="f-no" class="form-control ltr" @bind-Value="Form.Number" /></div>
-                        <div class="col-md-4"><label class="form-label" for="f-name">@L["NameEnglish"] <span class="text-body-secondary small">(@L["Optional"])</span></label><InputText id="f-name" class="form-control ltr" dir="ltr" @bind-Value="Form.Name" placeholder="@L["FloorNameHint"]" /></div>
-                        <div class="col-md-4"><label class="form-label" for="f-name-ar">@L["NameArabic"] <span class="text-body-secondary small">(@L["Optional"])</span></label><InputText id="f-name-ar" class="form-control" dir="rtl" @bind-Value="Form.NameAr" /><ValidationMessage For="() => Form.NameAr" /></div>
+                        <div class="col-md-4">
+                            <FieldLabel For="f-no" Text="@L["FloorNumber"]" Required />
+                            <InputNumber id="f-no" class="form-control ltr" @bind-Value="Form.Number" />
+                        </div>
+                        <div class="col-md-8"></div>
+                        <div class="col-md-6">
+                            <FieldLabel For="f-name" Text="@L["NameEnglish"]" Help="@L["FloorNameHint"]" />
+                            <InputText id="f-name" class="form-control ltr" dir="ltr" @bind-Value="Form.Name" placeholder="@L["FloorNameHint"]" />
+                        </div>
+                        <div class="col-md-6">
+                            <FieldLabel For="f-name-ar" Text="@L["NameArabic"]" />
+                            <InputText id="f-name-ar" class="form-control" dir="rtl" lang="ar" @bind-Value="Form.NameAr" placeholder="@L["ArabicNamePlaceholder"]" />
+                            <ValidationMessage For="() => Form.NameAr" />
+                        </div>
                         break;
                     case Kind.Room:
-                        <div class="col-md-4"><label class="form-label" for="f-floor">@L["Floor"]</label>
-                            <InputSelect id="f-floor" class="form-select" @bind-Value="Form.FloorId">@foreach (var fl in _snapshot?.Floors ?? []) { <option value="@fl.Id">@fl.DisplayName</option> }</InputSelect></div>
-                        <div class="col-md-4"><label class="form-label" for="f-code">@L["RoomNumber"]</label><InputText id="f-code" class="form-control ltr" @bind-Value="Form.Code" /><ValidationMessage For="() => Form.Code" /></div>
-                        <div class="col-md-4"><label class="form-label" for="f-type">@L["Type"]</label>
-                            <InputSelect id="f-type" class="form-select" @bind-Value="Form.RoomType">@foreach (var t in Catalog.Items(LookupKind.RoomType, keep: _room?.Type)) { <option value="@t.Code">@LookupCatalog.NameOf(t)</option> }</InputSelect></div>
-                        <div class="col-md-4"><label class="form-label" for="f-cap">@L["Capacity"]</label><InputNumber id="f-cap" class="form-control ltr" @bind-Value="Form.Capacity" min="1" max="50" /><ValidationMessage For="() => Form.Capacity" /></div>
+                        <div class="col-md-6">
+                            <FieldLabel For="f-floor" Text="@L["Floor"]" Required />
+                            <InputSelect id="f-floor" class="form-select" @bind-Value="Form.FloorId">@foreach (var fl in _snapshot?.Floors ?? []) { <option value="@fl.Id">@fl.DisplayName</option> }</InputSelect>
+                        </div>
+                        <div class="col-md-6">
+                            <FieldLabel For="f-code" Text="@L["RoomNumber"]" Required />
+                            <InputText id="f-code" class="form-control ltr" @bind-Value="Form.Code" placeholder="101" />
+                            <ValidationMessage For="() => Form.Code" />
+                        </div>
+                        <div class="col-md-6">
+                            <FieldLabel For="f-type" Text="@L["Type"]" Required />
+                            <InputSelect id="f-type" class="form-select" @bind-Value="Form.RoomType">@foreach (var t in Catalog.Items(LookupKind.RoomType, keep: _room?.Type)) { <option value="@t.Code">@LookupCatalog.NameOf(t)</option> }</InputSelect>
+                        </div>
+                        <div class="col-md-6">
+                            <FieldLabel For="f-cap" Text="@L["Capacity"]" Required />
+                            <InputNumber id="f-cap" class="form-control ltr" @bind-Value="Form.Capacity" min="1" max="50" />
+                            <ValidationMessage For="() => Form.Capacity" />
+                        </div>
                         break;
                     case Kind.Bed:
-                        <div class="col-md-4"><label class="form-label" for="f-code">@L["BedCode"]</label><InputText id="f-code" class="form-control ltr" @bind-Value="Form.Code" /><ValidationMessage For="() => Form.Code" /></div>
-                        <div class="col-md-8"><label class="form-label" for="f-status">@L["Status"]</label>
+                        <div class="col-md-6">
+                            <FieldLabel For="f-code" Text="@L["BedCode"]" Required />
+                            <InputText id="f-code" class="form-control ltr" @bind-Value="Form.Code" />
+                            <ValidationMessage For="() => Form.Code" />
+                        </div>
+                        <div class="col-md-6">
+                            <FieldLabel For="f-status" Text="@L["Status"]" Required />
                             <InputSelect id="f-status" class="form-select" @bind-Value="Form.BedStatus" disabled="@(_bed is { Status: BedStatus.Occupied or BedStatus.Reserved })">
                                 @if (_bed is { Status: BedStatus.Occupied or BedStatus.Reserved }) { <option value="@_bed.Status">@L[$"BedStatus.{_bed.Status}"]</option> }
                                 else { foreach (var st in new[] { BedStatus.Available, BedStatus.UnderMaintenance, BedStatus.OutOfService }) { <option value="@st">@L[$"BedStatus.{st}"]</option> } }
-                            </InputSelect></div>
-                        @if (_bed is { WorkerName: not null }) { <div class="col-12 small text-body-secondary"><i class="bi bi-person me-1" aria-hidden="true"></i>@_bed.WorkerName (@_bed.WorkerEmployeeNumber)</div> }
+                            </InputSelect>
+                        </div>
+                        @if (_bed is { WorkerName: not null }) { <div class="col-12 small text-body-secondary"><i class="bi bi-person me-1" aria-hidden="true"></i>@_bed.WorkerName (<span class="ltr">@_bed.WorkerEmployeeNumber</span>)</div> }
                         break;
                     case Kind.Bulk:
-                        <div class="col-12 small text-body-secondary">@L["BulkBedsHint"]</div>
-                        <div class="col-md-6"><label class="form-label" for="f-scope">@L["Scope"]</label>
+                        <div class="col-12">
+                            <FieldLabel For="f-scope" Text="@L["Scope"]" Required />
                             <select id="f-scope" class="form-select" @bind="Form.BulkScope">
                                 <option value="building">@L["WholeBuilding"]</option>
                                 @foreach (var fl in _snapshot?.Floors ?? []) { <option value="floor:@fl.Id">@fl.DisplayName</option> }
                                 @foreach (var rm in _snapshot?.Rooms ?? []) { <option value="room:@rm.Id">@L["Room"] @rm.Number</option> }
-                            </select></div>
-                        <div class="col-md-3"><label class="form-label" for="f-count">@L["BedsPerRoom"]</label><InputNumber id="f-count" class="form-control ltr" @bind-Value="Form.Count" min="1" max="50" placeholder="@L["ToCapacity"]" /></div>
-                        <div class="col-md-3 d-flex align-items-end"><div class="form-check form-switch"><InputCheckbox id="f-num" class="form-check-input" @bind-Value="Form.NumericCodes" /><label class="form-check-label" for="f-num">@L["NumericCodes"]</label></div></div>
+                            </select>
+                        </div>
+                        <div class="col-md-6">
+                            <FieldLabel For="f-count" Text="@L["BedsPerRoom"]" Help="@L["ToCapacity"]" />
+                            <InputNumber id="f-count" class="form-control ltr" @bind-Value="Form.Count" min="1" max="50" placeholder="@L["ToCapacity"]" />
+                        </div>
+                        <div class="col-md-6">
+                            <div class="field-switch"><div class="form-check form-switch"><InputCheckbox id="f-num" class="form-check-input" @bind-Value="Form.NumericCodes" /><label class="form-check-label" for="f-num">@L["NumericCodes"]</label></div></div>
+                        </div>
                         break;
                 }
             </div>
-            @if (_error is not null) { <div class="alert alert-danger py-2 mt-3 mb-0">@_error</div> }
         </EditForm>
     </ChildContent>
-    <Footer>
+    <FooterStart>
         @if (_kind == Kind.Bed && _bed is not null && _canDelete)
         {
-            <button type="button" class="btn btn-outline-danger me-auto" @onclick="DeleteBedAsync" disabled="@_busy">@L["Delete"]</button>
+            <button type="button" class="btn btn-outline-danger" @onclick="DeleteBedAsync" disabled="@_busy"><i class="bi bi-trash me-1" aria-hidden="true"></i>@L["Delete"]</button>
         }
-        <button type="button" class="btn btn-outline-secondary" @onclick="() => _open = false">@L["Cancel"]</button>
-        <button type="submit" form="estate-form" class="btn btn-primary" disabled="@_busy">@L["Save"]</button>
-    </Footer>
+    </FooterStart>
 </Modal>
 
 <ConfirmDialog @ref="_confirm" />
@@ -240,6 +305,9 @@ else
     private BedDto? _bed;
     private ConfirmDialog _confirm = default!;
     private FormModel Form { get; set; } = new();
+
+    private string DialogIcon => _kind switch { Kind.Site => "bi-geo-alt", Kind.Building => "bi-building", Kind.Floor => "bi-layers", Kind.Room => "bi-door-open", Kind.Bed => "bi-moon-stars", _ => "bi-plus-square-dotted" };
+    private string DialogHint => _kind switch { Kind.Site => L["DialogHint.Site"], Kind.Building => L["DialogHint.Building"], Kind.Floor => L["DialogHint.Floor"], Kind.Room => L["DialogHint.Room"], Kind.Bed => L["DialogHint.Bed"], _ => L["BulkBedsHint"] };
 
     protected override async Task OnInitializedAsync()
     {

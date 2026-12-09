@@ -163,6 +163,65 @@ table.quickgrid > tbody > tr:not([aria-rowindex]) { display: none; }
 .address-search gmp-place-autocomplete { display: block; width: 100%; }
 .address-map { background: var(--bs-tertiary-bg); }
 
-/* address and contact grids: label-left rows like a desktop form */
-.address-grid .col-form-label, .contact-grid .col-form-label { font-weight: 500; line-height: 1.2; }
 .modal .address-card { background: var(--bs-body-bg); }
+
+/* =====================================================================
+   Dialogs (Components/Shared/Modal.razor) and the form field standard
+   (FieldLabel.razor, FormSection.razor). Every popup form uses these.
+   ===================================================================== */
+:root { --app-font-arabic: "Segoe UI", Tahoma, "Noto Naskh Arabic", "Noto Sans Arabic", "Arial", sans-serif; }
+
+.app-dialog .modal-content { border: 0; border-radius: .9rem; box-shadow: 0 1.25rem 3rem rgba(0, 0, 0, .28); }
+.app-dialog .modal-header { align-items: center; gap: .85rem; padding: 1rem 1.25rem; border-bottom: 1px solid var(--bs-border-color); }
+.app-dialog .dialog-icon { display: inline-grid; place-items: center; width: 42px; height: 42px; border-radius: .75rem; font-size: 1.25rem; flex: 0 0 auto; }
+.app-dialog .modal-title { font-weight: 700; line-height: 1.25; }
+.app-dialog .dialog-subtitle { font-size: .85rem; color: var(--bs-secondary-color); margin-top: .15rem; }
+.app-dialog .modal-header .btn-close { margin: 0; margin-inline-start: auto; }
+.app-dialog .modal-body { padding: 1.25rem; }
+.app-dialog .modal-footer {
+    display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; padding: .85rem 1.25rem;
+    border-top: 1px solid var(--bs-border-color); background: var(--bs-tertiary-bg);
+}
+.app-dialog .modal-footer > * { margin: 0; }
+.app-dialog .dialog-error { flex: 1 1 100%; margin: 0; padding: .5rem .75rem; font-size: .9rem; display: flex; gap: .5rem; align-items: flex-start; white-space: pre-line; }
+.app-dialog .dialog-footer-start { display: flex; flex-wrap: wrap; gap: .5rem; margin-inline-end: auto; }
+.app-dialog .dialog-footer-end { display: flex; gap: .5rem; margin-inline-start: auto; }
+.app-dialog .dialog-footer-end .btn { min-width: 6.5rem; display: inline-flex; align-items: center; justify-content: center; gap: .4rem; }
+.app-dialog .dialog-required-hint { font-size: .78rem; color: var(--bs-secondary-color); }
+.app-dialog .form-check-label { font-weight: 400; }
+.app-dialog .modal-body > .row > .form-section:first-child { margin-top: var(--bs-gutter-y); }
+@media (max-width: 575.98px) {
+    .app-dialog .modal-dialog { margin: .5rem; }
+    .app-dialog .modal-body { padding: 1rem; }
+    .app-dialog .dialog-footer-end { width: 100%; margin-inline-start: 0; }
+    .app-dialog .dialog-footer-end .btn { flex: 1 1 0; min-width: 0; }
+    .app-dialog .dialog-footer-start { width: 100%; }
+}
+
+/* field label row: one line, fixed height, so inputs in one row line up */
+.field-label { display: flex; align-items: baseline; gap: .35rem; min-height: 1.5rem; margin-bottom: .35rem; font-weight: 500; white-space: nowrap; overflow: hidden; }
+.field-label-text { overflow: hidden; text-overflow: ellipsis; }
+.field-required { color: var(--bs-danger); font-weight: 700; }
+.field-hint { font-size: .75rem; font-weight: 400; color: var(--bs-secondary-color); }
+.field-help { font-size: .85rem; color: var(--bs-secondary-color); cursor: help; }
+/* a switch that sits beside inputs in the same row: centred on the input, under an empty label row */
+.field-switch { display: flex; align-items: center; min-height: calc(1.85rem + 2.375rem); padding-top: 1.85rem; }
+
+/* section headings inside a "row g-3" */
+.row > .form-section { margin-top: 1.75rem; }
+.row > .form-section:first-child { margin-top: var(--bs-gutter-y); }
+.form-section-title { display: flex; align-items: center; gap: .5rem; font-size: .78rem; font-weight: 700; text-transform: uppercase; letter-spacing: .06em; color: var(--bs-primary); padding-bottom: .4rem; border-bottom: 1px solid var(--bs-border-color); }
+.form-section-title i { font-size: 1rem; }
+html[lang="ar"] .form-section-title { text-transform: none; letter-spacing: 0; font-size: .9rem; }
+.form-section-hint { font-size: .8rem; color: var(--bs-secondary-color); margin-top: .35rem; }
+
+/* Arabic inputs: right-to-left with an Arabic-capable font, also for the placeholder */
+.form-control[lang="ar"], .form-control[dir="rtl"], .ar { font-family: var(--app-font-arabic); }
+.form-control[lang="ar"]::placeholder, .form-control[dir="rtl"]::placeholder { font-family: var(--app-font-arabic); }
+
+/* validation (Blazor EditForm) */
+.validation-message { display: block; font-size: .8rem; color: var(--bs-danger); margin-top: .25rem; }
+.form-control.invalid, .form-select.invalid { border-color: var(--bs-danger); }
+.form-control.invalid:focus, .form-select.invalid:focus { box-shadow: 0 0 0 .25rem rgba(var(--bs-danger-rgb), .25); }
+.form-text { font-size: .8rem; }
+.form-control::placeholder, .form-select::placeholder { color: var(--bs-secondary-color); opacity: .65; }

@@ -6,7 +6,7 @@
   The parent reads Ids and sends them with the request that owns them (the API links attachments on save).
 *@
 <div>
-    <label class="form-label" for="@_inputId">@L["Photos"] <span class="text-body-secondary small">(@L["Optional"])</span></label>
+    <FieldLabel For="@_inputId" Text="@L["Photos"]" />
     <InputFile id="@_inputId" class="form-control" OnChange="OnFilesAsync" multiple accept="@Accept" disabled="@(Disabled || _busy)" />
     <div class="form-text">@L["PhotoHint"]</div>
     @if (_busy)

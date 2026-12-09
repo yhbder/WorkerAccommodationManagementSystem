@@ -3,13 +3,15 @@
 @inject IStringLocalizer<SharedResource> L
 
 @* Request one movement for a worker. Executed at once unless the settings (or an over-contract exception) send it for approval. *@
-<Modal Open="_open" OpenChanged="v => _open = v" Title="@L["NewMovement"]" Size="modal-lg">
-    <ChildContent>
+<Modal Open="_open" OpenChanged="v => _open = v" Title="@L["NewMovement"]" Subtitle="@L["DialogHint.Movement"]" Icon="bi-arrow-left-right" Size="lg" Busy="_busy" Error="@_error"
+       OnPrimary="SubmitAsync" PrimaryText="@L[$"MovementType.{_type}"]" PrimaryIcon="@StatusCss.Icon(_type)" PrimaryDisabled="@(!CanSubmit)">
+    <div class="row g-3">
+        <FormSection Title="@L["Worker"]" Icon="bi-person" />
         @if (_worker is null)
         {
-            <div class="mb-3">
-                <label class="form-label" for="mv-worker">@L["Worker"]</label>
-                <input id="mv-worker" class="form-control" placeholder="@L["SearchWorkerHint"]" autocomplete="off"
+            <div class="col-12">
+                <FieldLabel For="mv-worker" Text="@L["Worker"]" Required />
+                <input id="mv-worker" class="form-control" placeholder="@L["SearchWorkerHint"]" autocomplete="off" data-enter="off"
                        @bind="_search" @bind:event="oninput" @bind:after="SearchAsync" />
                 @if (_matches.Count > 0)
                 {
@@ -31,44 +33,45 @@
         }
         else
         {
-            <div class="d-flex align-items-start gap-2 mb-3">
-                <span class="avatar"><i class="bi bi-person" aria-hidden="true"></i></span>
-                <div class="flex-grow-1 min-w-0">
-                    <div class="fw-semibold">@_worker.DisplayName <span class="ltr text-body-secondary">(@_worker.EmployeeNumber)</span></div>
-                    <div class="small text-body-secondary">
-                        @_worker.EmployerName ·
-                        @if (_worker.BedId is null) { @L["NoCurrentBed"] }
-                        else { <text>@L["CurrentBed"]: <span class="ltr">@_worker.BuildingCode / @_worker.RoomNumber / @_worker.BedCode</span></text> }
+            <div class="col-12">
+                <div class="d-flex align-items-start gap-2 border rounded p-2 bg-body-tertiary">
+                    <span class="avatar"><i class="bi bi-person" aria-hidden="true"></i></span>
+                    <div class="flex-grow-1 min-w-0">
+                        <div class="fw-semibold">@_worker.DisplayName <span class="ltr text-body-secondary">(@_worker.EmployeeNumber)</span></div>
+                        <div class="small text-body-secondary">
+                            @_worker.EmployerName ·
+                            @if (_worker.BedId is null) { @L["NoCurrentBed"] }
+                            else { <text>@L["CurrentBed"]: <span class="ltr">@_worker.BuildingCode / @_worker.RoomNumber / @_worker.BedCode</span></text> }
+                        </div>
                     </div>
+                    @if (!_lockWorker)
+                    {
+                        <button type="button" class="btn btn-sm btn-outline-secondary" @onclick="ClearWorker" aria-label="@L["Cancel"]"><i class="bi bi-x-lg" aria-hidden="true"></i></button>
+                    }
                 </div>
-                @if (!_lockWorker)
-                {
-                    <button type="button" class="btn btn-sm btn-outline-secondary" @onclick="ClearWorker" aria-label="@L["Cancel"]"><i class="bi bi-x-lg" aria-hidden="true"></i></button>
-                }
             </div>
 
-            <div class="row g-3">
-                <div class="col-md-6">
-                    <label class="form-label" for="mv-type">@L["Type"]</label>
-                    <select id="mv-type" class="form-select" value="@_type" @onchange="OnTypeChangedAsync">
-                        @foreach (var t in AllowedTypes) { <option value="@t">@L[$"MovementType.{t}"]</option> }
-                    </select>
-                    <div class="form-text">@L[$"MovementTypeHint.{_type}"]</div>
-                </div>
-                @if (_type == MovementType.Reservation)
-                {
-                    <div class="col-md-6">
-                        <label class="form-label" for="mv-until">@L["ReservedUntil"] <span class="text-body-secondary small">(@L["Optional"])</span></label>
-                        <input id="mv-until" type="datetime-local" class="form-control ltr" @bind="_reservedUntil" />
-                        <div class="form-text">@L["ReservedUntilHint"]</div>
-                    </div>
-                }
+            <FormSection Title="@L["Movement"]" Icon="bi-arrow-left-right" />
+            <div class="col-md-6">
+                <FieldLabel For="mv-type" Text="@L["Type"]" Required />
+                <select id="mv-type" class="form-select" value="@_type" @onchange="OnTypeChangedAsync">
+                    @foreach (var t in AllowedTypes) { <option value="@t">@L[$"MovementType.{t}"]</option> }
+                </select>
+                <div class="form-text">@L[$"MovementTypeHint.{_type}"]</div>
             </div>
+            @if (_type == MovementType.Reservation)
+            {
+                <div class="col-md-6">
+                    <FieldLabel For="mv-until" Text="@L["ReservedUntil"]" />
+                    <input id="mv-until" type="datetime-local" class="form-control ltr" @bind="_reservedUntil" />
+                    <div class="form-text">@L["ReservedUntilHint"]</div>
+                </div>
+            }
 
             @if (NeedsBed)
             {
-                <div class="mt-3">
-                    <div class="form-label">@L["TargetBed"] @if (_location is not null) { <span class="ltr fw-semibold">· @_location</span> }</div>
+                <div class="col-12">
+                    <FieldLabel Text="@L["TargetBed"]" Required>@if (_location is not null) { <span class="ltr fw-semibold">· @_location</span> }</FieldLabel>
                     <BedSelector @ref="_beds" Buildings="Buildings" WorkerId="_worker.Id" BedId="_bedId" BedIdChanged="v => _bedId = v" RoomIdChanged="v => _roomId = v" LocationChanged="v => _location = v" />
                 </div>
             }
@@ -76,22 +79,24 @@
             @if (_capacity is { } cap && AddsOccupancy)
             {
                 var over = IsOver;
-                <div class="alert @(!over ? "alert-light border" : cap.Policy == OverContractPolicy.Block ? "alert-danger" : "alert-warning") py-2 mt-3 mb-0">
-                    <div class="small">
-                        <i class="bi bi-file-earmark-text me-1" aria-hidden="true"></i><strong>@cap.EmployerName</strong>:
-                        @L["ContractedBeds"] <span class="ltr">@cap.ContractedBeds</span> ·
-                        @L["BedStatus.Occupied"] <span class="ltr">@cap.OccupiedBeds</span> ·
-                        @L["BedStatus.Reserved"] <span class="ltr">@cap.ReservedBeds</span> ·
-                        @L["FreeContractedBeds"] <span class="ltr">@cap.FreeContractedBeds</span>
-                        @if (cap.ContractedRoomIds.Count > 0) { <text> · </text>@L["ContractedRooms"] <span class="ltr">@cap.ContractedRoomIds.Count</span> }
+                <div class="col-12">
+                    <div class="alert @(!over ? "alert-light border" : cap.Policy == OverContractPolicy.Block ? "alert-danger" : "alert-warning") py-2 mb-0">
+                        <div class="small">
+                            <i class="bi bi-file-earmark-text me-1" aria-hidden="true"></i><strong>@cap.EmployerName</strong>:
+                            @L["ContractedBeds"] <span class="ltr">@cap.ContractedBeds</span> ·
+                            @L["BedStatus.Occupied"] <span class="ltr">@cap.OccupiedBeds</span> ·
+                            @L["BedStatus.Reserved"] <span class="ltr">@cap.ReservedBeds</span> ·
+                            @L["FreeContractedBeds"] <span class="ltr">@cap.FreeContractedBeds</span>
+                            @if (cap.ContractedRoomIds.Count > 0) { <text> · </text>@L["ContractedRooms"] <span class="ltr">@cap.ContractedRoomIds.Count</span> }
+                        </div>
+                        @if (over && cap.ContractedRoomIds.Count > 0) { <div class="mt-1">@string.Format(L["OutsideContractedRooms"], cap.EmployerName)</div> }
+                        @if (over) { <div class="mt-1">@(cap.Policy == OverContractPolicy.Block ? L["OverContractBlocked"] : L["OverContractWarning"])</div> }
                     </div>
-                    @if (over && cap.ContractedRoomIds.Count > 0) { <div class="mt-1">@string.Format(L["OutsideContractedRooms"], cap.EmployerName)</div> }
-                    @if (over) { <div class="mt-1">@(cap.Policy == OverContractPolicy.Block ? L["OverContractBlocked"] : L["OverContractWarning"])</div> }
                 </div>
                 @if (over && cap.Policy == OverContractPolicy.Warn)
                 {
-                    <div class="mt-3">
-                        <label class="form-label" for="mv-exc">@L["ExceptionReason"]</label>
+                    <div class="col-12">
+                        <FieldLabel For="mv-exc" Text="@L["ExceptionReason"]" Required />
                         <textarea id="mv-exc" class="form-control" rows="2" @bind="_exceptionReason"></textarea>
                     </div>
                 }
@@ -99,38 +104,32 @@
 
             @if (_type is MovementType.CheckIn or MovementType.Transfer)
             {
-                <div class="d-flex flex-wrap gap-4 mt-3">
+                <FormSection Title="@L["Handover"]" Icon="bi-key" />
+                <div class="col-12 d-flex flex-wrap gap-4">
                     <div class="form-check form-switch"><input class="form-check-input" type="checkbox" id="mv-key" @bind="_key" /><label class="form-check-label" for="mv-key">@L["KeyHandedOver"]</label></div>
                     <div class="form-check form-switch"><input class="form-check-input" type="checkbox" id="mv-card" @bind="_card" /><label class="form-check-label" for="mv-card">@L["CardHandedOver"]</label></div>
                 </div>
             }
             else if (_type is MovementType.CheckOut or MovementType.MoveOut)
             {
-                <div class="d-flex flex-wrap gap-4 mt-3">
+                <FormSection Title="@L["Inspection"]" Icon="bi-clipboard-check" />
+                <div class="col-12 d-flex flex-wrap gap-4">
                     <div class="form-check form-switch"><input class="form-check-input" type="checkbox" id="mv-key" @bind="_key" /><label class="form-check-label" for="mv-key">@L["KeyReturned"]</label></div>
                     <div class="form-check form-switch"><input class="form-check-input" type="checkbox" id="mv-card" @bind="_card" /><label class="form-check-label" for="mv-card">@L["CardReturned"]</label></div>
                     <div class="form-check form-switch"><input class="form-check-input" type="checkbox" id="mv-insp" @bind="_inspectionPassed" /><label class="form-check-label" for="mv-insp">@L["InspectionPassed"]</label></div>
                 </div>
-                <div class="mt-3">
-                    <label class="form-label" for="mv-insp-notes">@L["InspectionNotes"] <span class="text-body-secondary small">(@L["Optional"])</span></label>
+                <div class="col-12">
+                    <FieldLabel For="mv-insp-notes" Text="@L["InspectionNotes"]" />
                     <textarea id="mv-insp-notes" class="form-control" rows="2" @bind="_inspectionNotes"></textarea>
                 </div>
             }
 
-            <div class="mt-3">
-                <label class="form-label" for="mv-reason">@L["Reason"] <span class="text-body-secondary small">(@L["Optional"])</span></label>
+            <div class="col-12">
+                <FieldLabel For="mv-reason" Text="@L["Reason"]" />
                 <textarea id="mv-reason" class="form-control" rows="2" @bind="_reason"></textarea>
             </div>
-            @if (_error is not null) { <div class="alert alert-danger py-2 mt-3 mb-0">@_error</div> }
         }
-    </ChildContent>
-    <Footer>
-        <button type="button" class="btn btn-outline-secondary" @onclick="() => _open = false">@L["Cancel"]</button>
-        <button type="button" class="btn btn-primary" @onclick="SubmitAsync" disabled="@(!CanSubmit)">
-            @if (_busy) { <span class="spinner-border spinner-border-sm me-2"></span> }
-            @L[$"MovementType.{_type}"]
-        </button>
-    </Footer>
+    </div>
 </Modal>
 
 @code {

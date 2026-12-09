@@ -4,45 +4,39 @@
 @inject IStringLocalizer<SharedResource> L
 
 @* A worker's scanned documents. Only users holding Workers.ViewSensitive reach this dialog; the files are streamed by the API, never served as public files. *@
-<Modal Open="_open" OpenChanged="v => _open = v" Title="@(_worker is null ? L["Documents"] : $"{L["Documents"]} · {_worker.DisplayName}")" Size="modal-lg">
-    <ChildContent>
-        @if (_worker is not null)
-        {
-            <p class="small text-body-secondary mb-3"><span class="ltr">@_worker.EmployeeNumber</span> · @_worker.EmployerName · @L["NationalId"]: <span class="ltr">@_worker.NationalId</span>
-                @if (_worker.NationalIdExpiry is { } exp) { <text>· @L["NationalIdExpiry"]: <DateText Date="exp" /></text> }</p>
-        }
-        @if (CanEdit)
-        {
-            <div class="mb-3">
-                <label class="form-label small" for="@_inputId">@L["UploadDocument"]</label>
-                <InputFile id="@_inputId" class="form-control" accept="application/pdf,image/*" OnChange="OnFileAsync" disabled="@_busy" />
-                <div class="form-text">@L["UploadDocumentHint"]</div>
-            </div>
-        }
-        @if (_docs is null) { <Loading /> }
-        else if (_docs.Count == 0) { <EmptyState Icon="bi-file-earmark" Title="@L["NoDocuments"]" Text="@L["NoDocumentsHint"]" /> }
-        else
-        {
-            <div class="list-group">
-                @foreach (var d in _docs)
-                {
-                    <div class="list-group-item d-flex align-items-center gap-3">
-                        <i class="bi @(d.ContentType == "application/pdf" ? "bi-file-earmark-pdf text-danger" : "bi-file-earmark-image text-primary") fs-4" aria-hidden="true"></i>
-                        <div class="flex-grow-1 min-w-0">
-                            <div class="text-truncate ltr">@d.FileName</div>
-                            <div class="small text-body-secondary"><DateText Offset="d.UploadedAt" Format="g" /> · @FormatSize(d.SizeBytes)@if (d.UploadedBy is not null) { <text> · @d.UploadedBy</text> }</div>
-                        </div>
-                        <button type="button" class="btn btn-sm btn-outline-primary" @onclick="() => DownloadAsync(d)" disabled="@_busy"><i class="bi bi-download me-1" aria-hidden="true"></i>@L["Download"]</button>
-                        @if (CanEdit) { <button type="button" class="btn btn-sm btn-outline-danger" @onclick="() => DeleteAsync(d)" disabled="@_busy" title="@L["Delete"]"><i class="bi bi-trash" aria-hidden="true"></i></button> }
+<Modal Open="_open" OpenChanged="v => _open = v" Title="@L["Documents"]" Subtitle="@_worker?.DisplayName" Icon="bi-file-earmark-text" Size="lg" Error="@_error">
+    @if (_worker is not null)
+    {
+        <p class="small text-body-secondary mb-3"><span class="ltr">@_worker.EmployeeNumber</span> · @_worker.EmployerName · @L["NationalId"]: <span class="ltr">@_worker.NationalId</span>
+            @if (_worker.NationalIdExpiry is { } exp) { <text>· @L["NationalIdExpiry"]: <DateText Date="exp" /></text> }</p>
+    }
+    @if (CanEdit)
+    {
+        <div class="mb-3">
+            <FieldLabel For="@_inputId" Text="@L["UploadDocument"]" />
+            <InputFile id="@_inputId" class="form-control" accept="application/pdf,image/*" OnChange="OnFileAsync" disabled="@_busy" />
+            <div class="form-text">@L["UploadDocumentHint"]</div>
+        </div>
+    }
+    @if (_docs is null) { <Loading /> }
+    else if (_docs.Count == 0) { <EmptyState Icon="bi-file-earmark" Title="@L["NoDocuments"]" Text="@L["NoDocumentsHint"]" /> }
+    else
+    {
+        <div class="list-group">
+            @foreach (var d in _docs)
+            {
+                <div class="list-group-item d-flex align-items-center gap-3">
+                    <i class="bi @(d.ContentType == "application/pdf" ? "bi-file-earmark-pdf text-danger" : "bi-file-earmark-image text-primary") fs-4" aria-hidden="true"></i>
+                    <div class="flex-grow-1 min-w-0">
+                        <div class="text-truncate ltr">@d.FileName</div>
+                        <div class="small text-body-secondary"><DateText Offset="d.UploadedAt" Format="g" /> · @FormatSize(d.SizeBytes)@if (d.UploadedBy is not null) { <text> · @d.UploadedBy</text> }</div>
                     </div>
-                }
-            </div>
-        }
-        @if (_error is not null) { <div class="alert alert-danger py-2 mt-3 mb-0">@_error</div> }
-    </ChildContent>
-    <Footer>
-        <button type="button" class="btn btn-outline-secondary" @onclick="() => _open = false">@L["Close"]</button>
-    </Footer>
+                    <button type="button" class="btn btn-sm btn-outline-primary" @onclick="() => DownloadAsync(d)" disabled="@_busy"><i class="bi bi-download me-1" aria-hidden="true"></i>@L["Download"]</button>
+                    @if (CanEdit) { <button type="button" class="btn btn-sm btn-outline-danger" @onclick="() => DeleteAsync(d)" disabled="@_busy" title="@L["Delete"]"><i class="bi bi-trash" aria-hidden="true"></i></button> }
+                </div>
+            }
+        </div>
+    }
 </Modal>
 
 @code {

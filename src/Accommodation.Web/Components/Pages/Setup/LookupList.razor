@@ -113,37 +113,37 @@ else
         }
     }
 
-    <Modal Open="_open" OpenChanged="v => _open = v" Title="@(_id is null ? L["NewItem"] : L["EditItem"])">
+    <Modal Open="_open" OpenChanged="v => _open = v" Title="@(_id is null ? L["NewItem"] : L["EditItem"])" Subtitle="@L[_screen.TitleKey]" Icon="@_screen.Icon" FormId="lookup-item-form" Busy="_busy" Error="@_error">
         <ChildContent>
             <EditForm EditContext="_ctx" OnValidSubmit="SaveAsync" FormName="lookup-item" id="lookup-item-form">
                 <DataAnnotationsValidator />
                 <div class="row g-3">
-                    <div class="col-md-5">
-                        <label class="form-label" for="l-code">@L["Code"]</label>
+                    <div class="col-md-6">
+                        <FieldLabel For="l-code" Text="@L["Code"]" Required />
                         <InputText id="l-code" class="form-control ltr" @bind-Value="Model.Code" disabled="@(_id is not null)" />
                         <div class="form-text">@(_id is null ? L[IsWordCoded ? "CodeHint.Word" : "CodeHint.Text"] : L["CodeFixed"])</div>
                         <ValidationMessage For="() => Model.Code" />
                     </div>
-                    <div class="col-md-7">
-                        <label class="form-label" for="l-name">@L["Name"]</label>
-                        <InputText id="l-name" class="form-control" @bind-Value="Model.Name" />
-                        <ValidationMessage For="() => Model.Name" />
-                    </div>
-                    <div class="col-md-7">
-                        <label class="form-label" for="l-namear">@L["ArabicName"] <span class="text-body-secondary small">(@L["Optional"])</span></label>
-                        <InputText id="l-namear" class="form-control" dir="rtl" @bind-Value="Model.NameAr" />
-                        <ValidationMessage For="() => Model.NameAr" />
-                    </div>
-                    <div class="col-md-5">
-                        <label class="form-label" for="l-order">@L["SortOrder"]</label>
+                    <div class="col-md-6">
+                        <FieldLabel For="l-order" Text="@L["SortOrder"]" />
                         <InputNumber id="l-order" class="form-control ltr" @bind-Value="Model.SortOrder" min="0" max="100000" />
                         <div class="form-text">@L["SortOrderHint"]</div>
                         <ValidationMessage For="() => Model.SortOrder" />
                     </div>
+                    <div class="col-md-6">
+                        <FieldLabel For="l-name" Text="@L["NameEnglish"]" Required />
+                        <InputText id="l-name" class="form-control ltr" dir="ltr" @bind-Value="Model.Name" placeholder="@L["EnglishNamePlaceholder"]" />
+                        <ValidationMessage For="() => Model.Name" />
+                    </div>
+                    <div class="col-md-6">
+                        <FieldLabel For="l-namear" Text="@L["NameArabic"]" />
+                        <InputText id="l-namear" class="form-control" dir="rtl" lang="ar" @bind-Value="Model.NameAr" placeholder="@L["ArabicNamePlaceholder"]" />
+                        <ValidationMessage For="() => Model.NameAr" />
+                    </div>
                     @if (Kind == LookupKind.AssetModel)
                     {
-                        <div class="col-md-7">
-                            <label class="form-label" for="l-parent">@L["Manufacturer"]</label>
+                        <div class="col-md-6">
+                            <FieldLabel For="l-parent" Text="@L["Manufacturer"]" Required />
                             <InputSelect id="l-parent" class="form-select" @bind-Value="Model.ParentId">
                                 <option value="">@L["Select"]…</option>
                                 @foreach (var m in Catalog.Items(LookupKind.AssetManufacturer, keep: _editing?.ParentCode)) { <option value="@m.Id">@LookupCatalog.NameOf(m)</option> }
@@ -151,21 +151,13 @@ else
                             <ValidationMessage For="() => Model.ParentId" />
                         </div>
                     }
-                    <div class="col-md-5 align-self-end">
-                        <div class="form-check form-switch"><InputCheckbox id="l-active" class="form-check-input" @bind-Value="Model.IsActive" /><label class="form-check-label" for="l-active">@L["Active"]</label></div>
-                        <div class="form-text">@L["RetiredHint"]</div>
+                    <div class="col-md-6">
+                        <div class="field-switch"><div class="form-check form-switch"><InputCheckbox id="l-active" class="form-check-input" @bind-Value="Model.IsActive" /><label class="form-check-label" for="l-active">@L["Active"]</label></div></div>
+                        <div class="form-text mt-0">@L["RetiredHint"]</div>
                     </div>
                 </div>
-                @if (_error is not null) { <div class="alert alert-danger py-2 mt-3 mb-0">@_error</div> }
             </EditForm>
         </ChildContent>
-        <Footer>
-            <button type="button" class="btn btn-outline-secondary" @onclick="() => _open = false">@L["Cancel"]</button>
-            <button type="submit" form="lookup-item-form" class="btn btn-primary" disabled="@_busy">
-                @if (_busy) { <span class="spinner-border spinner-border-sm me-2"></span> }
-                @L["Save"]
-            </button>
-        </Footer>
     </Modal>
 
     <ConfirmDialog @ref="_confirm" />

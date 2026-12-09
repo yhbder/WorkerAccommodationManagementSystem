@@ -1,20 +1,75 @@
 @inject IStringLocalizer<SharedResource> L
+@inject IJSRuntime JS
+@implements IAsyncDisposable
 
-@* Bootstrap-styled modal driven by Blazor state (no JS plugin), so forms inside it re-render normally. *@
+@*
+    Shared dialog shell (the only modal markup in the office app). Bootstrap-styled, driven by Blazor state (no JS
+    plugin), so forms inside it re-render normally. One look for every dialog:
+      - header: icon tile + title + optional subtitle, close button;
+      - scrollable body (ChildContent);
+      - footer: optional extra buttons at the start (FooterStart), Cancel/Close, then the primary action at the end,
+        which is either the submit button of the form named by FormId or a plain button calling OnPrimary;
+      - an error line (Error) above the buttons, always visible even when the body scrolls;
+      - Busy shows a spinner on the primary button and blocks closing;
+      - keyboard: Esc closes, Enter in a text input presses the primary button, focus lands on the first field and
+        stays inside the dialog (app.js dialog helpers), and goes back to the opener on close.
+    Sizes: sm, md (default), lg, xl. Level stacks a dialog above another one (ContactCard, the map picker).
+*@
 @if (Open)
 {
-    <div class="modal fade show d-block" tabindex="-1" role="dialog" aria-modal="true" aria-labelledby="@_titleId" style="@ZIndex(1055)" @onkeydown="OnKeyDown" @onkeydown:stopPropagation>
-        <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable @Size">
+    <div class="modal fade show d-block app-dialog" tabindex="-1" role="dialog" aria-modal="true" aria-labelledby="@_titleId" style="@ZIndex(1055)" @ref="_root" @onkeydown="OnKeyDown" @onkeydown:stopPropagation>
+        <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable @SizeClass">
             <div class="modal-content">
                 <div class="modal-header">
-                    <h2 class="modal-title h5" id="@_titleId">@Title</h2>
-                    <button type="button" class="btn-close" aria-label="@L["Close"]" @onclick="CloseAsync"></button>
+                    @if (!string.IsNullOrEmpty(Icon))
+                    {
+                        <span class="dialog-icon @IconClass"><i class="bi @Icon" aria-hidden="true"></i></span>
+                    }
+                    <div class="dialog-heading min-w-0">
+                        <h2 class="modal-title h5" id="@_titleId">@Title</h2>
+                        @if (!string.IsNullOrWhiteSpace(Subtitle)) { <div class="dialog-subtitle" dir="auto">@Subtitle</div> }
+                    </div>
+                    <button type="button" class="btn-close" aria-label="@L["Close"]" @onclick="CloseAsync" disabled="@Busy"></button>
                 </div>
                 <div class="modal-body">@ChildContent</div>
-                @if (Footer is not null)
-                {
-                    <div class="modal-footer">@Footer</div>
-                }
+                <div class="modal-footer">
+                    @if (!string.IsNullOrWhiteSpace(Error))
+                    {
+                        <div class="dialog-error alert alert-danger" role="alert"><i class="bi bi-exclamation-circle-fill" aria-hidden="true"></i><span>@Error</span></div>
+                    }
+                    @if (FooterStart is not null || (FormId is not null && ShowRequiredHint))
+                    {
+                        <div class="dialog-footer-start">
+                            @FooterStart
+                            @if (FormId is not null && ShowRequiredHint)
+                            {
+                                <span class="dialog-required-hint d-none d-sm-inline align-self-center"><span class="field-required">*</span> @L["RequiredFieldsHint"]</span>
+                            }
+                        </div>
+                    }
+                    <div class="dialog-footer-end">
+                        @if (ShowCancel)
+                        {
+                            <button type="button" class="btn btn-outline-secondary" @onclick="CloseAsync" disabled="@Busy">@(CancelText ?? (HasPrimary ? L["Cancel"] : L["Close"]))</button>
+                        }
+                        @if (FormId is not null)
+                        {
+                            <button type="submit" form="@FormId" class="btn @PrimaryClass dialog-primary" disabled="@(Busy || PrimaryDisabled)">
+                                @if (Busy) { <span class="spinner-border spinner-border-sm" role="status" aria-hidden="true"></span> }
+                                else if (!string.IsNullOrEmpty(PrimaryIcon)) { <i class="bi @PrimaryIcon" aria-hidden="true"></i> }
+                                <span>@(PrimaryText ?? L["Save"])</span>
+                            </button>
+                        }
+                        else if (OnPrimary.HasDelegate)
+                        {
+                            <button type="button" class="btn @PrimaryClass dialog-primary" disabled="@(Busy || PrimaryDisabled)" @onclick="OnPrimary">
+                                @if (Busy) { <span class="spinner-border spinner-border-sm" role="status" aria-hidden="true"></span> }
+                                else if (!string.IsNullOrEmpty(PrimaryIcon)) { <i class="bi @PrimaryIcon" aria-hidden="true"></i> }
+                                <span>@(PrimaryText ?? L["OK"])</span>
+                            </button>
+                        }
+                    </div>
+                </div>
             </div>
         </div>
     </div>
@@ -25,17 +80,76 @@
     [Parameter] public bool Open { get; set; }
     [Parameter] public EventCallback<bool> OpenChanged { get; set; }
     [Parameter] public string? Title { get; set; }
-    [Parameter] public string Size { get; set; } = "";
+    /// <summary>One line under the title: what the dialog is for, or the record it works on.</summary>
+    [Parameter] public string? Subtitle { get; set; }
+    /// <summary>Bootstrap icon class (e.g. "bi-building") shown in the header tile.</summary>
+    [Parameter] public string? Icon { get; set; }
+    /// <summary>Colour classes of the icon tile; the default is the primary tint, danger dialogs pass a red one.</summary>
+    [Parameter] public string IconClass { get; set; } = "bg-primary-subtle text-primary";
+    /// <summary>sm, md (default), lg or xl.</summary>
+    [Parameter] public string Size { get; set; } = "md";
     /// <summary>0 for a dialog over the page; 1, 2 … for a dialog opened above another dialog (each level sits above the previous one).</summary>
     [Parameter] public int Level { get; set; }
     [Parameter] public RenderFragment? ChildContent { get; set; }
-    [Parameter] public RenderFragment? Footer { get; set; }
+    /// <summary>Extra buttons at the start of the footer (Delete, Reset to default…).</summary>
+    [Parameter] public RenderFragment? FooterStart { get; set; }
+    /// <summary>The id of the EditForm inside the body; the primary button submits it.</summary>
+    [Parameter] public string? FormId { get; set; }
+    /// <summary>The primary action of a dialog without a form (Confirm, Approve, OK…).</summary>
+    [Parameter] public EventCallback OnPrimary { get; set; }
+    /// <summary>Primary button text; "Save" for a form, "OK" otherwise.</summary>
+    [Parameter] public string? PrimaryText { get; set; }
+    [Parameter] public string? PrimaryIcon { get; set; } = "bi-check-lg";
+    [Parameter] public string PrimaryClass { get; set; } = "btn-primary";
+    [Parameter] public bool PrimaryDisabled { get; set; }
+    /// <summary>A request is in flight: spinner on the primary button, every button and the close controls disabled.</summary>
+    [Parameter] public bool Busy { get; set; }
+    [Parameter] public string? CancelText { get; set; }
+    [Parameter] public bool ShowCancel { get; set; } = true;
+    /// <summary>The "* required" note at the start of the footer of a form dialog.</summary>
+    [Parameter] public bool ShowRequiredHint { get; set; } = true;
+    /// <summary>A save error or the first validation problem, shown above the buttons.</summary>
+    [Parameter] public string? Error { get; set; }
 
-    private readonly string _titleId = $"modal-{Guid.NewGuid():N}";
+    private readonly string _titleId = $"dialog-{Guid.NewGuid():N}";
+    private ElementReference _root;
+    private bool _wired;
+
+    private bool HasPrimary => FormId is not null || OnPrimary.HasDelegate;
+
+    private string SizeClass => Size switch
+    {
+        "sm" or "modal-sm" => "modal-sm",
+        "lg" or "modal-lg" => "modal-lg",
+        "xl" or "modal-xl" => "modal-xl",
+        _ => ""
+    };
 
     private string ZIndex(int baseIndex) => $"z-index: {baseIndex + Level * 20};";
 
-    private Task CloseAsync() => OpenChanged.InvokeAsync(false);
+    private Task CloseAsync() => Busy ? Task.CompletedTask : OpenChanged.InvokeAsync(false);
 
     private Task OnKeyDown(KeyboardEventArgs e) => e.Key == "Escape" ? CloseAsync() : Task.CompletedTask;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        try
+        {
+            if (Open && !_wired) { _wired = true; await JS.InvokeVoidAsync("app.dialog.open", _root, _titleId); }
+            else if (!Open && _wired) { _wired = false; await JS.InvokeVoidAsync("app.dialog.close", _titleId); }
+        }
+        catch (JSDisconnectedException) { }
+        catch (InvalidOperationException) { }
+    }
+
+    /// <summary>A dialog removed from the page while open (its owner stopped rendering it) still gives focus back.</summary>
+    public async ValueTask DisposeAsync()
+    {
+        if (!_wired) return;
+        _wired = false;
+        try { await JS.InvokeVoidAsync("app.dialog.close", _titleId); }
+        catch (JSDisconnectedException) { }
+        catch (InvalidOperationException) { }
+        catch (TaskCanceledException) { }
+    }
 }

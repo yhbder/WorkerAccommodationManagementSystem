@@ -4,28 +4,19 @@
 @inject IStringLocalizer<SharedResource> L
 
 @* Create / edit a worker's master data in a modal. *@
-<Modal Open="_open" OpenChanged="v => _open = v" Title="@(_id is null ? L["NewWorker"] : L["EditWorker"])" Size="modal-lg">
+<Modal Open="_open" OpenChanged="v => _open = v" Title="@(_id is null ? L["NewWorker"] : L["EditWorker"])" Subtitle="@L["DialogHint.Worker"]" Icon="bi-person-badge" Size="lg" FormId="worker-form" Busy="_busy" Error="@_error">
     <ChildContent>
         <EditForm EditContext="_ctx" OnValidSubmit="SaveAsync" FormName="worker" id="worker-form">
             <DataAnnotationsValidator />
             <div class="row g-3">
+                <FormSection Title="@L["Section.Identity"]" Icon="bi-person-vcard" />
                 <div class="col-md-6">
-                    <label class="form-label" for="w-emp">@L["EmployeeNumber"]</label>
-                    <InputText id="w-emp" class="form-control ltr" @bind-Value="Model.EmployeeNumber" />
+                    <FieldLabel For="w-emp" Text="@L["EmployeeNumber"]" Required />
+                    <InputText id="w-emp" class="form-control ltr" @bind-Value="Model.EmployeeNumber" placeholder="EMP0001" />
                     <ValidationMessage For="() => Model.EmployeeNumber" />
                 </div>
                 <div class="col-md-6">
-                    <label class="form-label" for="w-name">@L["FullNameEnglish"]</label>
-                    <InputText id="w-name" class="form-control ltr" dir="ltr" @bind-Value="Model.FullName" />
-                    <ValidationMessage For="() => Model.FullName" />
-                </div>
-                <div class="col-md-6">
-                    <label class="form-label" for="w-name-ar">@L["FullNameArabic"] <span class="text-body-secondary small">(@L["Optional"])</span></label>
-                    <InputText id="w-name-ar" class="form-control" dir="rtl" @bind-Value="Model.FullNameAr" />
-                    <ValidationMessage For="() => Model.FullNameAr" />
-                </div>
-                <div class="col-md-6">
-                    <label class="form-label" for="w-emp2">@L["Employer"]</label>
+                    <FieldLabel For="w-emp2" Text="@L["Employer"]" Required />
                     <InputSelect id="w-emp2" class="form-select" @bind-Value="Model.EmployerId">
                         <option value="">@L["Select"]…</option>
                         @foreach (var e in Employers) { <option value="@e.Id">@e.Code · @e.DisplayName</option> }
@@ -33,55 +24,61 @@
                     <ValidationMessage For="() => Model.EmployerId" />
                 </div>
                 <div class="col-md-6">
-                    <label class="form-label" for="w-nat">@L["Nationality"] <span class="text-body-secondary small">(@L["Optional"])</span></label>
+                    <FieldLabel For="w-name" Text="@L["FullNameEnglish"]" Required />
+                    <InputText id="w-name" class="form-control ltr" dir="ltr" @bind-Value="Model.FullName" placeholder="@L["EnglishNamePlaceholder"]" />
+                    <ValidationMessage For="() => Model.FullName" />
+                </div>
+                <div class="col-md-6">
+                    <FieldLabel For="w-name-ar" Text="@L["FullNameArabic"]" />
+                    <InputText id="w-name-ar" class="form-control" dir="rtl" lang="ar" @bind-Value="Model.FullNameAr" placeholder="@L["ArabicNamePlaceholder"]" />
+                    <ValidationMessage For="() => Model.FullNameAr" />
+                </div>
+                <div class="col-md-6">
+                    <FieldLabel For="w-nat" Text="@L["Nationality"]" />
                     <InputSelect id="w-nat" class="form-select" @bind-Value="Model.Nationality">
                         <option value="">—</option>
                         @foreach (var n in Catalog.Items(LookupKind.Nationality, keep: Model.Nationality)) { <option value="@n.Code">@LookupCatalog.NameOf(n)</option> }
                     </InputSelect>
                 </div>
                 <div class="col-md-6">
-                    <label class="form-label" for="w-id">@L["NationalId"]</label>
+                    <FieldLabel For="w-phone" Text="@L["Phone"]" />
+                    <InputText id="w-phone" class="form-control ltr" @bind-Value="Model.Phone" placeholder="05x xxx xxxx" />
+                </div>
+
+                <FormSection Title="@L["Section.IdDocument"]" Icon="bi-card-heading" />
+                <div class="col-md-6">
+                    <FieldLabel For="w-id" Text="@L["NationalId"]" Required />
                     <InputText id="w-id" class="form-control ltr" @bind-Value="Model.NationalId" />
                     <ValidationMessage For="() => Model.NationalId" />
                     @if (_masked) { <div class="form-text">@L["NationalIdMasked"]</div> }
                 </div>
                 <div class="col-md-6">
-                    <label class="form-label" for="w-phone">@L["Phone"] <span class="text-body-secondary small">(@L["Optional"])</span></label>
-                    <InputText id="w-phone" class="form-control ltr" @bind-Value="Model.Phone" />
-                </div>
-                <div class="col-md-6">
-                    <label class="form-label" for="w-out">@L["ExpectedCheckOut"] <span class="text-body-secondary small">(@L["Optional"])</span></label>
-                    <InputDate id="w-out" class="form-control ltr" @bind-Value="Model.ExpectedCheckOut" />
-                </div>
-                <div class="col-md-4">
-                    <label class="form-label" for="w-idexp">@L["NationalIdExpiry"] <span class="text-body-secondary small">(@L["Optional"])</span></label>
+                    <FieldLabel For="w-idexp" Text="@L["NationalIdExpiry"]" />
                     <InputDate id="w-idexp" class="form-control ltr" @bind-Value="Model.NationalIdExpiry" />
                 </div>
+
+                <FormSection Title="@L["Section.Employment"]" Icon="bi-briefcase" />
                 <div class="col-md-4">
-                    <label class="form-label" for="w-cat">@L["Category"] <span class="text-body-secondary small">(@L["Optional"])</span></label>
+                    <FieldLabel For="w-cat" Text="@L["Category"]" />
                     <InputSelect id="w-cat" class="form-select" @bind-Value="Model.Category">
                         <option value="">—</option>
                         @foreach (var c in Catalog.Items(LookupKind.WorkerCategory, keep: Model.Category)) { <option value="@c.Code">@LookupCatalog.NameOf(c)</option> }
                     </InputSelect>
                 </div>
                 <div class="col-md-4">
-                    <label class="form-label" for="w-shift">@L["Shift"] <span class="text-body-secondary small">(@L["Optional"])</span></label>
+                    <FieldLabel For="w-shift" Text="@L["Shift"]" />
                     <InputSelect id="w-shift" class="form-select" @bind-Value="Model.Shift">
                         <option value="">—</option>
                         @foreach (var s in Enum.GetValues<WorkShift>()) { <option value="@s">@L[$"WorkShift.{s}"]</option> }
                     </InputSelect>
                 </div>
+                <div class="col-md-4">
+                    <FieldLabel For="w-out" Text="@L["ExpectedCheckOut"]" />
+                    <InputDate id="w-out" class="form-control ltr" @bind-Value="Model.ExpectedCheckOut" />
+                </div>
             </div>
-            @if (_error is not null) { <div class="alert alert-danger py-2 mt-3 mb-0">@_error</div> }
         </EditForm>
     </ChildContent>
-    <Footer>
-        <button type="button" class="btn btn-outline-secondary" @onclick="() => _open = false">@L["Cancel"]</button>
-        <button type="submit" form="worker-form" class="btn btn-primary" disabled="@_busy">
-            @if (_busy) { <span class="spinner-border spinner-border-sm me-2"></span> }
-            @L["Save"]
-        </button>
-    </Footer>
 </Modal>
 
 @code {

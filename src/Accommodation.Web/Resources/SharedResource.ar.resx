@@ -1154,4 +1154,31 @@
   <data name="NameArabic" xml:space="preserve"><value>الاسم (بالعربية)</value></data>
   <data name="FullNameEnglish" xml:space="preserve"><value>الاسم الكامل (بالإنجليزية)</value></data>
   <data name="BilingualNameHint" xml:space="preserve"><value>الاسم الإنجليزي مطلوب؛ ويظهر الاسم العربي للمستخدمين بالعربية عند إدخاله.</value></data>
+  <data name="RequiredFieldsHint" xml:space="preserve"><value>إلزامي</value></data>
+  <data name="RequiredField" xml:space="preserve"><value>إلزامي</value></data>
+  <data name="EnglishNamePlaceholder" xml:space="preserve"><value>Name in English</value></data>
+  <data name="ArabicNamePlaceholder" xml:space="preserve"><value>الاسم بالعربية</value></data>
+  <data name="ArabicJobTitlePlaceholder" xml:space="preserve"><value>المسمى الوظيفي بالعربية</value></data>
+  <data name="Section.Identity" xml:space="preserve"><value>البيانات الأساسية</value></data>
+  <data name="Section.Person" xml:space="preserve"><value>الشخص</value></data>
+  <data name="Section.Contact" xml:space="preserve"><value>بيانات الاتصال</value></data>
+  <data name="Section.IdDocument" xml:space="preserve"><value>الهوية / الإقامة</value></data>
+  <data name="Section.Employment" xml:space="preserve"><value>العمل</value></data>
+  <data name="Section.Capacity" xml:space="preserve"><value>السعة والمباني</value></data>
+  <data name="Section.Purchase" xml:space="preserve"><value>الصنع والشراء والضمان</value></data>
+  <data name="Section.Schedule" xml:space="preserve"><value>موعد الإرسال</value></data>
+  <data name="DialogHint.Site" xml:space="preserve"><value>موقع واحد من مواقع السكن بمبانيه.</value></data>
+  <data name="DialogHint.Building" xml:space="preserve"><value>الرمز والأسماء؛ ويُعرض العنوان في تطبيق الميدان.</value></data>
+  <data name="DialogHint.Floor" xml:space="preserve"><value>طابق في المبنى المحدد.</value></data>
+  <data name="DialogHint.Room" xml:space="preserve"><value>رقم الغرفة ونوعها وعدد الأسرّة التي تتسع لها.</value></data>
+  <data name="DialogHint.Bed" xml:space="preserve"><value>رمز السرير وحالته؛ أما الإشغال فيأتي من الحركات.</value></data>
+  <data name="DialogHint.Worker" xml:space="preserve"><value>البيانات الأساسية لعامل واحد؛ ويُخصَّص السرير عبر الحركات.</value></data>
+  <data name="DialogHint.Employer" xml:space="preserve"><value>الشركة المتعاقدة وعنوان مقرها الرئيسي وأشخاص الاتصال.</value></data>
+  <data name="DialogHint.Contact" xml:space="preserve"><value>شخص لدى صاحب العمل يتعامل معه مكتب السكن.</value></data>
+  <data name="DialogHint.Contract" xml:space="preserve"><value>الأسرّة أو الغرف التي يستحقها صاحب العمل لفترة محددة.</value></data>
+  <data name="DialogHint.Asset" xml:space="preserve"><value>عنصر واحد متتبَّع ومكان تركيبه.</value></data>
+  <data name="DialogHint.AccessGroup" xml:space="preserve"><value>مجموعة صلاحيات في منصة التحكم بالأبواب.</value></data>
+  <data name="DialogHint.Schedule" xml:space="preserve"><value>يُنشأ التقرير ويُرسل بالبريد وفق هذا الجدول.</value></data>
+  <data name="DialogHint.Movement" xml:space="preserve"><value>تُنفَّذ فورًا ما لم تكن بحاجة إلى موافقة.</value></data>
+  <data name="Contract" xml:space="preserve"><value>العقد</value></data>
 </root>

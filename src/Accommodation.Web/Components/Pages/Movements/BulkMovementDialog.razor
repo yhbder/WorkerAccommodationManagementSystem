@@ -3,141 +3,134 @@
 @inject IStringLocalizer<SharedResource> L
 
 @* Bulk check-in (workers without a bed) or transfer (workers with one) into the free beds of one room, in list order. *@
-<Modal Open="_open" OpenChanged="v => _open = v" Title="@L["BulkMovement"]" Size="modal-xl">
-    <ChildContent>
-        <div class="row g-3">
-            <div class="col-md-4">
-                <label class="form-label" for="bk-type">@L["Type"]</label>
-                <select id="bk-type" class="form-select" value="@_type" @onchange="OnTypeChangedAsync">
-                    <option value="@MovementType.CheckIn">@L["MovementType.CheckIn"]</option>
-                    <option value="@MovementType.Transfer">@L["MovementType.Transfer"]</option>
-                </select>
-            </div>
-            <div class="col-md-4">
-                <label class="form-label" for="bk-emp">@L["Employer"]</label>
-                <select id="bk-emp" class="form-select" @bind="_employerId" @bind:after="LoadWorkersAsync">
-                    <option value="">@L["AllEmployers"]</option>
-                    @foreach (var e in Employers) { <option value="@e.Id">@e.Code · @e.DisplayName</option> }
-                </select>
-            </div>
-            <div class="col-md-4">
-                <label class="form-label" for="bk-search">@L["Search"]</label>
-                <input id="bk-search" class="form-control" placeholder="@L["SearchHint"]" @bind="_search" @bind:event="oninput" @bind:after="DebouncedLoadAsync" />
+<Modal Open="_open" OpenChanged="v => _open = v" Title="@L["BulkMovement"]" Subtitle="@L["BulkHint"]" Icon="bi-people" Size="xl" Busy="_busy" Error="@_error"
+       OnPrimary="SubmitAsync" PrimaryText="@($"{L[$"MovementType.{_type}"]} ({_selected.Count})")" PrimaryIcon="@StatusCss.Icon(_type)" PrimaryDisabled="@(!CanSubmit)">
+    <div class="row g-3">
+        <div class="col-md-4">
+            <FieldLabel For="bk-type" Text="@L["Type"]" Required />
+            <select id="bk-type" class="form-select" value="@_type" @onchange="OnTypeChangedAsync">
+                <option value="@MovementType.CheckIn">@L["MovementType.CheckIn"]</option>
+                <option value="@MovementType.Transfer">@L["MovementType.Transfer"]</option>
+            </select>
+        </div>
+        <div class="col-md-4">
+            <FieldLabel For="bk-emp" Text="@L["Employer"]" />
+            <select id="bk-emp" class="form-select" @bind="_employerId" @bind:after="LoadWorkersAsync">
+                <option value="">@L["AllEmployers"]</option>
+                @foreach (var e in Employers) { <option value="@e.Id">@e.Code · @e.DisplayName</option> }
+            </select>
+        </div>
+        <div class="col-md-4">
+            <FieldLabel For="bk-search" Text="@L["Search"]" />
+            <input id="bk-search" class="form-control" placeholder="@L["SearchHint"]" data-enter="off" @bind="_search" @bind:event="oninput" @bind:after="DebouncedLoadAsync" />
+        </div>
+    </div>
+
+    <div class="row g-3 mt-1">
+        <div class="col-lg-6">
+            <div class="card h-100">
+                <div class="card-header d-flex align-items-center">
+                    <span class="fw-semibold"><i class="bi bi-people me-2" aria-hidden="true"></i>@(_type == MovementType.CheckIn ? L["UnassignedWorkers"] : L["Workers"])</span>
+                    <span class="badge text-bg-primary ms-auto">@_selected.Count @L["Selected"]</span>
+                </div>
+                @if (_loading) { <Loading /> }
+                else if (_workers.Count == 0) { <div class="card-body text-body-secondary">@L["NoWorkers"]</div> }
+                else
+                {
+                    <div class="list-group list-group-flush" style="max-height: 22rem; overflow: auto;">
+                        @foreach (var w in _workers)
+                        {
+                            var id = $"bk-w-{w.Id:N}";
+                            <label class="list-group-item d-flex align-items-center gap-2" for="@id">
+                                <input class="form-check-input mt-0" type="checkbox" id="@id" checked="@_selected.Contains(w.Id)" @onchange="e => Toggle(w.Id, e.Value is true)" />
+                                <span class="flex-grow-1 min-w-0 text-truncate">@w.DisplayName <span class="ltr text-body-secondary">(@w.EmployeeNumber)</span></span>
+                                <span class="small text-body-secondary text-nowrap">@w.EmployerName</span>
+                                @if (w.BedId is not null) { <span class="small ltr text-body-secondary text-nowrap">@w.BuildingCode / @w.RoomNumber / @w.BedCode</span> }
+                            </label>
+                        }
+                    </div>
+                }
             </div>
         </div>
-
-        <div class="row g-3 mt-1">
-            <div class="col-lg-6">
-                <div class="card h-100">
-                    <div class="card-header d-flex align-items-center">
-                        <span class="fw-semibold">@(_type == MovementType.CheckIn ? L["UnassignedWorkers"] : L["Workers"])</span>
-                        <span class="badge text-bg-primary ms-auto">@_selected.Count @L["Selected"]</span>
-                    </div>
-                    @if (_loading) { <Loading /> }
-                    else if (_workers.Count == 0) { <div class="card-body text-body-secondary">@L["NoWorkers"]</div> }
-                    else
-                    {
-                        <div class="list-group list-group-flush" style="max-height: 22rem; overflow: auto;">
-                            @foreach (var w in _workers)
-                            {
-                                var id = $"bk-w-{w.Id:N}";
-                                <label class="list-group-item d-flex align-items-center gap-2" for="@id">
-                                    <input class="form-check-input mt-0" type="checkbox" id="@id" checked="@_selected.Contains(w.Id)" @onchange="e => Toggle(w.Id, e.Value is true)" />
-                                    <span class="flex-grow-1 min-w-0 text-truncate">@w.DisplayName <span class="ltr text-body-secondary">(@w.EmployeeNumber)</span></span>
-                                    <span class="small text-body-secondary text-nowrap">@w.EmployerName</span>
-                                    @if (w.BedId is not null) { <span class="small ltr text-body-secondary text-nowrap">@w.BuildingCode / @w.RoomNumber / @w.BedCode</span> }
-                                </label>
-                            }
+        <div class="col-lg-6">
+            <div class="card h-100">
+                <div class="card-header fw-semibold"><i class="bi bi-door-open me-2" aria-hidden="true"></i>@L["TargetRoom"]</div>
+                <div class="card-body">
+                    <div class="row g-3">
+                        <div class="col-md-6">
+                            <FieldLabel For="bk-b" Text="@L["Building"]" Required />
+                            <select id="bk-b" class="form-select" value="@_buildingId" @onchange="OnBuildingChangedAsync">
+                                <option value="">@L["SelectBuilding"]</option>
+                                @foreach (var b in Buildings) { <option value="@b.Id">@b.Code · @b.Name (@b.AvailableBeds @L["Available"])</option> }
+                            </select>
                         </div>
+                        <div class="col-md-6">
+                            <FieldLabel For="bk-r" Text="@L["Room"]" Required />
+                            <select id="bk-r" class="form-select" @bind="_roomId" disabled="@(_snapshot is null)">
+                                <option value="">@L["SelectRoom"]</option>
+                                @if (_snapshot is not null)
+                                {
+                                    foreach (var floor in _snapshot.Floors)
+                                    {
+                                        <optgroup label="@floor.DisplayName">
+                                            @foreach (var room in _snapshot.Rooms.Where(r => r.FloorId == floor.Id))
+                                            {
+                                                var free = _snapshot.Beds.Count(b => b.RoomId == room.Id && b.Status == BedStatus.Available);
+                                                <option value="@room.Id" disabled="@(free == 0)">@room.Number · @free/@room.Capacity @L["Available"]</option>
+                                            }
+                                        </optgroup>
+                                    }
+                                }
+                            </select>
+                        </div>
+                    </div>
+                    @if (_loadingSnapshot) { <Loading /> }
+                    @if (Room is not null)
+                    {
+                        <div class="mt-3">@L["FreeBedsInRoom"]: <strong class="ltr">@FreeBeds.Count</strong></div>
+                        @if (_selected.Count > FreeBeds.Count)
+                        {
+                            <div class="alert alert-warning py-2 mt-2 mb-0">@L["NotEnoughFreeBeds"]</div>
+                        }
+                        else if (_selected.Count > 0)
+                        {
+                            <table class="table table-sm mt-2 mb-0">
+                                <thead><tr><th>@L["Worker"]</th><th>@L["Bed"]</th></tr></thead>
+                                <tbody>
+                                    @foreach (var (w, b) in Assignment())
+                                    {
+                                        <tr><td>@w.DisplayName</td><td class="ltr">@_snapshot!.Building.Code / @Room.Number / @b.Code</td></tr>
+                                    }
+                                </tbody>
+                            </table>
+                        }
                     }
                 </div>
             </div>
-            <div class="col-lg-6">
-                <div class="card h-100">
-                    <div class="card-header fw-semibold">@L["TargetRoom"]</div>
-                    <div class="card-body">
-                        <div class="row g-3">
-                            <div class="col-md-6">
-                                <label class="form-label" for="bk-b">@L["Building"]</label>
-                                <select id="bk-b" class="form-select" value="@_buildingId" @onchange="OnBuildingChangedAsync">
-                                    <option value="">@L["SelectBuilding"]</option>
-                                    @foreach (var b in Buildings) { <option value="@b.Id">@b.Code · @b.Name (@b.AvailableBeds @L["Available"])</option> }
-                                </select>
-                            </div>
-                            <div class="col-md-6">
-                                <label class="form-label" for="bk-r">@L["Room"]</label>
-                                <select id="bk-r" class="form-select" @bind="_roomId" disabled="@(_snapshot is null)">
-                                    <option value="">@L["SelectRoom"]</option>
-                                    @if (_snapshot is not null)
-                                    {
-                                        foreach (var floor in _snapshot.Floors)
-                                        {
-                                            <optgroup label="@floor.DisplayName">
-                                                @foreach (var room in _snapshot.Rooms.Where(r => r.FloorId == floor.Id))
-                                                {
-                                                    var free = _snapshot.Beds.Count(b => b.RoomId == room.Id && b.Status == BedStatus.Available);
-                                                    <option value="@room.Id" disabled="@(free == 0)">@room.Number · @free/@room.Capacity @L["Available"]</option>
-                                                }
-                                            </optgroup>
-                                        }
-                                    }
-                                </select>
-                            </div>
-                        </div>
-                        @if (_loadingSnapshot) { <Loading /> }
-                        <p class="small text-body-secondary mt-3 mb-0">@L["BulkHint"]</p>
-                        @if (Room is not null)
-                        {
-                            <div class="mt-2">@L["FreeBedsInRoom"]: <strong class="ltr">@FreeBeds.Count</strong></div>
-                            @if (_selected.Count > FreeBeds.Count)
-                            {
-                                <div class="alert alert-warning py-2 mt-2 mb-0">@L["NotEnoughFreeBeds"]</div>
-                            }
-                            else if (_selected.Count > 0)
-                            {
-                                <table class="table table-sm mt-2 mb-0">
-                                    <thead><tr><th>@L["Worker"]</th><th>@L["Bed"]</th></tr></thead>
-                                    <tbody>
-                                        @foreach (var (w, b) in Assignment())
-                                        {
-                                            <tr><td>@w.DisplayName</td><td class="ltr">@_snapshot!.Building.Code / @Room.Number / @b.Code</td></tr>
-                                        }
-                                    </tbody>
-                                </table>
-                            }
-                        }
-                    </div>
-                </div>
-            </div>
         </div>
+    </div>
 
-        <div class="row g-3 mt-1">
-            <div class="col-md-7">
-                <label class="form-label" for="bk-reason">@L["Reason"] <span class="text-body-secondary small">(@L["Optional"])</span></label>
-                <input id="bk-reason" class="form-control" @bind="_reason" />
-            </div>
-            <div class="col-md-5 d-flex align-items-end gap-4">
+    <div class="row g-3 mt-1">
+        <FormSection Title="@L["Handover"]" Icon="bi-key" />
+        <div class="col-md-7">
+            <FieldLabel For="bk-reason" Text="@L["Reason"]" />
+            <input id="bk-reason" class="form-control" @bind="_reason" />
+        </div>
+        <div class="col-md-5">
+            <div class="field-switch gap-4 flex-wrap">
                 <div class="form-check form-switch"><input class="form-check-input" type="checkbox" id="bk-key" @bind="_key" /><label class="form-check-label" for="bk-key">@L["KeyHandedOver"]</label></div>
                 <div class="form-check form-switch"><input class="form-check-input" type="checkbox" id="bk-card" @bind="_card" /><label class="form-check-label" for="bk-card">@L["CardHandedOver"]</label></div>
             </div>
-            @if (_exceptionNeeded)
-            {
-                <div class="col-12">
-                    <label class="form-label" for="bk-exc">@L["ExceptionReason"]</label>
-                    <textarea id="bk-exc" class="form-control" rows="2" @bind="_exceptionReason"></textarea>
-                    <div class="form-text">@L["OverContractWarning"]</div>
-                </div>
-            }
         </div>
-        @if (_error is not null) { <div class="alert alert-danger py-2 mt-3 mb-0" style="white-space: pre-line;">@_error</div> }
-    </ChildContent>
-    <Footer>
-        <button type="button" class="btn btn-outline-secondary" @onclick="() => _open = false">@L["Cancel"]</button>
-        <button type="button" class="btn btn-primary" @onclick="SubmitAsync" disabled="@(!CanSubmit)">
-            @if (_busy) { <span class="spinner-border spinner-border-sm me-2"></span> }
-            @L[$"MovementType.{_type}"] (@_selected.Count)
-        </button>
-    </Footer>
+        @if (_exceptionNeeded)
+        {
+            <div class="col-12">
+                <FieldLabel For="bk-exc" Text="@L["ExceptionReason"]" Required />
+                <textarea id="bk-exc" class="form-control" rows="2" @bind="_exceptionReason"></textarea>
+                <div class="form-text">@L["OverContractWarning"]</div>
+            </div>
+        }
+    </div>
 </Modal>
 
 @code {

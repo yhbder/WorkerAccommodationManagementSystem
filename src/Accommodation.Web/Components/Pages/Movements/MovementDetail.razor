@@ -4,7 +4,8 @@
 @inject IStringLocalizer<SharedResource> L
 
 @* One movement with its request / decision / execution trail and the actions its state allows. *@
-<Modal Open="_open" OpenChanged="v => _open = v" Title="@(_m is null ? L["Movement"] : $"{_m.Number} · {L[$"MovementType.{_m.Type}"]}")" Size="modal-lg">
+<Modal Open="_open" OpenChanged="v => _open = v" Title="@(_m is null ? L["Movement"] : L[$"MovementType.{_m.Type}"])" Subtitle="@_m?.Number" Icon="@(_m is null ? "bi-arrow-left-right" : StatusCss.Icon(_m.Type))" Size="lg" Busy="_busy" Error="@_error"
+       OnPrimary="@(_m is { Status: MovementStatus.Requested } && _canEdit ? EventCallback.Factory.Create(this, ApproveAsync) : default)" PrimaryText="@L["Approve"]" PrimaryIcon="bi-check2-circle" PrimaryDisabled="@IsMine" CancelText="@L["Close"]">
     <ChildContent>
         @if (_m is null)
         {
@@ -80,33 +81,27 @@
             @if (_canEdit && (m.Status == MovementStatus.Requested || IsActiveReservation))
             {
                 <div class="mt-3">
-                    <label class="form-label" for="mv-note">@L["DecisionNote"] <span class="text-body-secondary small">(@L["Optional"])</span></label>
+                    <FieldLabel For="mv-note" Text="@L["DecisionNote"]" />
                     <textarea id="mv-note" class="form-control" rows="2" @bind="_note"></textarea>
                 </div>
-                @if (m.Status == MovementStatus.Requested && IsMine) { <div class="form-text mt-2">@L["SelfApprovalHint"]</div> }
+                @if (m.Status == MovementStatus.Requested && IsMine) { <div class="form-text mt-2"><i class="bi bi-info-circle me-1" aria-hidden="true"></i>@L["SelfApprovalHint"]</div> }
             }
-            @if (_error is not null) { <div class="alert alert-danger py-2 mt-3 mb-0">@_error</div> }
         }
     </ChildContent>
-    <Footer>
-        <button type="button" class="btn btn-outline-secondary" @onclick="() => _open = false">@L["Close"]</button>
+    <FooterStart>
         @if (_m is not null && _canEdit)
         {
             @if (_m.Status == MovementStatus.Requested)
             {
                 <button type="button" class="btn btn-outline-secondary" @onclick="CancelAsync" disabled="@_busy">@L["CancelRequest"]</button>
-                <button type="button" class="btn btn-outline-danger" @onclick="RejectAsync" disabled="@_busy">@L["Reject"]</button>
-                <button type="button" class="btn btn-primary" @onclick="ApproveAsync" disabled="@(_busy || IsMine)">
-                    @if (_busy) { <span class="spinner-border spinner-border-sm me-2"></span> }
-                    @L["Approve"]
-                </button>
+                <button type="button" class="btn btn-outline-danger" @onclick="RejectAsync" disabled="@_busy"><i class="bi bi-x-circle me-1" aria-hidden="true"></i>@L["Reject"]</button>
             }
             else if (IsActiveReservation)
             {
-                <button type="button" class="btn btn-outline-danger" @onclick="CancelAsync" disabled="@_busy">@L["CancelReservation"]</button>
+                <button type="button" class="btn btn-outline-danger" @onclick="CancelAsync" disabled="@_busy"><i class="bi bi-x-circle me-1" aria-hidden="true"></i>@L["CancelReservation"]</button>
             }
         }
-    </Footer>
+    </FooterStart>
 </Modal>
 
 @code {

@@ -1,0 +1,38 @@
+@inject IStringLocalizer<SharedResource> L
+
+@*
+    The label row of every form field: text, a red * when the field is required (or a small "Optional" when asked),
+    an optional info icon with a tooltip, and ChildContent for anything else (a count, a link). Fixed height and a
+    single line, so paired fields in one row always start their inputs at the same height.
+*@
+@if (For is not null)
+{
+    <label class="form-label field-label @Class" for="@For" title="@Text">
+        <span class="field-label-text">@Text</span>
+        @if (Required) { <span class="field-required" aria-hidden="true">*</span> }
+        @if (Optional) { <span class="field-hint">@L["Optional"]</span> }
+        @if (!string.IsNullOrWhiteSpace(Help)) { <i class="bi bi-info-circle field-help" role="img" title="@Help" aria-label="@Help"></i> }
+        @ChildContent
+    </label>
+}
+else
+{
+    <div class="form-label field-label @Class" title="@Text">
+        <span class="field-label-text">@Text</span>
+        @if (Required) { <span class="field-required" aria-hidden="true">*</span> }
+        @if (Optional) { <span class="field-hint">@L["Optional"]</span> }
+        @if (!string.IsNullOrWhiteSpace(Help)) { <i class="bi bi-info-circle field-help" role="img" title="@Help" aria-label="@Help"></i> }
+        @ChildContent
+    </div>
+}
+
+@code {
+    [Parameter, EditorRequired] public string Text { get; set; } = "";
+    /// <summary>The id of the input; without one the label is a plain heading (checkbox groups, pickers).</summary>
+    [Parameter] public string? For { get; set; }
+    [Parameter] public bool Required { get; set; }
+    [Parameter] public bool Optional { get; set; }
+    [Parameter] public string? Help { get; set; }
+    [Parameter] public string? Class { get; set; }
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+}

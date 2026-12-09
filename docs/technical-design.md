@@ -549,7 +549,21 @@ assignment, assets, open maintenance requests. See section 8.
 
 Navigation: `Components/Layout/NavMenu.razor` (each entry wrapped in `AuthorizeView Policy="Feature.View"`).
 
-Address and contacts: `Components/Shared/AddressCard.razor` (bound to `Helpers/AddressModel.cs`) is a label-left
+Dialog and form conventions: every pop-up of the office app is `Components/Shared/Modal.razor` (sizes `sm`/`md`/`lg`/`xl`;
+header with an icon tile, title and one-line `Subtitle`; scrollable body; sticky footer with Cancel at the start and the
+primary action at the end, which is the submit button of the `EditForm` named by `FormId` or a plain button calling
+`OnPrimary`; `Busy` shows a spinner and blocks closing; `Error` renders the save error above the buttons; `FooterStart`
+holds extra buttons such as Delete or Reset; `Level` stacks a dialog above another). The shell closes on Esc, submits on
+Enter from a text input (`data-enter="off"` opts a search box out), autofocuses the first field, traps Tab inside the
+dialog and returns focus to the opener (`app.dialog` in `wwwroot/js/app.js`); a form dialog shows a "* required" note in
+the footer. Fields follow one standard: `Components/Shared/FieldLabel.razor` (label above the input, red `*` for
+`Required`, "Optional" hint, info icon with `Help`), `Components/Shared/FormSection.razor` (section heading with icon
+and divider for forms of more than about six fields), Bootstrap `row g-3` with `col-md-6` / `col-md-4` so the columns
+are equal, bilingual pairs side by side with the Arabic input `dir="rtl" lang="ar"` and an Arabic placeholder, help
+text under the field and `ValidationMessage` under the input (`.field-*`, `.form-section*` and `.app-dialog` rules in
+`wwwroot/app.css`). `Components/Shared/ConfirmDialog.razor` is the same shell with a question or warning icon.
+
+Address and contacts: `Components/Shared/AddressCard.razor` (bound to `Helpers/AddressModel.cs`) is a labels-above
 National Address form (Building No., Street, District, Country, City, Region with datalists, Postal Code, Additional
 No., Short Address, Latitude, Longitude) with three actions: **Pick on map** opens a nested `Modal` (`Level="1"`, the
 modal's `Level` parameter raises its z-index) holding a Google Places search box and a map with a draggable pin through
@@ -562,7 +576,7 @@ number only when it is 4 digits, route, sublocality as district, locality, admin
 `navigator.geolocation` (reverse-geocoded when a key exists) and **Open in Google Maps** links the pin
 (`https://www.google.com/maps/search/?api=1&query=lat,lng`). `Components/Shared/ContactCard.razor` (bound to
 `Helpers/ContactModel`) is the "Contact person" dialog above the employer form (full name required, job title, both in
-Arabic too, e-mail, office phone and mobile with the Saudi patterns, Primary checkbox, the optional AddressCard; OK /
+Arabic too, e-mail, office phone and mobile with the Saudi patterns, Primary switch, the optional AddressCard; OK /
 Cancel); `EmployerEditor.razor` keeps the contacts in memory, lets one be primary (choosing another clears the rest)
 and saves them with the employer in one request. `Components/Shared/AddressText.razor` is the read-only rendering
 (`AddressDto.Display`: Google's line or the composed parts, Short Address badge, maps link). The audit log labels the new entity through the

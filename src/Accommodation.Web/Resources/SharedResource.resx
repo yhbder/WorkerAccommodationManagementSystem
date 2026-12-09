@@ -1154,4 +1154,31 @@
   <data name="NameArabic" xml:space="preserve"><value>Name (Arabic)</value></data>
   <data name="FullNameEnglish" xml:space="preserve"><value>Full name (English)</value></data>
   <data name="BilingualNameHint" xml:space="preserve"><value>The English name is required; the Arabic name is shown to Arabic users when entered.</value></data>
+  <data name="RequiredFieldsHint" xml:space="preserve"><value>required</value></data>
+  <data name="RequiredField" xml:space="preserve"><value>Required</value></data>
+  <data name="EnglishNamePlaceholder" xml:space="preserve"><value>Name in English</value></data>
+  <data name="ArabicNamePlaceholder" xml:space="preserve"><value>الاسم بالعربية</value></data>
+  <data name="ArabicJobTitlePlaceholder" xml:space="preserve"><value>المسمى الوظيفي بالعربية</value></data>
+  <data name="Section.Identity" xml:space="preserve"><value>Identity</value></data>
+  <data name="Section.Person" xml:space="preserve"><value>Person</value></data>
+  <data name="Section.Contact" xml:space="preserve"><value>Contact details</value></data>
+  <data name="Section.IdDocument" xml:space="preserve"><value>ID / Iqama</value></data>
+  <data name="Section.Employment" xml:space="preserve"><value>Employment</value></data>
+  <data name="Section.Capacity" xml:space="preserve"><value>Capacity and buildings</value></data>
+  <data name="Section.Purchase" xml:space="preserve"><value>Make, purchase and warranty</value></data>
+  <data name="Section.Schedule" xml:space="preserve"><value>When to send</value></data>
+  <data name="DialogHint.Site" xml:space="preserve"><value>One location of the estate with its buildings.</value></data>
+  <data name="DialogHint.Building" xml:space="preserve"><value>Code and names; the address is shown in the field app.</value></data>
+  <data name="DialogHint.Floor" xml:space="preserve"><value>A floor of the selected building.</value></data>
+  <data name="DialogHint.Room" xml:space="preserve"><value>Room number, type and how many beds it can hold.</value></data>
+  <data name="DialogHint.Bed" xml:space="preserve"><value>Bed code and status; occupancy comes from movements.</value></data>
+  <data name="DialogHint.Worker" xml:space="preserve"><value>Master data of one worker; the bed is assigned through movements.</value></data>
+  <data name="DialogHint.Employer" xml:space="preserve"><value>Contracting company, its head-office address and contact people.</value></data>
+  <data name="DialogHint.Contact" xml:space="preserve"><value>A person at the employer the accommodation office deals with.</value></data>
+  <data name="DialogHint.Contract" xml:space="preserve"><value>Beds or rooms an employer is entitled to for a period.</value></data>
+  <data name="DialogHint.Asset" xml:space="preserve"><value>One tracked item and where it is installed.</value></data>
+  <data name="DialogHint.AccessGroup" xml:space="preserve"><value>A credential group in the door-access platform.</value></data>
+  <data name="DialogHint.Schedule" xml:space="preserve"><value>The report is generated and e-mailed on this schedule.</value></data>
+  <data name="DialogHint.Movement" xml:space="preserve"><value>Executed at once unless it needs approval.</value></data>
+  <data name="Contract" xml:space="preserve"><value>Contract</value></data>
 </root>

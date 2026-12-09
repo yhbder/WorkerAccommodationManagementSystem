@@ -1,0 +1,19 @@
+@* A titled group of fields inside a "row g-3": small heading with an icon, a rule under it and an optional hint.
+   Used when a form has more than a handful of fields (Identity / Address / Contact …). *@
+<div class="col-12 form-section @Class">
+    <div class="form-section-title">
+        @if (!string.IsNullOrEmpty(Icon)) { <i class="bi @Icon" aria-hidden="true"></i> }
+        <span>@Title</span>
+        @ChildContent
+    </div>
+    @if (!string.IsNullOrWhiteSpace(Hint)) { <div class="form-section-hint">@Hint</div> }
+</div>
+
+@code {
+    [Parameter, EditorRequired] public string Title { get; set; } = "";
+    [Parameter] public string? Icon { get; set; }
+    [Parameter] public string? Hint { get; set; }
+    [Parameter] public string? Class { get; set; }
+    /// <summary>Anything to the right of the title (a count badge, a button).</summary>
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+}

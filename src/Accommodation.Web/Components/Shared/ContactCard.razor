@@ -6,71 +6,65 @@
     optional address (AddressCard). It is a dialog of its own above the employer form, with its own EditForm; OK
     validates and hands the model back, Cancel (or closing) discards the edits.
 *@
-<Modal Open="true" OpenChanged="async v => { if (!v) await OnCancel.InvokeAsync(); }" Title="@L["ContactPerson"]" Size="modal-lg" Level="1">
+<Modal Open="true" OpenChanged="async v => { if (!v) await OnCancel.InvokeAsync(); }" Title="@(IsNew ? L["NewContact"] : L["ContactPerson"])" Subtitle="@L["DialogHint.Contact"]" Icon="bi-person-vcard" Size="lg" Level="1"
+       FormId="@_formName" PrimaryText="@L["OK"]" Busy="Disabled" Error="@_error">
     <ChildContent>
         <EditForm Model="Model" OnValidSubmit="DoneAsync" FormName="@_formName" id="@_formName">
             <DataAnnotationsValidator />
-            <div class="border rounded p-3 mb-3 bg-body-tertiary">
-                <div class="row g-2 contact-grid">
-                    <div class="col-md-6">
-                        <div class="row g-1 align-items-center">
-                            <label class="col-5 col-md-4 col-form-label col-form-label-sm" for="@($"{_id}-name")">@L["FullName"]:</label>
-                            <div class="col-7 col-md-8"><InputText id="@($"{_id}-name")" class="form-control form-control-sm" @bind-Value="Model.FullName" /><ValidationMessage For="() => Model.FullName" /></div>
-                        </div>
+            <div class="row g-3">
+                <FormSection Title="@L["Section.Person"]" Icon="bi-person" />
+                <div class="col-md-6">
+                    <FieldLabel For="@($"{_id}-name")" Text="@L["FullNameEnglish"]" Required />
+                    <InputText id="@($"{_id}-name")" class="form-control ltr" dir="ltr" @bind-Value="Model.FullName" placeholder="@L["EnglishNamePlaceholder"]" />
+                    <ValidationMessage For="() => Model.FullName" />
+                </div>
+                <div class="col-md-6">
+                    <FieldLabel For="@($"{_id}-name-ar")" Text="@L["FullNameArabic"]" />
+                    <InputText id="@($"{_id}-name-ar")" class="form-control" dir="rtl" lang="ar" @bind-Value="Model.FullNameAr" placeholder="@L["ArabicNamePlaceholder"]" />
+                    <ValidationMessage For="() => Model.FullNameAr" />
+                </div>
+                <div class="col-md-6">
+                    <FieldLabel For="@($"{_id}-title")" Text="@L["JobTitle"]" />
+                    <InputText id="@($"{_id}-title")" class="form-control ltr" dir="ltr" @bind-Value="Model.JobTitle" />
+                    <ValidationMessage For="() => Model.JobTitle" />
+                </div>
+                <div class="col-md-6">
+                    <FieldLabel For="@($"{_id}-title-ar")" Text="@L["JobTitleArabic"]" />
+                    <InputText id="@($"{_id}-title-ar")" class="form-control" dir="rtl" lang="ar" @bind-Value="Model.JobTitleAr" placeholder="@L["ArabicJobTitlePlaceholder"]" />
+                    <ValidationMessage For="() => Model.JobTitleAr" />
+                </div>
+
+                <FormSection Title="@L["Section.Contact"]" Icon="bi-telephone" />
+                <div class="col-md-4">
+                    <FieldLabel For="@($"{_id}-email")" Text="@L["Email"]" />
+                    <InputText id="@($"{_id}-email")" type="email" class="form-control ltr" @bind-Value="Model.Email" placeholder="name@company.com" />
+                    <ValidationMessage For="() => Model.Email" />
+                </div>
+                <div class="col-md-4">
+                    <FieldLabel For="@($"{_id}-phone")" Text="@L["Phone"]" />
+                    <InputText id="@($"{_id}-phone")" class="form-control ltr" @bind-Value="Model.Phone" placeholder="+966 11 000 0000" />
+                    <ValidationMessage For="() => Model.Phone" />
+                </div>
+                <div class="col-md-4">
+                    <FieldLabel For="@($"{_id}-mobile")" Text="@L["Mobile"]" />
+                    <InputText id="@($"{_id}-mobile")" class="form-control ltr" @bind-Value="Model.Mobile" placeholder="05x xxx xxxx" />
+                    <ValidationMessage For="() => Model.Mobile" />
+                </div>
+                <div class="col-12">
+                    <div class="form-check form-switch">
+                        <InputCheckbox id="@($"{_id}-primary")" class="form-check-input" @bind-Value="Model.IsPrimary" />
+                        <label class="form-check-label" for="@($"{_id}-primary")">@L["PrimaryContact"]</label>
                     </div>
-                    <div class="col-md-6">
-                        <div class="row g-1 align-items-center">
-                            <label class="col-5 col-md-4 col-form-label col-form-label-sm" for="@($"{_id}-title")">@L["JobTitle"]:</label>
-                            <div class="col-7 col-md-8"><InputText id="@($"{_id}-title")" class="form-control form-control-sm" @bind-Value="Model.JobTitle" /><ValidationMessage For="() => Model.JobTitle" /></div>
-                        </div>
-                    </div>
-                    <div class="col-md-6">
-                        <div class="row g-1 align-items-center">
-                            <label class="col-5 col-md-4 col-form-label col-form-label-sm" for="@($"{_id}-name-ar")">@L["FullNameArabic"]:</label>
-                            <div class="col-7 col-md-8"><InputText id="@($"{_id}-name-ar")" class="form-control form-control-sm" dir="rtl" lang="ar" @bind-Value="Model.FullNameAr" /><ValidationMessage For="() => Model.FullNameAr" /></div>
-                        </div>
-                    </div>
-                    <div class="col-md-6">
-                        <div class="row g-1 align-items-center">
-                            <label class="col-5 col-md-4 col-form-label col-form-label-sm" for="@($"{_id}-title-ar")">@L["JobTitleArabic"]:</label>
-                            <div class="col-7 col-md-8"><InputText id="@($"{_id}-title-ar")" class="form-control form-control-sm" dir="rtl" lang="ar" @bind-Value="Model.JobTitleAr" /><ValidationMessage For="() => Model.JobTitleAr" /></div>
-                        </div>
-                    </div>
-                    <div class="col-12">
-                        <div class="row g-1 align-items-center">
-                            <label class="col-5 col-md-2 col-form-label col-form-label-sm" for="@($"{_id}-email")">@L["Email"]:</label>
-                            <div class="col-7 col-md-10"><InputText id="@($"{_id}-email")" type="email" class="form-control form-control-sm ltr" @bind-Value="Model.Email" /><ValidationMessage For="() => Model.Email" /></div>
-                        </div>
-                    </div>
-                    <div class="col-md-6">
-                        <div class="row g-1 align-items-center">
-                            <label class="col-5 col-md-4 col-form-label col-form-label-sm" for="@($"{_id}-phone")">@L["Phone"]:</label>
-                            <div class="col-7 col-md-8"><InputText id="@($"{_id}-phone")" class="form-control form-control-sm ltr" @bind-Value="Model.Phone" placeholder="e.g. +966 11 000 0000" /><ValidationMessage For="() => Model.Phone" /></div>
-                        </div>
-                    </div>
-                    <div class="col-md-6">
-                        <div class="row g-1 align-items-center">
-                            <label class="col-5 col-md-4 col-form-label col-form-label-sm" for="@($"{_id}-mobile")">@L["Mobile"]:</label>
-                            <div class="col-7 col-md-8"><InputText id="@($"{_id}-mobile")" class="form-control form-control-sm ltr" @bind-Value="Model.Mobile" placeholder="05x xxx xxxx" /><ValidationMessage For="() => Model.Mobile" /></div>
-                        </div>
-                    </div>
-                    <div class="col-12">
-                        <div class="row g-1 align-items-center">
-                            <label class="col-5 col-md-2 col-form-label col-form-label-sm" for="@($"{_id}-primary")">@L["PrimaryContact"]:</label>
-                            <div class="col-7 col-md-10"><div class="form-check mb-0"><InputCheckbox id="@($"{_id}-primary")" class="form-check-input" @bind-Value="Model.IsPrimary" title="@L["PrimaryContactHint"]" /></div></div>
-                        </div>
-                    </div>
+                    <div class="form-text">@L["PrimaryContactHint"]</div>
+                </div>
+
+                <FormSection Title="@L["Address"]" Icon="bi-geo-alt" Hint="@L["Optional"]" />
+                <div class="col-12">
+                    <AddressCard Model="Model.Address" IdPrefix="@($"{_id}-addr")" Disabled="Disabled" ShowTitle="false" Level="1" />
                 </div>
             </div>
-            <div class="small text-body-secondary mb-1">@L["Address"] <span>(@L["Optional"])</span></div>
-            <AddressCard Model="Model.Address" IdPrefix="@($"{_id}-addr")" Disabled="Disabled" ShowTitle="false" Level="1" />
-            @if (_error is not null) { <div class="alert alert-danger py-2 mt-3 mb-0">@_error</div> }
         </EditForm>
     </ChildContent>
-    <Footer>
-        <button type="button" class="btn btn-outline-secondary" @onclick="() => OnCancel.InvokeAsync()" disabled="@Disabled">@L["Cancel"]</button>
-        <button type="submit" form="@_formName" class="btn btn-primary" disabled="@Disabled">@L["OK"]</button>
-    </Footer>
 </Modal>
 
 @code {

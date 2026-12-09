@@ -3,18 +3,19 @@
 @inject IStringLocalizer<SharedResource> L
 
 @* Create / edit a report schedule in a modal. Times are the server's local time. *@
-<Modal Open="_open" OpenChanged="v => _open = v" Title="@(_id is null ? L["NewSchedule"] : L["EditSchedule"])" Size="modal-lg">
+<Modal Open="_open" OpenChanged="v => _open = v" Title="@(_id is null ? L["NewSchedule"] : L["EditSchedule"])" Subtitle="@L["DialogHint.Schedule"]" Icon="bi-calendar-event" Size="lg" FormId="schedule-form" Busy="_busy" Error="@_error">
     <ChildContent>
         <EditForm EditContext="_ctx" OnValidSubmit="SaveAsync" FormName="report-schedule" id="schedule-form">
             <DataAnnotationsValidator />
             <div class="row g-3">
+                <FormSection Title="@L["Report"]" Icon="bi-file-earmark-bar-graph" />
                 <div class="col-md-6">
-                    <label class="form-label" for="s-title">@L["ScheduleTitle"]</label>
+                    <FieldLabel For="s-title" Text="@L["ScheduleTitle"]" Required />
                     <InputText id="s-title" class="form-control" @bind-Value="Model.Title" />
                     <ValidationMessage For="() => Model.Title" />
                 </div>
                 <div class="col-md-6">
-                    <label class="form-label" for="s-report">@L["Report"]</label>
+                    <FieldLabel For="s-report" Text="@L["Report"]" Required />
                     <select id="s-report" class="form-select" value="@_reportName" @onchange="OnReportChanged">
                         @foreach (var d in Definitions) { <option value="@d.Name">@ReportTitle(d)</option> }
                     </select>
@@ -23,27 +24,28 @@
                 {
                     <ReportParameterFields Definition="def" Values="_values" Buildings="Buildings" Prefix="s" />
                 }
+
+                <FormSection Title="@L["Section.Schedule"]" Icon="bi-clock" Hint="@L["ServerLocalTime"]" />
                 <div class="col-md-4">
-                    <label class="form-label" for="s-format">@L["Format"]</label>
+                    <FieldLabel For="s-format" Text="@L["Format"]" Required />
                     <InputSelect id="s-format" class="form-select" @bind-Value="Model.Format">
                         @foreach (var f in Selected?.Formats ?? [ReportFormats.Pdf]) { <option value="@f">@f.ToUpperInvariant()</option> }
                     </InputSelect>
                 </div>
                 <div class="col-md-4">
-                    <label class="form-label" for="s-freq">@L["Frequency"]</label>
+                    <FieldLabel For="s-freq" Text="@L["Frequency"]" Required />
                     <InputSelect id="s-freq" class="form-select" @bind-Value="Model.Frequency">
                         @foreach (var f in Enum.GetValues<ScheduleFrequency>()) { <option value="@f">@L[$"Frequency.{f}"]</option> }
                     </InputSelect>
                 </div>
                 <div class="col-md-4">
-                    <label class="form-label" for="s-time">@L["TimeOfDay"]</label>
+                    <FieldLabel For="s-time" Text="@L["TimeOfDay"]" Required />
                     <input id="s-time" type="time" class="form-control ltr" @bind="Model.Time" />
-                    <div class="form-text">@L["ServerLocalTime"]</div>
                 </div>
                 @if (Model.Frequency == ScheduleFrequency.Weekly)
                 {
                     <div class="col-md-4">
-                        <label class="form-label" for="s-dow">@L["DayOfWeek"]</label>
+                        <FieldLabel For="s-dow" Text="@L["DayOfWeek"]" Required />
                         <InputSelect id="s-dow" class="form-select" @bind-Value="Model.DayOfWeek">
                             @foreach (var d in Enum.GetValues<DayOfWeek>()) { <option value="@d">@CultureInfo.CurrentCulture.DateTimeFormat.GetDayName(d)</option> }
                         </InputSelect>
@@ -52,13 +54,15 @@
                 else if (Model.Frequency == ScheduleFrequency.Monthly)
                 {
                     <div class="col-md-4">
-                        <label class="form-label" for="s-dom">@L["DayOfMonth"]</label>
+                        <FieldLabel For="s-dom" Text="@L["DayOfMonth"]" Required />
                         <InputNumber id="s-dom" class="form-control ltr" @bind-Value="Model.DayOfMonth" min="1" max="31" />
                         <ValidationMessage For="() => Model.DayOfMonth" />
                     </div>
                 }
+
+                <FormSection Title="@L["Recipients"]" Icon="bi-envelope" />
                 <div class="col-12">
-                    <label class="form-label" for="s-to">@L["Recipients"]</label>
+                    <FieldLabel For="s-to" Text="@L["Recipients"]" Required />
                     <InputTextArea id="s-to" class="form-control ltr" rows="2" @bind-Value="Model.Recipients" placeholder="name@company.com; other@company.com" />
                     <div class="form-text">@L["RecipientsHint"]</div>
                     <ValidationMessage For="() => Model.Recipients" />
@@ -70,16 +74,8 @@
                     </div>
                 </div>
             </div>
-            @if (_error is not null) { <div class="alert alert-danger py-2 mt-3 mb-0">@_error</div> }
         </EditForm>
     </ChildContent>
-    <Footer>
-        <button type="button" class="btn btn-outline-secondary" @onclick="() => _open = false">@L["Cancel"]</button>
-        <button type="submit" form="schedule-form" class="btn btn-primary" disabled="@_busy">
-            @if (_busy) { <span class="spinner-border spinner-border-sm me-2"></span> }
-            @L["Save"]
-        </button>
-    </Footer>
 </Modal>
 
 @code {

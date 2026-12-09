@@ -4,13 +4,14 @@
 
 @* Create / edit an employer contract in a modal: by beds, by a number of rooms or by specific rooms. The API derives the
    contracted beds for the room units and refreshes the employer's contracted-beds summary on save. *@
-<Modal Open="_open" OpenChanged="v => _open = v" Title="@(_id is null ? L["NewContract"] : L["EditContract"])" Size="modal-lg">
+<Modal Open="_open" OpenChanged="v => _open = v" Title="@(_id is null ? L["NewContract"] : L["EditContract"])" Subtitle="@L["DialogHint.Contract"]" Icon="bi-file-earmark-text" Size="lg" FormId="contract-form" Busy="_busy" Error="@_error">
     <ChildContent>
         <EditForm EditContext="_ctx" OnValidSubmit="SaveAsync" FormName="contract" id="contract-form">
             <DataAnnotationsValidator />
             <div class="row g-3">
+                <FormSection Title="@L["Contract"]" Icon="bi-file-earmark-text" />
                 <div class="col-md-6">
-                    <label class="form-label" for="c-emp">@L["Employer"]</label>
+                    <FieldLabel For="c-emp" Text="@L["Employer"]" Required />
                     <InputSelect id="c-emp" class="form-select" @bind-Value="Model.EmployerId">
                         <option value="">@L["Select"]…</option>
                         @foreach (var e in Employers) { <option value="@e.Id">@e.Code · @e.DisplayName</option> }
@@ -18,22 +19,24 @@
                     <ValidationMessage For="() => Model.EmployerId" />
                 </div>
                 <div class="col-md-6">
-                    <label class="form-label" for="c-no">@L["ContractNumber"]</label>
+                    <FieldLabel For="c-no" Text="@L["ContractNumber"]" Required />
                     <InputText id="c-no" class="form-control ltr" @bind-Value="Model.Number" />
                     <ValidationMessage For="() => Model.Number" />
                 </div>
-                <div class="col-md-4">
-                    <label class="form-label" for="c-start">@L["StartDate"]</label>
+                <div class="col-md-6">
+                    <FieldLabel For="c-start" Text="@L["StartDate"]" Required />
                     <InputDate id="c-start" class="form-control ltr" @bind-Value="Model.StartDate" />
                     <ValidationMessage For="() => Model.StartDate" />
                 </div>
-                <div class="col-md-4">
-                    <label class="form-label" for="c-end">@L["EndDate"]</label>
+                <div class="col-md-6">
+                    <FieldLabel For="c-end" Text="@L["EndDate"]" Required />
                     <InputDate id="c-end" class="form-control ltr" @bind-Value="Model.EndDate" />
                     <ValidationMessage For="() => Model.EndDate" />
                 </div>
+
+                <FormSection Title="@L["Section.Capacity"]" Icon="bi-clipboard-check" />
                 <div class="col-md-4">
-                    <label class="form-label" for="c-unit">@L["ContractUnit"]</label>
+                    <FieldLabel For="c-unit" Text="@L["ContractUnit"]" Required />
                     <InputSelect id="c-unit" class="form-select" @bind-Value="Model.Unit">
                         <option value="@ContractUnit.Beds">@L["ContractUnit.Beds"]</option>
                         <option value="@ContractUnit.Rooms">@L["ContractUnit.Rooms"]</option>
@@ -43,7 +46,7 @@
                 @if (Model.Unit == ContractUnit.Beds)
                 {
                     <div class="col-md-4">
-                        <label class="form-label" for="c-beds">@L["ContractedBeds"]</label>
+                        <FieldLabel For="c-beds" Text="@L["ContractedBeds"]" Required />
                         <InputNumber id="c-beds" class="form-control ltr" @bind-Value="Model.ContractedBeds" min="0" />
                         <ValidationMessage For="() => Model.ContractedBeds" />
                     </div>
@@ -51,49 +54,45 @@
                 else if (Model.Unit == ContractUnit.Rooms)
                 {
                     <div class="col-md-4">
-                        <label class="form-label" for="c-rooms">@L["ContractedRooms"]</label>
+                        <FieldLabel For="c-rooms" Text="@L["ContractedRooms"]" Required />
                         <InputNumber id="c-rooms" class="form-control ltr" @bind-Value="Model.ContractedRooms" min="1" />
                         <ValidationMessage For="() => Model.ContractedRooms" />
                     </div>
                     <div class="col-md-4">
-                        <label class="form-label" for="c-bpr">@L["BedsPerRoom"]</label>
+                        <FieldLabel For="c-bpr" Text="@L["BedsPerRoom"]" Required />
                         <InputNumber id="c-bpr" class="form-control ltr" @bind-Value="Model.BedsPerRoom" min="1" />
                         <ValidationMessage For="() => Model.BedsPerRoom" />
                     </div>
-                    <div class="col-md-4 d-flex align-items-end">
-                        <div class="form-text mb-2">@string.Format(L["RoomsTimesBeds"], Model.ContractedRooms * (Model.BedsPerRoom ?? 0))</div>
+                    <div class="col-12">
+                        <div class="form-text mt-0"><i class="bi bi-calculator me-1" aria-hidden="true"></i>@string.Format(L["RoomsTimesBeds"], Model.ContractedRooms * (Model.BedsPerRoom ?? 0))</div>
                     </div>
                 }
                 else
                 {
+                    <div class="col-md-8">
+                        <FieldLabel For="c-pick-building" Text="@L["ContractedRooms"]" Required Help="@L["ContractedRoomsHint"]" />
+                        <select id="c-pick-building" class="form-select" aria-label="@L["Building"]" @bind="_pickBuildingId" @bind:after="LoadPickRoomsAsync">
+                            <option value="">@L["Building"]…</option>
+                            @foreach (var b in Buildings) { <option value="@b.Id">@b.Code · @b.DisplayName</option> }
+                        </select>
+                        <div class="form-text">@L["ContractedRoomsHint"]</div>
+                    </div>
                     <div class="col-12">
-                        <div class="form-label">@L["ContractedRooms"]</div>
-                        <div class="form-text mb-2">@L["ContractedRoomsHint"]</div>
-                        <div class="row g-2 align-items-start">
-                            <div class="col-md-4">
-                                <select id="c-pick-building" class="form-select" aria-label="@L["Building"]" @bind="_pickBuildingId" @bind:after="LoadPickRoomsAsync">
-                                    <option value="">@L["Building"]…</option>
-                                    @foreach (var b in Buildings) { <option value="@b.Id">@b.Code · @b.DisplayName</option> }
-                                </select>
-                            </div>
-                            <div class="col-md-8">
-                                @if (_pickLoading) { <div class="spinner-border spinner-border-sm" role="status"></div> }
-                                else if (_pickSnapshot is { } snap)
+                        @if (_pickLoading) { <div class="spinner-border spinner-border-sm" role="status"></div> }
+                        else if (_pickSnapshot is { } snap)
+                        {
+                            <div class="d-flex flex-wrap gap-3 room-pick border rounded p-2 bg-body-tertiary">
+                                @foreach (var room in snap.Rooms.OrderBy(r => r.Number, StringComparer.OrdinalIgnoreCase))
                                 {
-                                    <div class="d-flex flex-wrap gap-3 room-pick">
-                                        @foreach (var room in snap.Rooms.OrderBy(r => r.Number, StringComparer.OrdinalIgnoreCase))
-                                        {
-                                            var id = $"c-r-{room.Id:N}";
-                                            var beds = snap.Beds.Count(b => b.RoomId == room.Id);
-                                            <div class="form-check">
-                                                <input class="form-check-input" type="checkbox" id="@id" checked="@Model.RoomIds.Contains(room.Id)" @onchange="e => ToggleRoom(snap, room, beds, e.Value is true)" />
-                                                <label class="form-check-label" for="@id"><span class="ltr">@room.Number</span> <span class="text-body-secondary small">· @string.Format(L["BedsCount"], beds)</span></label>
-                                            </div>
-                                        }
+                                    var id = $"c-r-{room.Id:N}";
+                                    var beds = snap.Beds.Count(b => b.RoomId == room.Id);
+                                    <div class="form-check">
+                                        <input class="form-check-input" type="checkbox" id="@id" checked="@Model.RoomIds.Contains(room.Id)" @onchange="e => ToggleRoom(snap, room, beds, e.Value is true)" />
+                                        <label class="form-check-label" for="@id"><span class="ltr">@room.Number</span> <span class="text-body-secondary small">· @string.Format(L["BedsCount"], beds)</span></label>
                                     </div>
                                 }
                             </div>
-                        </div>
+                        }
                         <div class="mt-2 small">
                             @if (Model.RoomIds.Count == 0) { <span class="text-body-secondary">@L["NoRoomsSelected"]</span> }
                             else
@@ -111,7 +110,7 @@
                     </div>
                 }
                 <div class="col-12">
-                    <div class="form-label">@L["AllocatedBuildings"] <span class="text-body-secondary small">(@L["Optional"])</span></div>
+                    <FieldLabel Text="@L["AllocatedBuildings"]" Help="@L["AllocatedBuildingsHint"]" />
                     <div class="d-flex flex-wrap gap-3">
                         @foreach (var b in Buildings)
                         {
@@ -124,8 +123,10 @@
                     </div>
                     <div class="form-text">@L["AllocatedBuildingsHint"]</div>
                 </div>
+
+                <FormSection Title="@L["Notes"]" Icon="bi-journal-text" />
                 <div class="col-12">
-                    <label class="form-label" for="c-notes">@L["Notes"] <span class="text-body-secondary small">(@L["Optional"])</span></label>
+                    <FieldLabel For="c-notes" Text="@L["Notes"]" />
                     <InputTextArea id="c-notes" class="form-control" rows="2" @bind-Value="Model.Notes" />
                     <ValidationMessage For="() => Model.Notes" />
                 </div>
@@ -139,16 +140,8 @@
                     </div>
                 }
             </div>
-            @if (_error is not null) { <div class="alert alert-danger py-2 mt-3 mb-0">@_error</div> }
         </EditForm>
     </ChildContent>
-    <Footer>
-        <button type="button" class="btn btn-outline-secondary" @onclick="() => _open = false">@L["Cancel"]</button>
-        <button type="submit" form="contract-form" class="btn btn-primary" disabled="@_busy">
-            @if (_busy) { <span class="spinner-border spinner-border-sm me-2"></span> }
-            @L["Save"]
-        </button>
-    </Footer>
 </Modal>
 
 @code {

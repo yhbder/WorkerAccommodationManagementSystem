@@ -88,47 +88,41 @@ else
     </div>
 }
 
-<Modal Open="_open" OpenChanged="v => _open = v" Title="@L["EditText"]" Size="modal-lg">
+<Modal Open="_open" OpenChanged="v => _open = v" Title="@L["EditText"]" Subtitle="@_editing?.Key" Icon="bi-translate" Size="lg" FormId="localization-form" Busy="_busy" Error="@_error">
     <ChildContent>
         @if (_editing is not null)
         {
             <EditForm EditContext="_ctx" OnValidSubmit="SaveAsync" FormName="localization-text" id="localization-form">
                 <DataAnnotationsValidator />
-                <div class="mb-3">
-                    <label class="form-label">@L["Key"]</label>
-                    <input class="form-control ltr" value="@_editing.Key" readonly />
-                    <div class="form-text">@L["KeyHint"]</div>
-                </div>
                 <div class="row g-3">
+                    <div class="col-12">
+                        <FieldLabel For="t-key" Text="@L["Key"]" Help="@L["KeyHint"]" />
+                        <input id="t-key" class="form-control ltr" value="@_editing.Key" readonly />
+                        <div class="form-text">@L["KeyHint"]</div>
+                    </div>
                     <div class="col-md-6">
-                        <label class="form-label" for="t-en">@L["English"]</label>
-                        <InputTextArea id="t-en" class="form-control" dir="ltr" rows="4" @bind-Value="Model.English" />
+                        <FieldLabel For="t-en" Text="@L["English"]" Required />
+                        <InputTextArea id="t-en" class="form-control" dir="ltr" lang="en" rows="4" @bind-Value="Model.English" />
                         <ValidationMessage For="() => Model.English" />
                         @if (_editing.English != _editing.DefaultEnglish) { <div class="form-text">@L["ShippedText"]: <span dir="ltr">@_editing.DefaultEnglish</span></div> }
                     </div>
                     <div class="col-md-6">
-                        <label class="form-label" for="t-ar">@L["Arabic"] <span class="text-body-secondary small">(@L["Optional"])</span></label>
-                        <InputTextArea id="t-ar" class="form-control" dir="rtl" rows="4" @bind-Value="Model.Arabic" />
+                        <FieldLabel For="t-ar" Text="@L["Arabic"]" />
+                        <InputTextArea id="t-ar" class="form-control" dir="rtl" lang="ar" rows="4" @bind-Value="Model.Arabic" />
                         <ValidationMessage For="() => Model.Arabic" />
-                        @if (_editing.Arabic != _editing.DefaultArabic) { <div class="form-text">@L["ShippedText"]: <span dir="rtl">@(_editing.DefaultArabic ?? "—")</span></div> }
+                        @if (_editing.Arabic != _editing.DefaultArabic) { <div class="form-text">@L["ShippedText"]: <span dir="rtl" lang="ar">@(_editing.DefaultArabic ?? "—")</span></div> }
                     </div>
+                    @if (Placeholders(_editing.DefaultEnglish).Any()) { <div class="col-12 form-text mt-2"><i class="bi bi-info-circle me-1" aria-hidden="true"></i>@string.Format(L["PlaceholderHint"], string.Join(" ", Placeholders(_editing.DefaultEnglish)))</div> }
                 </div>
-                @if (Placeholders(_editing.DefaultEnglish).Any()) { <div class="form-text mt-2">@string.Format(L["PlaceholderHint"], string.Join(" ", Placeholders(_editing.DefaultEnglish)))</div> }
-                @if (_error is not null) { <div class="alert alert-danger py-2 mt-3 mb-0">@_error</div> }
             </EditForm>
         }
     </ChildContent>
-    <Footer>
+    <FooterStart>
         @if (_editing?.IsCustomized == true)
         {
-            <button type="button" class="btn btn-outline-warning me-auto" @onclick="ResetAsync" disabled="@_busy">@L["ResetToDefault"]</button>
+            <button type="button" class="btn btn-outline-warning" @onclick="ResetAsync" disabled="@_busy"><i class="bi bi-arrow-counterclockwise me-1" aria-hidden="true"></i>@L["ResetToDefault"]</button>
         }
-        <button type="button" class="btn btn-outline-secondary" @onclick="() => _open = false">@L["Cancel"]</button>
-        <button type="submit" form="localization-form" class="btn btn-primary" disabled="@_busy">
-            @if (_busy) { <span class="spinner-border spinner-border-sm me-2"></span> }
-            @L["Save"]
-        </button>
-    </Footer>
+    </FooterStart>
 </Modal>
 
 <ConfirmDialog @ref="_confirm" />

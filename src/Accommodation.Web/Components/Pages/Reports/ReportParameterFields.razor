@@ -4,7 +4,7 @@
 @foreach (var p in Definition.Parameters)
 {
     <div class="col-md-6">
-        <label class="form-label" for="@($"{Prefix}-{p.Name}")">@ParamLabel(p) @if (!p.Required) { <span class="text-body-secondary small">(@L["Optional"])</span> }</label>
+        <FieldLabel For="@($"{Prefix}-{p.Name}")" Text="@ParamLabel(p)" Required="p.Required" />
         @switch (p.Type)
         {
             case "bool":

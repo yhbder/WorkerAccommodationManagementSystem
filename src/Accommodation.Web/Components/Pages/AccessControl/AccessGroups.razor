@@ -58,47 +58,42 @@ else
     </div>
 }
 
-<Modal Open="_open" OpenChanged="v => _open = v" Title="@(_id is null ? L["NewAccessGroup"] : L["EditAccessGroup"])">
+<Modal Open="_open" OpenChanged="v => _open = v" Title="@(_id is null ? L["NewAccessGroup"] : L["EditAccessGroup"])" Subtitle="@L["DialogHint.AccessGroup"]" Icon="bi-collection" Size="lg" FormId="access-group-form" Busy="_busy" Error="@_error">
     <ChildContent>
         <EditForm EditContext="_ctx" OnValidSubmit="SaveAsync" FormName="access-group" id="access-group-form">
             <DataAnnotationsValidator />
             <div class="row g-3">
-                <div class="col-md-5">
-                    <label class="form-label" for="g-code">@L["Code"]</label>
+                <div class="col-md-4">
+                    <FieldLabel For="g-code" Text="@L["Code"]" Required />
                     <InputText id="g-code" class="form-control ltr" @bind-Value="Model.Code" placeholder="ACC-B1" />
                     <ValidationMessage For="() => Model.Code" />
                 </div>
-                <div class="col-md-7">
-                    <label class="form-label" for="g-name">@L["NameEnglish"]</label>
-                    <InputText id="g-name" class="form-control ltr" dir="ltr" @bind-Value="Model.Name" />
+                <div class="col-md-4">
+                    <FieldLabel For="g-name" Text="@L["NameEnglish"]" Required />
+                    <InputText id="g-name" class="form-control ltr" dir="ltr" @bind-Value="Model.Name" placeholder="@L["EnglishNamePlaceholder"]" />
                     <ValidationMessage For="() => Model.Name" />
                 </div>
-                <div class="col-md-5">
-                    <label class="form-label" for="g-name-ar">@L["NameArabic"] <span class="text-body-secondary small">(@L["Optional"])</span></label>
-                    <InputText id="g-name-ar" class="form-control" dir="rtl" @bind-Value="Model.NameAr" />
+                <div class="col-md-4">
+                    <FieldLabel For="g-name-ar" Text="@L["NameArabic"]" />
+                    <InputText id="g-name-ar" class="form-control" dir="rtl" lang="ar" @bind-Value="Model.NameAr" placeholder="@L["ArabicNamePlaceholder"]" />
                     <ValidationMessage For="() => Model.NameAr" />
                 </div>
-                <div class="col-md-7">
-                    <label class="form-label" for="g-building">@L["Building"]</label>
+                <div class="col-md-8">
+                    <FieldLabel For="g-building" Text="@L["Building"]" />
                     <select id="g-building" class="form-select" @bind="_buildingId">
                         <option value="">@L["EstateWide"]</option>
                         @foreach (var b in _buildings) { <option value="@b.Id">@b.Code · @b.DisplayName</option> }
                     </select>
                 </div>
-                <div class="col-md-5">
-                    <label class="form-label" for="g-ext">@L["ExternalId"] <span class="text-body-secondary small">(@L["Optional"])</span></label>
+                <div class="col-md-4">
+                    <FieldLabel For="g-ext" Text="@L["ExternalId"]" />
                     <InputText id="g-ext" class="form-control ltr" @bind-Value="Model.ExternalId" />
                 </div>
-                <div class="col-6"><div class="form-check form-switch"><InputCheckbox id="g-restricted" class="form-check-input" @bind-Value="Model.IsRestricted" /><label class="form-check-label" for="g-restricted">@L["Restricted"]</label></div></div>
-                <div class="col-6"><div class="form-check form-switch"><InputCheckbox id="g-active" class="form-check-input" @bind-Value="Model.IsActive" /><label class="form-check-label" for="g-active">@L["Active"]</label></div></div>
+                <div class="col-6 col-md-4"><div class="form-check form-switch"><InputCheckbox id="g-restricted" class="form-check-input" @bind-Value="Model.IsRestricted" /><label class="form-check-label" for="g-restricted">@L["Restricted"]</label></div></div>
+                <div class="col-6 col-md-4"><div class="form-check form-switch"><InputCheckbox id="g-active" class="form-check-input" @bind-Value="Model.IsActive" /><label class="form-check-label" for="g-active">@L["Active"]</label></div></div>
             </div>
-            @if (_error is not null) { <div class="alert alert-danger py-2 mt-3 mb-0">@_error</div> }
         </EditForm>
     </ChildContent>
-    <Footer>
-        <button type="button" class="btn btn-outline-secondary" @onclick="() => _open = false">@L["Cancel"]</button>
-        <button type="submit" form="access-group-form" class="btn btn-primary" disabled="@_busy">@L["Save"]</button>
-    </Footer>
 </Modal>
 
 @code {

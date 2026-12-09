@@ -101,6 +101,10 @@ The app bar (top right) holds **English | العربية**, the moon/star button
   name is required and the Arabic one optional. Lists, pickers, the dashboard, the field app and the exports show the
   name of the language you are using and fall back to the other when one is empty, so a worker entered with an English
   name only is still listed under the Arabic UI. Searches find a row by either name. The demo data carries both.
+- **Pop-up forms look the same everywhere.** Each dialog has an icon and a one-line hint under its title, fields with
+  the label above the box, a red `*` on the fields you must fill (the footer repeats "* required"), and English / Arabic
+  name pairs side by side; the Arabic box is typed right-to-left. **Esc** closes a dialog, **Enter** in a text field
+  saves it, and **Tab** stays inside the dialog until it closes. A save error appears above the buttons.
 
 ![Dashboard in Arabic](images/guide/office-arabic-dashboard.png)
 
@@ -637,10 +641,10 @@ the two names (**Name (English)**, required, and **Name (Arabic)**), the **Addre
    **Open in Google Maps** opens the saved pin in a new tab; **Clear address** empties the card. Without a Maps key
    the **Pick on map** button is greyed with the hint "Google Maps is not configured on this server" and everything
    is typed by hand.
-2. **Contacts.** **New contact** opens the **Contact person** dialog: **Full name** (required) and **Job title**, the
+2. **Contacts.** **New contact** opens the **New contact** dialog (**Contact person** when editing one): **Full name** (required) and **Job title**, the
    same two in Arabic (shown instead of the English ones when the screen is in Arabic), **E-mail**, **Phone** (the
    office number, `01x xxx xxxx` or `+966 11 000 0000`), **Mobile** (Saudi numbers as you write them, `05x xxx xxxx`
-   or `+966 5x xxx xxxx`, or an international number starting with `+`), the **Primary contact** box and the contact's
+   or `+966 5x xxx xxxx`, or an international number starting with `+`), the **Primary contact** switch and the contact's
    optional address (same layout as above). **OK** puts the contact in the list (nothing is saved yet), **Cancel**
    drops the changes; in the list the pencil edits a contact, the bin removes it, the star makes it the primary contact.
 3. Exactly one contact is **Primary** (badge). Switching the star or the switch to another contact clears the previous
@@ -1077,6 +1081,7 @@ building**, **New floor** — each with an English and an optional Arabic name �
 | 9 December 2026 | Localization (2.15): every text of the office and field apps is editable in English and Arabic under Setup › System setup › Localization, without a redeploy. |
 | 9 December 2026 | Inquiries (2.16): two worker inquiry forms, worker data with bed end date and worker movement history, filtered by employer, nationality and ID / Iqama expiry with an operator (>, <, =, <=, >=, !=, Between), exported to PDF and Excel in English or Arabic with a company title block, filter summary, totals and page numbers. |
 | 8 December 2026 | Setup section (2.14): nationalities, worker categories, room types, maintenance request categories, asset manufacturers and models are lists the office manages (add, rename, translate, reorder, retire); employers get their own Setup screen. |
+| 9 December 2026 | Pop-up forms (1.3): every dialog has the same look: icon and hint in the header, labels above the fields, a red `*` on required fields with a "* required" note in the footer, English / Arabic names side by side with the Arabic box right-to-left, sections with headings on long forms (worker, employer, contract, asset, schedule); Esc closes, Enter saves, Tab stays inside the dialog. |
 | 9 December 2026 | Address card and employer contacts (2.14): buildings and employers carry a Google Maps address (search, draggable pin, Open in Google Maps) and a separate Saudi Short Address; an employer has several contacts with exactly one Primary, whose name, mobile and e-mail become the employer's contact details. |
 | 9 December 2026 | Names in English and Arabic (1.3): sites, buildings, floors, employers, workers, assets, access groups, roles and users carry an English and an Arabic name; forms show both fields, lists, pickers, reports and the field app show the name of the current language and fall back to the other; the import templates take the Arabic names in optional columns. |
 | 8 December 2026 | Where the app and the runbook differ, this guide follows the app: (1) resolving an inventory line "Bed occupied, expected empty" with **Confirm count** used to place the found worker in the bed without a movement record or an access-control **Grant** (observed with a demo worker, logged as defect D-025, fixed the same day): the confirmation now records a check-in, or a check-out for "Bed empty, expected occupied", like any other movement, and [2.10](#210-resolve-an-inventory-count) describes that; (2) the dashboard shows ten tiles; the runbook's "12 indicators" (T13) count the hint lines (rooms, operational capacity, occupancy %, overdue requests) as indicators; (3) the worker documents dialog deletes with a bin icon shown to Workers Edit holders, not a button labelled **Delete** (T16 step 8); (4) the Approvals settings are switches, not ticks (T02, T07); (5) the "(n Available)" count after a building name in the movement dialogs is read when the page opens and is not refreshed between movements (not in the runbook); (6) the Inventory Clerk's sidebar also lists **Estate setup** (the runbook lists sidebars only for the technician, T12 step 2); (7) the Settings page holds **ID / Iqama expiry warning (days)** (30) and **Reports** has a **Schedules** tab with **Send now** — neither is covered by the runbook. |

@@ -13,87 +13,69 @@
     Address is its own field, validated as 4 letters + 4 digits and never overwritten by the map.
     The owner keeps the AddressModel and sends Model.ToDto() with its save request.
 *@
-<fieldset class="address-card border rounded p-3" disabled="@Disabled">
+<fieldset class="address-card @(ShowTitle ? "border rounded p-3" : "")" disabled="@Disabled">
     @if (ShowTitle)
     {
         <legend class="float-none w-auto fs-6 fw-semibold px-2 mb-2"><i class="bi bi-geo-alt me-1" aria-hidden="true"></i>@(Title ?? L["Address"])</legend>
     }
 
-    <div class="row g-2 address-grid">
-        <div class="col-md-6">
-            <div class="row g-1 align-items-center">
-                <label class="col-5 col-md-4 col-form-label col-form-label-sm" for="@Id("bn")">@L["BuildingNumber"]:</label>
-                <div class="col-7 col-md-8"><input id="@Id("bn")" class="form-control form-control-sm ltr @(Model.IsBuildingNumberValid ? "" : "is-invalid")" inputmode="numeric" maxlength="4" placeholder="6658" autocomplete="off" @bind="Model.BuildingNumber" @bind:after="NotifyAsync" /></div>
+    <div class="row g-3 address-grid">
+        <div class="col-sm-6 col-md-4">
+            <FieldLabel For="@Id("bn")" Text="@L["BuildingNumber"]" />
+            <input id="@Id("bn")" class="form-control ltr @(Model.IsBuildingNumberValid ? "" : "is-invalid")" inputmode="numeric" maxlength="4" placeholder="6658" autocomplete="off" @bind="Model.BuildingNumber" @bind:after="NotifyAsync" />
+        </div>
+        <div class="col-sm-6 col-md-4">
+            <FieldLabel For="@Id("st")" Text="@L["Street"]" />
+            <input id="@Id("st")" class="form-control" dir="auto" maxlength="200" @bind="Model.Street" @bind:after="NotifyAsync" />
+        </div>
+        <div class="col-sm-6 col-md-4">
+            <FieldLabel For="@Id("di")" Text="@L["District"]" />
+            <input id="@Id("di")" class="form-control" dir="auto" maxlength="200" @bind="Model.District" @bind:after="NotifyAsync" />
+        </div>
+        <div class="col-sm-6 col-md-4">
+            <FieldLabel For="@Id("co")" Text="@L["Country"]" />
+            <input id="@Id("co")" class="form-control" list="@Id("co-list")" maxlength="100" placeholder="@AddressRules.DefaultCountry" @bind="Model.Country" @bind:after="NotifyAsync" />
+            <datalist id="@Id("co-list")">@foreach (var c in AddressMessages.Countries) { <option value="@c" /> }</datalist>
+        </div>
+        <div class="col-sm-6 col-md-4">
+            <FieldLabel For="@Id("ci")" Text="@L["City"]" />
+            <input id="@Id("ci")" class="form-control" list="@Id("ci-list")" dir="auto" maxlength="100" @bind="Model.City" @bind:after="NotifyAsync" />
+            <datalist id="@Id("ci-list")">@foreach (var c in AddressMessages.Cities) { <option value="@c" /> }</datalist>
+        </div>
+        <div class="col-sm-6 col-md-4">
+            <FieldLabel For="@Id("re")" Text="@L["Region"]" />
+            <input id="@Id("re")" class="form-control" list="@Id("re-list")" dir="auto" maxlength="100" @bind="Model.Region" @bind:after="NotifyAsync" />
+            <datalist id="@Id("re-list")">@foreach (var r in AddressMessages.Regions) { <option value="@r" /> }</datalist>
+        </div>
+        <div class="col-sm-6 col-md-4">
+            <FieldLabel For="@Id("pc")" Text="@L["PostalCode"]" />
+            <input id="@Id("pc")" class="form-control ltr @(Model.IsPostalCodeValid ? "" : "is-invalid")" inputmode="numeric" maxlength="5" placeholder="23213" autocomplete="off" @bind="Model.PostalCode" @bind:after="NotifyAsync" />
+        </div>
+        <div class="col-sm-6 col-md-4">
+            <FieldLabel For="@Id("an")" Text="@L["AdditionalNumber"]" />
+            <input id="@Id("an")" class="form-control ltr @(Model.IsAdditionalNumberValid ? "" : "is-invalid")" inputmode="numeric" maxlength="4" placeholder="3327" autocomplete="off" @bind="Model.AdditionalNumber" @bind:after="NotifyAsync" />
+        </div>
+        <div class="col-sm-6 col-md-4">
+            <FieldLabel For="@Id("sa")" Text="@L["ShortAddress"]" Help="@L["ShortAddressHint"]" />
+            <input id="@Id("sa")" class="form-control ltr text-uppercase @(Model.IsShortAddressValid ? "" : "is-invalid")" maxlength="8" placeholder="RRRD2929" autocomplete="off" title="@L["ShortAddressHint"]" @bind="Model.ShortAddress" @bind:after="NotifyAsync" />
+        </div>
+        <div class="col-sm-6 col-md-4">
+            <FieldLabel For="@Id("lat")" Text="@L["Latitude"]" />
+            <input id="@Id("lat")" type="number" step="any" min="-90" max="90" class="form-control ltr @(Model.AreCoordinatesValid ? "" : "is-invalid")" placeholder="—" @bind="Model.Latitude" @bind:culture="CultureInfo.InvariantCulture" @bind:after="NotifyAsync" />
+        </div>
+        <div class="col-sm-6 col-md-4">
+            <FieldLabel For="@Id("lng")" Text="@L["Longitude"]" />
+            <input id="@Id("lng")" type="number" step="any" min="-180" max="180" class="form-control ltr @(Model.AreCoordinatesValid ? "" : "is-invalid")" placeholder="—" @bind="Model.Longitude" @bind:culture="CultureInfo.InvariantCulture" @bind:after="NotifyAsync" />
+        </div>
+        <div class="col-sm-6 col-md-4">
+            <div class="field-switch">
+                <button type="button" class="btn btn-outline-secondary w-100" @onclick="OpenPicker" disabled="@(Disabled || !_configured)" title="@(_configured ? "" : L["GoogleMapsNotConfigured"])">
+                    <i class="bi bi-map me-1" aria-hidden="true"></i>@L["PickOnMap"]
+                </button>
             </div>
         </div>
-        <div class="col-md-6">
-            <div class="row g-1 align-items-center">
-                <label class="col-5 col-md-4 col-form-label col-form-label-sm" for="@Id("st")">@L["Street"]:</label>
-                <div class="col-7 col-md-8"><input id="@Id("st")" class="form-control form-control-sm" dir="auto" maxlength="200" @bind="Model.Street" @bind:after="NotifyAsync" /></div>
-            </div>
-        </div>
-        <div class="col-md-6">
-            <div class="row g-1 align-items-center">
-                <label class="col-5 col-md-4 col-form-label col-form-label-sm" for="@Id("di")">@L["District"]:</label>
-                <div class="col-7 col-md-8"><input id="@Id("di")" class="form-control form-control-sm" dir="auto" maxlength="200" @bind="Model.District" @bind:after="NotifyAsync" /></div>
-            </div>
-        </div>
-        <div class="col-md-6">
-            <div class="row g-1 align-items-center">
-                <label class="col-5 col-md-4 col-form-label col-form-label-sm" for="@Id("co")">@L["Country"]:</label>
-                <div class="col-7 col-md-8"><input id="@Id("co")" class="form-control form-control-sm" list="@Id("co-list")" maxlength="100" placeholder="@AddressRules.DefaultCountry" @bind="Model.Country" @bind:after="NotifyAsync" />
-                    <datalist id="@Id("co-list")">@foreach (var c in AddressMessages.Countries) { <option value="@c" /> }</datalist></div>
-            </div>
-        </div>
-        <div class="col-md-6">
-            <div class="row g-1 align-items-center">
-                <label class="col-5 col-md-4 col-form-label col-form-label-sm" for="@Id("ci")">@L["City"]:</label>
-                <div class="col-7 col-md-8"><input id="@Id("ci")" class="form-control form-control-sm" list="@Id("ci-list")" dir="auto" maxlength="100" @bind="Model.City" @bind:after="NotifyAsync" />
-                    <datalist id="@Id("ci-list")">@foreach (var c in AddressMessages.Cities) { <option value="@c" /> }</datalist></div>
-            </div>
-        </div>
-        <div class="col-md-6">
-            <div class="row g-1 align-items-center">
-                <label class="col-5 col-md-4 col-form-label col-form-label-sm" for="@Id("re")">@L["Region"]:</label>
-                <div class="col-7 col-md-8"><input id="@Id("re")" class="form-control form-control-sm" list="@Id("re-list")" dir="auto" maxlength="100" @bind="Model.Region" @bind:after="NotifyAsync" />
-                    <datalist id="@Id("re-list")">@foreach (var r in AddressMessages.Regions) { <option value="@r" /> }</datalist></div>
-            </div>
-        </div>
-        <div class="col-md-6">
-            <div class="row g-1 align-items-center">
-                <label class="col-5 col-md-4 col-form-label col-form-label-sm" for="@Id("pc")">@L["PostalCode"]:</label>
-                <div class="col-7 col-md-8"><input id="@Id("pc")" class="form-control form-control-sm ltr @(Model.IsPostalCodeValid ? "" : "is-invalid")" inputmode="numeric" maxlength="5" placeholder="23213" autocomplete="off" @bind="Model.PostalCode" @bind:after="NotifyAsync" /></div>
-            </div>
-        </div>
-        <div class="col-md-6">
-            <div class="row g-1 align-items-center">
-                <label class="col-5 col-md-4 col-form-label col-form-label-sm" for="@Id("an")">@L["AdditionalNumber"]:</label>
-                <div class="col-7 col-md-8"><input id="@Id("an")" class="form-control form-control-sm ltr @(Model.IsAdditionalNumberValid ? "" : "is-invalid")" inputmode="numeric" maxlength="4" placeholder="3327" autocomplete="off" @bind="Model.AdditionalNumber" @bind:after="NotifyAsync" /></div>
-            </div>
-        </div>
-        <div class="col-md-6">
-            <div class="row g-1 align-items-center">
-                <label class="col-5 col-md-4 col-form-label col-form-label-sm" for="@Id("sa")">@L["ShortAddress"]:</label>
-                <div class="col-7 col-md-8"><input id="@Id("sa")" class="form-control form-control-sm ltr text-uppercase @(Model.IsShortAddressValid ? "" : "is-invalid")" maxlength="8" placeholder="RRRD2929" autocomplete="off" title="@L["ShortAddressHint"]" @bind="Model.ShortAddress" @bind:after="NotifyAsync" /></div>
-            </div>
-        </div>
-        <div class="col-md-6">
-            <div class="row g-1 align-items-center">
-                <label class="col-5 col-md-4 col-form-label col-form-label-sm" for="@Id("lat")">@L["Latitude"]:</label>
-                <div class="col-7 col-md-8"><input id="@Id("lat")" type="number" step="any" min="-90" max="90" class="form-control form-control-sm ltr @(Model.AreCoordinatesValid ? "" : "is-invalid")" placeholder="—" @bind="Model.Latitude" @bind:culture="CultureInfo.InvariantCulture" @bind:after="NotifyAsync" /></div>
-            </div>
-        </div>
-        <div class="col-md-6">
-            <div class="row g-1 align-items-center">
-                <label class="col-5 col-md-4 col-form-label col-form-label-sm" for="@Id("lng")">@L["Longitude"]:</label>
-                <div class="col-7 col-md-8"><input id="@Id("lng")" type="number" step="any" min="-180" max="180" class="form-control form-control-sm ltr @(Model.AreCoordinatesValid ? "" : "is-invalid")" placeholder="—" @bind="Model.Longitude" @bind:culture="CultureInfo.InvariantCulture" @bind:after="NotifyAsync" /></div>
-            </div>
-        </div>
-        @if (Model.FirstError is { } error) { <div class="col-12 small text-danger">@error</div> }
+        @if (Model.FirstError is { } error) { <div class="col-12 validation-message mt-0">@error</div> }
         <div class="col-12 d-flex flex-wrap align-items-center gap-3 mt-2">
-            <button type="button" class="btn btn-sm btn-outline-secondary" @onclick="OpenPicker" disabled="@(Disabled || !_configured)" title="@(_configured ? "" : L["GoogleMapsNotConfigured"])">
-                <i class="bi bi-map me-1" aria-hidden="true"></i>@L["PickOnMap"]
-            </button>
             <button type="button" class="btn btn-sm btn-link p-0" @onclick="UseMyLocationAsync" disabled="@(Disabled || _locating)">
                 @if (_locating) { <span class="spinner-border spinner-border-sm me-1"></span> } else { <i class="bi bi-crosshair me-1" aria-hidden="true"></i> }
                 @L["UseMyLocation"]
@@ -102,36 +84,30 @@
             {
                 <a class="btn btn-sm btn-link p-0" href="@url" target="_blank" rel="noopener"><i class="bi bi-geo-alt me-1" aria-hidden="true"></i>@L["OpenInGoogleMaps"]</a>
             }
+            @if (!string.IsNullOrWhiteSpace(Model.Line)) { <span class="small text-body-secondary" dir="auto"><i class="bi bi-pin-map me-1" aria-hidden="true"></i>@Model.Line</span> }
             @if (!Model.IsEmpty)
             {
                 <button type="button" class="btn btn-sm btn-link p-0 text-danger ms-auto" @onclick="ClearAsync" disabled="@Disabled">@L["ClearLocation"]</button>
             }
         </div>
-        @if (_ready && !_configured) { <div class="col-12 form-text mt-0"><i class="bi bi-info-circle me-1" aria-hidden="true"></i>@L["GoogleMapsNotConfigured"]</div> }
-        @if (_locationError is not null) { <div class="col-12 small text-warning-emphasis">@_locationError</div> }
-        @if (!string.IsNullOrWhiteSpace(Model.Line)) { <div class="col-12 small text-body-secondary" dir="auto"><i class="bi bi-pin-map me-1" aria-hidden="true"></i>@Model.Line</div> }
+        @if (_ready && !_configured) { <div class="col-12 form-text mt-1"><i class="bi bi-info-circle me-1" aria-hidden="true"></i>@L["GoogleMapsNotConfigured"]</div> }
+        @if (_locationError is not null) { <div class="col-12 small text-warning-emphasis mt-1">@_locationError</div> }
     </div>
 </fieldset>
 
-<Modal Open="_pickerOpen" OpenChanged="PickerOpenChangedAsync" Title="@L["PickOnMap"]" Size="modal-lg" Level="Level + 1">
-    <ChildContent>
-        <label class="form-label small" for="@Id("search-input")">@L["SearchPlace"]</label>
-        <div id="@Id("search")" class="address-search mb-2" dir="auto"></div>
-        <div class="form-text mb-2">@L["AddressCardHint"]</div>
-        <div id="@Id("map")" class="address-map rounded border" style="height: 380px;" role="application" aria-label="@L["MapPinHint"]"></div>
-        @if (_mapError is not null) { <div class="alert alert-warning py-2 small mt-2 mb-0">@_mapError</div> }
-        <div class="small text-body-secondary mt-2" dir="auto">
-            @if (_pending is { } p)
-            {
-                <i class="bi bi-pin-map me-1" aria-hidden="true"></i>@(p.Formatted ?? $"{AddressModel.Format(p.Lat)}, {AddressModel.Format(p.Lng)}")
-            }
-            else { @L["MapPinHint"] }
-        </div>
-    </ChildContent>
-    <Footer>
-        <button type="button" class="btn btn-outline-secondary" @onclick="() => PickerOpenChangedAsync(false)">@L["Cancel"]</button>
-        <button type="button" class="btn btn-primary" @onclick="ApplyPickAsync" disabled="@(_pending is null)">@L["OK"]</button>
-    </Footer>
+<Modal Open="_pickerOpen" OpenChanged="PickerOpenChangedAsync" Title="@L["PickOnMap"]" Subtitle="@L["MapPinHint"]" Icon="bi-map" Size="lg" Level="Level + 1" OnPrimary="ApplyPickAsync" PrimaryText="@L["OK"]" PrimaryDisabled="@(_pending is null)" ShowRequiredHint="false">
+    <FieldLabel For="@Id("search-input")" Text="@L["SearchPlace"]" />
+    <div id="@Id("search")" class="address-search mb-2" dir="auto"></div>
+    <div class="form-text mb-2">@L["AddressCardHint"]</div>
+    <div id="@Id("map")" class="address-map rounded border" style="height: 380px;" role="application" aria-label="@L["MapPinHint"]"></div>
+    @if (_mapError is not null) { <div class="alert alert-warning py-2 small mt-2 mb-0">@_mapError</div> }
+    <div class="small text-body-secondary mt-2" dir="auto">
+        @if (_pending is { } p)
+        {
+            <i class="bi bi-pin-map me-1" aria-hidden="true"></i>@(p.Formatted ?? $"{AddressModel.Format(p.Lat)}, {AddressModel.Format(p.Lng)}")
+        }
+        else { @L["MapPinHint"] }
+    </div>
 </Modal>
 
 @code {

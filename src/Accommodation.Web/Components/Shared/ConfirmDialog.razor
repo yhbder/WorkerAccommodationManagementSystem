@@ -1,20 +1,14 @@
 @inject IStringLocalizer<SharedResource> L
 
 @* Yes/No confirmation. ShowAsync(...) returns true when the user confirms. *@
-<Modal Open="_open" OpenChanged="v => { if (!v) Resolve(false); }" Title="@_title">
-    <ChildContent>
-        <p class="mb-0">@_text</p>
-    </ChildContent>
-    <Footer>
-        <button type="button" class="btn btn-outline-secondary" @onclick="() => Resolve(false)">@L["Cancel"]</button>
-        <button type="button" class="btn @_buttonClass" @onclick="() => Resolve(true)">@_confirmLabel</button>
-    </Footer>
+<Modal Open="_open" OpenChanged="v => { if (!v) Resolve(false); }" Title="@_title" Icon="@(_danger ? "bi-exclamation-triangle" : "bi-question-circle")" IconClass="@(_danger ? "bg-danger-subtle text-danger" : "bg-primary-subtle text-primary")"
+       OnPrimary="() => Resolve(true)" PrimaryText="@_confirmLabel" PrimaryClass="@(_danger ? "btn-danger" : "btn-primary")" PrimaryIcon="@(_danger ? "bi-trash" : "bi-check-lg")">
+    <p class="mb-0" dir="auto">@_text</p>
 </Modal>
 
 @code {
-    private bool _open;
+    private bool _open, _danger;
     private string? _title, _text, _confirmLabel;
-    private string _buttonClass = "btn-primary";
     private TaskCompletionSource<bool>? _tcs;
 
     public Task<bool> ShowAsync(string title, string text, string? confirmLabel = null, bool danger = false)
@@ -23,7 +17,7 @@
         _tcs = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
         _title = title; _text = text;
         _confirmLabel = confirmLabel ?? L["Confirm"];
-        _buttonClass = danger ? "btn-danger" : "btn-primary";
+        _danger = danger;
         _open = true;
         StateHasChanged();
         return _tcs.Task;
