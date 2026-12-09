@@ -29,10 +29,15 @@ else
                 <div class="card">
                     <div class="card-body">
                         <div class="mb-3">
-                            <label class="form-label" for="name">@L["Name"]</label>
-                            <InputText id="name" class="form-control" @bind-Value="Model.Name" disabled="@(readOnly || (_role?.IsSystem ?? false))" />
+                            <label class="form-label" for="name">@L["NameEnglish"]</label>
+                            <InputText id="name" class="form-control ltr" dir="ltr" @bind-Value="Model.Name" disabled="@(readOnly || (_role?.IsSystem ?? false))" />
                             <ValidationMessage For="() => Model.Name" />
                             @if (_role?.IsSystem == true) { <div class="form-text">@L["SystemRoleHint"]</div> }
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label" for="name-ar">@L["NameArabic"] <span class="text-body-secondary small">(@L["Optional"])</span></label>
+                            <InputText id="name-ar" class="form-control" dir="rtl" @bind-Value="Model.NameAr" disabled="@readOnly" />
+                            <ValidationMessage For="() => Model.NameAr" />
                         </div>
                         <div class="mb-3">
                             <label class="form-label" for="desc">@L["Description"] <span class="text-body-secondary small">(@L["Optional"])</span></label>
@@ -145,7 +150,7 @@ else
     private void Apply(RoleDto role)
     {
         _role = role;
-        Model = new RoleModel { Name = role.Name, Description = role.Description };
+        Model = new RoleModel { Name = role.Name, NameAr = role.NameAr, Description = role.Description };
         _selected.Clear();
         foreach (var p in role.Permissions) _selected.Add(p);
     }
@@ -164,7 +169,7 @@ else
     private async Task SaveAsync()
     {
         _busy = true; _error = null;
-        var request = new SaveRoleRequest(Model.Name.Trim(), Model.Description, _selected.OrderBy(p => p).ToList());
+        var request = new SaveRoleRequest(Model.Name.Trim(), Model.Description, _selected.OrderBy(p => p).ToList(), Bilingual.Clean(Model.NameAr));
         var r = IsNew ? await Api.CreateRoleAsync(request) : await Api.UpdateRoleAsync(Id!.Value, request);
         _busy = false;
         if (!r.Ok) { _error = r; return; }
@@ -178,5 +183,7 @@ else
         [MaxLength(100, ErrorMessageResourceType = typeof(ValidationText), ErrorMessageResourceName = nameof(ValidationText.MaxLength))]
         public string Name { get; set; } = "";
         public string? Description { get; set; }
+        [MaxLength(100, ErrorMessageResourceType = typeof(ValidationText), ErrorMessageResourceName = nameof(ValidationText.MaxLength))]
+        public string? NameAr { get; set; }
     }
 }

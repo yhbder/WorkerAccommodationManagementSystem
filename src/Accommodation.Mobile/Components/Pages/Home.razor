@@ -76,7 +76,7 @@
             {
                 <ListItem Href="@($"/inventory/buildings/{b.BuildingId}")">
                     <Leading><span class="avatar">@b.Code</span></Leading>
-                    <Primary>@b.Name</Primary>
+                    <Primary>@b.DisplayName</Primary>
                     <Secondary>@b.OccupiedBeds / @b.TotalBeds @L["Beds"] · @b.TotalRooms @L["Rooms"]</Secondary>
                     <Trailing><OccupancyChip Occupied="b.OccupiedBeds" Total="b.TotalBeds" /></Trailing>
                 </ListItem>

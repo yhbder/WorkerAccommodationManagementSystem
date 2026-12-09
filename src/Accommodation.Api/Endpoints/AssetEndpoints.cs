@@ -57,7 +57,7 @@ public static class AssetEndpoints
         if (!string.IsNullOrWhiteSpace(search))
         {
             var s = search.Trim();
-            q = q.Where(a => a.Tag.Contains(s) || a.Name.Contains(s) || (a.SerialNumber != null && a.SerialNumber.Contains(s))
+            q = q.Where(a => a.Tag.Contains(s) || a.Name.Contains(s) || (a.NameAr != null && a.NameAr.Contains(s)) || (a.SerialNumber != null && a.SerialNumber.Contains(s))
                              || (a.Manufacturer != null && a.Manufacturer.Contains(s)) || (a.Model != null && a.Model.Contains(s))
                              || (a.Room != null && a.Room.Number.Contains(s)));
         }
@@ -154,6 +154,7 @@ public static class AssetEndpoints
 
         a.Tag = tag;
         a.Name = name;
+        a.NameAr = Names.Clean(r.NameAr, nameof(r.NameAr));
         a.Category = r.Category;
         a.SerialNumber = Clean(r.SerialNumber);
         a.Manufacturer = manufacturer;
@@ -197,8 +198,8 @@ public static class AssetEndpoints
         {
             stats.TryGetValue(a.Id, out var s);
             return new AssetDto(a.Id, a.Tag, a.Name, a.Category, a.SerialNumber, a.Manufacturer, a.Model, a.PurchaseDate, a.PurchaseCost, a.WarrantyEnd,
-                a.WarrantyEnd is { } w && w >= today, a.Status, a.BuildingId, a.Building.Code, a.Building.Name, a.RoomId, a.Room?.Number, a.BedId, a.Bed?.Code,
-                a.Notes, s?.Open ?? 0, s?.Total ?? 0, s?.Cost ?? 0, new DateTimeOffset(a.CreatedOnUtc, TimeSpan.Zero));
+                a.WarrantyEnd is { } w && w >= today, a.Status, a.BuildingId, a.Building.Code, Names.Of(a.Building.Name, a.Building.NameAr), a.RoomId, a.Room?.Number, a.BedId, a.Bed?.Code,
+                a.Notes, s?.Open ?? 0, s?.Total ?? 0, s?.Cost ?? 0, new DateTimeOffset(a.CreatedOnUtc, TimeSpan.Zero), a.NameAr);
         }).ToList();
     }
 }

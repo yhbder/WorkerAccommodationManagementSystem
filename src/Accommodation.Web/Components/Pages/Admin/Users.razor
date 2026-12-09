@@ -21,7 +21,7 @@
             <label class="form-label small" for="role">@L["Role"]</label>
             <select id="role" class="form-select" @bind="_filter.Role" @bind:after="LoadAsync">
                 <option value="">@L["AnyRole"]</option>
-                @foreach (var r in _roles) { <option value="@r.Name">@r.Name</option> }
+                @foreach (var r in _roles) { <option value="@r.Name">@r.DisplayName</option> }
             </select>
         </div>
         <div>

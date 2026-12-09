@@ -491,8 +491,11 @@ server is switched.
 
 Switching to **العربية** reloads the app on **Home** right-to-left: the tab bar is mirrored (**الرئيسية** at the right,
 **المزيد** at the left), back arrows point the other way, bottom sheets and lists are Arabic. Codes stay left-to-right:
-employee numbers, bed codes, room numbers, request numbers (`MR-2026-0001`) and room codes. Data typed in English
-(building names, descriptions), role names and some history lines from the server stay in English. Switch back with
+employee numbers, bed codes, room numbers, request numbers (`MR-2026-0001`) and room codes. Names come in your language:
+buildings, floors, employers, workers, assets and roles carry an English and an Arabic name entered in the office app,
+and the app shows the Arabic one when it exists and the English one otherwise (lists fetched while in English keep
+the English names of related rows until they are refreshed). Descriptions typed in English and some history lines
+from the server stay in English. Switch back with
 **المزيد → اللغة → English**.
 
 ![Home in Arabic](images/guide/field-27-arabic-home.png)
@@ -525,3 +528,4 @@ employee numbers, bed codes, room numbers, request numbers (`MR-2026-0001`) and 
 | 8 December 2026 | First version, written from the field-app pages in `src/Accommodation.Mobile`, `docs/uat-runbook.md` (1.2, T09–T14, B15) and the running Windows build (Development server, demo estate, administrator account, English UI, light theme except the sign-in and offline screens). Screenshots in `docs/images/guide/field-*.png`. |
 | 8 December 2026 | Where the app and the runbook or earlier notes differ, this guide follows the app: (1) the typed-code link reads **Type the code instead**; (2) there is no separate "download building" action: a building is saved on the device when it is opened online. Two app texts were corrected while writing it: the second sign-in step said "from your authenticator app" although the code is e-mailed, and "Room not found" asked for a download that does not exist. |
 | 9 December 2026 | Building **Location** row on the floors page (§5.2): map pin, address, Short Address and Open in Google Maps; the Google Maps key comes from the server's Settings, not from the app. |
+| 9 December 2026 | Names in both languages (§11): building, floor, employer, worker, asset and role names are shown in Arabic under the Arabic UI when the office entered an Arabic name, else in English. |

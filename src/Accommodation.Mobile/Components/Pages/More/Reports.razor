@@ -54,7 +54,7 @@ else
                     <label class="form-label" for="@id">@ParamLabel(p)</label>
                     <select id="@id" class="form-select form-select-lg" value="@Get(p.Name)" @onchange="e => Set(p.Name, e)">
                         <option value="">@L["AllBuildings"]</option>
-                        @foreach (var b in _buildings) { <option value="@b.Code">@b.Code · @b.Name</option> }
+                        @foreach (var b in _buildings) { <option value="@b.Code">@b.Code · @b.DisplayName</option> }
                     </select>
                 }
                 else if (p.Type == "MovementType")

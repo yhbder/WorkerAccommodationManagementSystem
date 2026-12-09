@@ -4,14 +4,21 @@ namespace Accommodation.Contracts.Inventory;
 
 // Estate setup: the Site → Building → Floor → Room → Bed hierarchy managed from the office, plus bed recommendations.
 
-public sealed record SiteDetailDto(Guid Id, string Code, string Name, string? City, int Buildings, int Beds);
+public sealed record SiteDetailDto(Guid Id, string Code, string Name, string? City, int Buildings, int Beds, string? NameAr = null)
+{
+    /// <summary>The name for the current UI language: Arabic under "ar" when entered, else English.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public string DisplayName => Bilingual.Display(Name, NameAr);
+}
 
-public sealed record SaveSiteRequest(string Code, string Name, string? City);
+/// <summary>Name is the English name (required); NameAr the Arabic one (optional).</summary>
+public sealed record SaveSiteRequest(string Code, string Name, string? City, string? NameAr = null);
 
 /// <summary>Address null leaves the stored address unchanged; an empty <see cref="AddressDto"/> clears it.</summary>
-public sealed record SaveBuildingRequest(Guid SiteId, string Code, string Name, bool IsActive = true, AddressDto? Address = null);
+public sealed record SaveBuildingRequest(Guid SiteId, string Code, string Name, bool IsActive = true, AddressDto? Address = null, string? NameAr = null);
 
-public sealed record SaveFloorRequest(int Number, string? Name);
+/// <summary>An empty Name gets a default ("Ground floor", "Floor 2"); NameAr is optional.</summary>
+public sealed record SaveFloorRequest(int Number, string? Name, string? NameAr = null);
 
 /// <summary>Type is a room-type code from Setup › Room types (built-in codes in <see cref="RoomType"/>).</summary>
 public sealed record SaveRoomRequest(Guid FloorId, string Number, string Type, int Capacity);

@@ -84,7 +84,7 @@ public sealed class AssetsReportBuilder(AppDbContext db, BuildingScope scope, Ti
         var makes = await lookups.NamesAsync(LookupKind.AssetManufacturer, ct);
         var models = await lookups.NamesAsync(LookupKind.AssetModel, ct);
         foreach (var a in dtos)
-            section.Rows.Add([a.Tag, a.Name, a.Category, a.BuildingCode, a.RoomNumber, a.BedCode, a.Status, a.SerialNumber,
+            section.Rows.Add([a.Tag, a.DisplayName, a.Category, a.BuildingCode, a.RoomNumber, a.BedCode, a.Status, a.SerialNumber,
                 string.Join(" ", new[] { a.Manufacturer is null ? null : makes.GetValueOrDefault(a.Manufacturer, a.Manufacturer), a.Model is null ? null : models.GetValueOrDefault(a.Model, a.Model) }.Where(x => x is not null)), a.PurchaseDate, a.PurchaseCost, a.WarrantyEnd,
                 a.TotalRequests, a.OpenRequests, a.RepairCost]);
         doc.Sections.Add(section);

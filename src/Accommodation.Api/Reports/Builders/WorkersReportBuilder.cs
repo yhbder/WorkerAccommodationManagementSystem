@@ -76,8 +76,8 @@ public sealed class WorkersReportBuilder(AppDbContext db, BuildingScope scope, L
             ]
         };
         foreach (var x in rows)
-            section.Rows.Add([x.w.EmployeeNumber, x.w.FullName, x.w.Nationality is null ? null : nationalities.GetValueOrDefault(x.w.Nationality, x.w.Nationality), unmask ? x.w.NationalId : Mapping.MaskNationalId(x.w.NationalId),
-                x.w.Employer.Name, x.b?.Room.Building.Code, x.b?.Room.Number, x.b?.Code, x.w.CheckedInAt, x.w.ExpectedCheckOut]);
+            section.Rows.Add([x.w.EmployeeNumber, Names.Of(x.w.FullName, x.w.FullNameAr), x.w.Nationality is null ? null : nationalities.GetValueOrDefault(x.w.Nationality, x.w.Nationality), unmask ? x.w.NationalId : Mapping.MaskNationalId(x.w.NationalId),
+                Names.Of(x.w.Employer.Name, x.w.Employer.NameAr), x.b?.Room.Building.Code, x.b?.Room.Number, x.b?.Code, x.w.CheckedInAt, x.w.ExpectedCheckOut]);
         doc.Sections.Add(section);
         return doc;
     }

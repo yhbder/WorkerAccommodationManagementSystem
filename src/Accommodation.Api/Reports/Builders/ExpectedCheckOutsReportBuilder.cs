@@ -1,3 +1,4 @@
+using Accommodation.Api.Infrastructure;
 using Accommodation.Api.Auth;
 using Accommodation.Api.Data;
 using Microsoft.EntityFrameworkCore;
@@ -64,7 +65,7 @@ public sealed class ExpectedCheckOutsReportBuilder(AppDbContext db, BuildingScop
         foreach (var b in beds)
         {
             var w = b.Worker!;
-            section.Rows.Add([w.ExpectedCheckOut, w.ExpectedCheckOut!.Value.DayNumber - today.DayNumber, w.EmployeeNumber, w.FullName, w.Employer.Name,
+            section.Rows.Add([w.ExpectedCheckOut, w.ExpectedCheckOut!.Value.DayNumber - today.DayNumber, w.EmployeeNumber, Names.Of(w.FullName, w.FullNameAr), Names.Of(w.Employer.Name, w.Employer.NameAr),
                 b.Room.Building.Code, b.Room.Number, b.Code, w.CheckedInAt, w.Phone]);
         }
         doc.Sections.Add(section);

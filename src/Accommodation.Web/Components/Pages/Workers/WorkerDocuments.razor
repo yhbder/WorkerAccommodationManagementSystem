@@ -4,7 +4,7 @@
 @inject IStringLocalizer<SharedResource> L
 
 @* A worker's scanned documents. Only users holding Workers.ViewSensitive reach this dialog; the files are streamed by the API, never served as public files. *@
-<Modal Open="_open" OpenChanged="v => _open = v" Title="@(_worker is null ? L["Documents"] : $"{L["Documents"]} · {_worker.FullName}")" Size="modal-lg">
+<Modal Open="_open" OpenChanged="v => _open = v" Title="@(_worker is null ? L["Documents"] : $"{L["Documents"]} · {_worker.DisplayName}")" Size="modal-lg">
     <ChildContent>
         @if (_worker is not null)
         {

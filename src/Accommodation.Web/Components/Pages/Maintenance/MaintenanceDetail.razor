@@ -95,7 +95,7 @@ else
                                     <label class="form-label" for="tech">@L["Technician"]</label>
                                     <select id="tech" class="form-select" @bind="_technicianId">
                                         <option value="">@L["Select"]…</option>
-                                        @foreach (var t in _technicians) { <option value="@t.Id">@t.Name (<span class="ltr">@t.Code</span>)</option> }
+                                        @foreach (var t in _technicians) { <option value="@t.Id">@t.DisplayName (<span class="ltr">@t.Code</span>)</option> }
                                     </select>
                                 </div>
                             }

@@ -80,7 +80,7 @@ public static class InventoryEndpoints
             .Select(f => new FloorDto(f.Id, f.BuildingId, f.Number, f.Name,
                 f.Rooms.Count,
                 f.Rooms.SelectMany(r => r.Beds).Count(),
-                f.Rooms.SelectMany(r => r.Beds).Count(b => b.Status == BedStatus.Occupied)))
+                f.Rooms.SelectMany(r => r.Beds).Count(b => b.Status == BedStatus.Occupied), f.NameAr))
             .ToListAsync(ct);
 
         var roomDtos = rooms.Select(r => new RoomDto(
@@ -90,8 +90,8 @@ public static class InventoryEndpoints
 
         var bedDtos = rooms.SelectMany(r => r.Beds.OrderBy(b => b.Code).Select(b => new BedDto(
             b.Id, r.Id, b.Code, b.Status, b.WorkerId,
-            b.Worker?.FullName, b.Worker?.EmployeeNumber, b.Worker?.Employer.Name,
-            b.Status == BedStatus.Reserved ? b.ReservedForWorker?.FullName : null,
+            Names.OrNull(b.Worker?.FullName, b.Worker?.FullNameAr), b.Worker?.EmployeeNumber, Names.OrNull(b.Worker?.Employer.Name, b.Worker?.Employer.NameAr),
+            b.Status == BedStatus.Reserved ? Names.OrNull(b.ReservedForWorker?.FullName, b.ReservedForWorker?.FullNameAr) : null,
             b.Status == BedStatus.Reserved ? b.ReservedForWorker?.EmployeeNumber : null))).ToList();
 
         return Results.Ok(new BuildingSnapshotDto(building, floors, roomDtos, bedDtos, clock.GetUtcNow()));
@@ -369,7 +369,7 @@ public static class InventoryEndpoints
             .FirstOrDefaultAsync(r => r.QrToken == token, ct);
         if (room is null) return Results.Problem(title: "Unknown room code", statusCode: 404);
         if (!scope.Allows(room.Building.Code)) throw ApiProblemException.Forbidden("Building outside your scope");
-        return Results.Ok(new RoomQrResolutionDto(room.Id, room.Number, room.BuildingId, room.Building.Code, room.Building.Name, room.Floor.Number));
+        return Results.Ok(new RoomQrResolutionDto(room.Id, room.Number, room.BuildingId, room.Building.Code, Names.Of(room.Building.Name, room.Building.NameAr), room.Floor.Number));
     }
 
     private static async Task<IResult> WorkersAsync(string? search, string? buildingCode, bool? identityExpiring, int? skip, int? take,
@@ -389,7 +389,7 @@ public static class InventoryEndpoints
         {
             // Name, employee number, national ID / Iqama (exact or trailing digits, so a masked value still finds the worker) or bed code / "B1 / 105 / A".
             var s = search.Trim();
-            q = q.Where(x => x.w.FullName.Contains(s) || x.w.EmployeeNumber.Contains(s) || x.w.NationalId == s || (s.Length >= 4 && x.w.NationalId.EndsWith(s))
+            q = q.Where(x => x.w.FullName.Contains(s) || (x.w.FullNameAr != null && x.w.FullNameAr.Contains(s)) || x.w.EmployeeNumber.Contains(s) || x.w.NationalId == s || (s.Length >= 4 && x.w.NationalId.EndsWith(s))
                              || (x.b != null && (x.b.Code == s || (x.b.Room.Building.Code + " / " + x.b.Room.Number + " / " + x.b.Code).Contains(s) || (x.b.Room.Building.Code + "/" + x.b.Room.Number + "/" + x.b.Code).Contains(s))));
         }
         if (identityExpiring == true)

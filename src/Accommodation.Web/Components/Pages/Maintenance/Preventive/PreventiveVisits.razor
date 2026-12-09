@@ -26,7 +26,7 @@
             <label class="form-label small" for="pvbuilding">@L["Building"]</label>
             <select id="pvbuilding" class="form-select" @bind="_filter.BuildingCode" @bind:after="LoadAsync">
                 <option value="">@L["AllBuildings"]</option>
-                @foreach (var b in _buildings) { <option value="@b.Code">@b.Code · @b.Name</option> }
+                @foreach (var b in _buildings) { <option value="@b.Code">@b.Code · @b.DisplayName</option> }
             </select>
         </div>
         <div>

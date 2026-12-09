@@ -35,7 +35,7 @@ public static class DashboardEndpoints
 
         var perBuilding = await buildings.OrderBy(b => b.Code).Select(b => new
         {
-            b.Id, b.Code, b.Name,
+            b.Id, b.Code, b.Name, b.NameAr,
             Rooms = b.Rooms.Count,
             Total = b.Rooms.SelectMany(r => r.Beds).Count(),
             Occupied = b.Rooms.SelectMany(r => r.Beds).Count(x => x.Status == BedStatus.Occupied && (!byEmployer || (x.Worker != null && x.Worker.EmployerId == employerId))),
@@ -81,7 +81,7 @@ public static class DashboardEndpoints
             OverdueMaintenanceRequests: overdue,
             OperationalCapacity: operational,
             ContractualGap: wholeEstate ? contracted - occupied : 0,
-            Buildings: perBuilding.Select(b => new BuildingOccupancyDto(b.Code, b.Name, b.Total, b.Occupied,
+            Buildings: perBuilding.Select(b => new BuildingOccupancyDto(b.Code, Names.Of(b.Name, b.NameAr), b.Total, b.Occupied,
                 Rate(b.Occupied, b.Total - b.Maintenance - b.OutOfService))).ToList(),
             ContractExpiryWarningDays: expiryWindow));
     }

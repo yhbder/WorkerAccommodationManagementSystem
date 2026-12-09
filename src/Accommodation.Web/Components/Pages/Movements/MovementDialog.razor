@@ -17,7 +17,7 @@
                         @foreach (var w in _matches)
                         {
                             <button type="button" class="list-group-item list-group-item-action d-flex justify-content-between gap-2" @onclick="() => PickAsync(w)">
-                                <span class="text-truncate">@w.FullName <span class="ltr text-body-secondary">(@w.EmployeeNumber)</span> · @w.EmployerName</span>
+                                <span class="text-truncate">@w.DisplayName <span class="ltr text-body-secondary">(@w.EmployeeNumber)</span> · @w.EmployerName</span>
                                 <span class="ltr small text-body-secondary text-nowrap">@(w.BedId is null ? L["NoBed"] : $"{w.BuildingCode} / {w.RoomNumber} / {w.BedCode}")</span>
                             </button>
                         }
@@ -34,7 +34,7 @@
             <div class="d-flex align-items-start gap-2 mb-3">
                 <span class="avatar"><i class="bi bi-person" aria-hidden="true"></i></span>
                 <div class="flex-grow-1 min-w-0">
-                    <div class="fw-semibold">@_worker.FullName <span class="ltr text-body-secondary">(@_worker.EmployeeNumber)</span></div>
+                    <div class="fw-semibold">@_worker.DisplayName <span class="ltr text-body-secondary">(@_worker.EmployeeNumber)</span></div>
                     <div class="small text-body-secondary">
                         @_worker.EmployerName ·
                         @if (_worker.BedId is null) { @L["NoCurrentBed"] }

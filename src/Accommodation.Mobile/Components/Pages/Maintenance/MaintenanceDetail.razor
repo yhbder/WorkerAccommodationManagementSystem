@@ -101,7 +101,7 @@ else
             <label class="form-label" for="tech">@L["Technician"]</label>
             <select id="tech" class="form-select form-select-lg" @bind="_technicianId">
                 <option value="">@L["Select"]</option>
-                @foreach (var t in _technicians) { <option value="@t.Id">@t.Name</option> }
+                @foreach (var t in _technicians) { <option value="@t.Id">@t.DisplayName</option> }
             </select>
         </div>
     }
@@ -215,7 +215,7 @@ else
             {
                 await Sync.EnqueueAsync(SyncQueue.Kinds.MaintenanceStatus, new MaintenanceStatusOp(_req.Id, request), $"{_req.Number}: {_newStatus}");
                 // Show the change the device holds, marked as pending, instead of the status the server last reported (D-023).
-                var technicianName = technicianId is null ? _req.TechnicianName : _technicians.FirstOrDefault(t => t.Id == technicianId)?.Name ?? _req.TechnicianName;
+                var technicianName = technicianId is null ? _req.TechnicianName : _technicians.FirstOrDefault(t => t.Id == technicianId)?.DisplayName ?? _req.TechnicianName;
                 _req = _req with { Status = _newStatus, TechnicianId = technicianId ?? _req.TechnicianId, TechnicianName = technicianName, Cost = _cost ?? _req.Cost };
                 _pendingSync = true;
                 await Store.RememberAsync(_req);

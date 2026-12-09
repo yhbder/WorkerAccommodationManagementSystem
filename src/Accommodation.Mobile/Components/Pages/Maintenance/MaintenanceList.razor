@@ -206,7 +206,7 @@ else
         <label class="form-label" for="fbuilding">@L["Building"]</label>
         <select id="fbuilding" class="form-select form-select-lg" @bind="_buildingCode">
             <option value="">@L["AllBuildings"]</option>
-            @foreach (var b in _buildings) { <option value="@b.Code">@b.Code · @b.Name</option> }
+            @foreach (var b in _buildings) { <option value="@b.Code">@b.Code · @b.DisplayName</option> }
         </select>
     </div>
     <div class="form-check form-switch mb-4">

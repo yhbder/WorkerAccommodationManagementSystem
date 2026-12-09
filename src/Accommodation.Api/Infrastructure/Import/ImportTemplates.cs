@@ -37,11 +37,14 @@ public static class ImportTemplates
             [
                 new("Site code", true, "Short code of the site, e.g. RYD-01. Created when new.", "RYD-01"),
                 new("Site name", false, "Required when the site is new.", "Riyadh East Camp"),
+                new("Site name (Arabic)", false, "Optional Arabic name.", "مجمع الرياض الشرقي"),
                 new("City", false, "", "Riyadh"),
                 new("Building code", true, "Unique across the estate, e.g. B1. Created when new.", "B3"),
                 new("Building name", false, "Required when the building is new.", "Building 3"),
+                new("Building name (Arabic)", false, "Optional Arabic name.", "مبنى 3"),
                 new("Floor number", true, "0 = ground floor.", "1"),
                 new("Floor name", false, "Defaults to \"Floor n\".", "First floor"),
+                new("Floor name (Arabic)", false, "Optional Arabic name.", "الطابق الأول"),
                 new("Room number", true, "Unique within the building.", "101"),
                 new("Room type", false, "A code or name from Setup › Room types (built-in: Standard, Supervisor, Family, Isolation). Defaults to Standard.", "Standard"),
                 new("Capacity", false, "Beds the room is built for; defaults to the number of bed rows.", "4"),
@@ -57,7 +60,8 @@ public static class ImportTemplates
             new("Employers", "One row per employer.",
             [
                 new("Employer code", true, "Unique short code, e.g. ALF.", "ALF"),
-                new("Employer name", true, "", "Al Fanar Contracting")
+                new("Employer name", true, "", "Al Fanar Contracting"),
+                new("Employer name (Arabic)", false, "Optional Arabic name.", "الفنار للمقاولات")
             ]),
             new("Contracts", "One row per contract.",
             [
@@ -84,6 +88,7 @@ public static class ImportTemplates
             [
                 new("Employee number", true, "Unique; the link to the HR record.", "EMP10234"),
                 new("Full name", true, "", "Rahim Uddin"),
+                new("Full name (Arabic)", false, "The name in Arabic letters, optional.", "رحيم الدين"),
                 new("Employer code", true, "Must exist.", "ALF"),
                 new("Nationality", false, "A code or name from Setup › Nationalities.", "Bangladeshi"),
                 new("National ID", true, "National ID or Iqama number, at least 5 characters, unique.", "2345678901"),
@@ -106,6 +111,7 @@ public static class ImportTemplates
             [
                 new("Tag", true, "Unique label printed on the equipment.", "B1-AC-0012"),
                 new("Name", true, "", "Split AC unit"),
+                new("Name (Arabic)", false, "Optional Arabic name.", "وحدة تكييف سبليت"),
                 new("Category", true, Names<AssetCategory>(), "HVAC"),
                 new("Status", false, $"{Names<AssetStatus>()}. Defaults to InService.", "InService"),
                 new("Building code", true, "Must exist.", "B1"),

@@ -1,3 +1,5 @@
+using Accommodation.Contracts.Common;
+
 namespace Accommodation.Contracts.Admin;
 
 /// <summary>A system user as the administration screens see it (never includes the password hash).</summary>
@@ -15,7 +17,13 @@ public sealed record UserDto(
     DateTimeOffset? ValidUntil,
     DateTimeOffset CreatedAt,
     DateTimeOffset? LastLoginAt,
-    bool EmailNotifications = true);
+    bool EmailNotifications = true,
+    string? FullNameAr = null)
+{
+    /// <summary>The name for the current UI language: Arabic under "ar" when entered, else English.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public string DisplayName => Bilingual.Display(FullName, FullNameAr);
+}
 
 public sealed record CreateUserRequest(
     string EmployeeNumber,
@@ -27,7 +35,8 @@ public sealed record CreateUserRequest(
     bool AllBuildings,
     IReadOnlyList<string> Roles,
     IReadOnlyList<string> Buildings,
-    DateTimeOffset? ValidUntil);
+    DateTimeOffset? ValidUntil,
+    string? FullNameAr = null);
 
 public sealed record UpdateUserRequest(
     string Email,
@@ -35,7 +44,8 @@ public sealed record UpdateUserRequest(
     string? Phone,
     bool MfaRequired,
     DateTimeOffset? ValidUntil,
-    bool EmailNotifications = true);
+    bool EmailNotifications = true,
+    string? FullNameAr = null);
 
 public sealed record SetUserRolesRequest(IReadOnlyList<string> Roles);
 
@@ -74,8 +84,15 @@ public sealed record RoleDto(
     bool GrantsAllPermissions,
     bool IsSystem,
     IReadOnlyList<string> Permissions,
-    int UserCount);
+    int UserCount,
+    /// <summary>Arabic display name; Name stays the identifier roles are assigned by.</summary>
+    string? NameAr = null)
+{
+    /// <summary>The name for the current UI language: Arabic under "ar" when entered, else English.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public string DisplayName => Bilingual.Display(Name, NameAr);
+}
 
-public sealed record SaveRoleRequest(string Name, string? Description, IReadOnlyList<string> Permissions);
+public sealed record SaveRoleRequest(string Name, string? Description, IReadOnlyList<string> Permissions, string? NameAr = null);
 
 public sealed record PermissionDto(string Name, string Feature, string Action);

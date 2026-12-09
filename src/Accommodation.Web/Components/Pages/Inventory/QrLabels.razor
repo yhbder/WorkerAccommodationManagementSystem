@@ -31,7 +31,7 @@ else
                     <div class="card-body text-center">
                         <div class="qr-svg mx-auto" style="max-width: 11rem;">@((MarkupString)QrCode.ToSvg(url))</div>
                         <div class="fw-semibold fs-4 ltr mt-2">@_snapshot.Building.Code · @room.Number</div>
-                        <div class="small text-body-secondary">@_snapshot.Building.Name · @_snapshot.Floors.FirstOrDefault(f => f.Id == room.FloorId)?.Name</div>
+                        <div class="small text-body-secondary">@_snapshot.Building.DisplayName · @_snapshot.Floors.FirstOrDefault(f => f.Id == room.FloorId)?.DisplayName</div>
                         <div class="small mt-1">@L["ScanToReport"]</div>
                         <div class="small text-body-secondary ltr text-break d-print-none mt-1"><a href="@url" target="_blank" rel="noopener">@L["OpenPublicForm"]</a></div>
                     </div>

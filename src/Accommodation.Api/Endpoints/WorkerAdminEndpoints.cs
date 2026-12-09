@@ -51,6 +51,7 @@ public static class WorkerAdminEndpoints
             Employer = employer,
             EmployeeNumber = employee,
             FullName = name,
+            FullNameAr = Names.Clean(request.FullNameAr, nameof(request.FullNameAr)),
             Nationality = nationality,
             NationalId = nationalId,
             Phone = Trim(request.Phone, 30),
@@ -78,6 +79,7 @@ public static class WorkerAdminEndpoints
         worker.Employer = employer;
         worker.EmployeeNumber = employee;
         worker.FullName = name;
+        worker.FullNameAr = Names.Clean(request.FullNameAr, nameof(request.FullNameAr));
         worker.Nationality = nationality;
         worker.NationalId = nationalId;
         worker.Phone = Trim(request.Phone, 30);

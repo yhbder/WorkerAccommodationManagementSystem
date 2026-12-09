@@ -39,7 +39,7 @@ public sealed class AccessControlService(AppDbContext db, StubAccessControlProvi
         var group = db.ChangeTracker.Entries<AccessGroup>().Select(e => e.Entity).FirstOrDefault(g => g.BuildingId == building.Id && !g.IsRestricted && g.IsActive)
                     ?? await db.AccessGroups.FirstOrDefaultAsync(g => g.BuildingId == building.Id && !g.IsRestricted && g.IsActive, ct);
         if (group is not null) return group;
-        group = new AccessGroup { Id = Guid.NewGuid(), Code = $"ACC-{building.Code}", Name = $"{building.Name} doors", BuildingId = building.Id };
+        group = new AccessGroup { Id = Guid.NewGuid(), Code = $"ACC-{building.Code}", Name = $"{building.Name} doors", NameAr = building.NameAr is null ? null : $"أبواب {building.NameAr}", BuildingId = building.Id };
         db.AccessGroups.Add(group);
         return group;
     }

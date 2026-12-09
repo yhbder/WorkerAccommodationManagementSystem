@@ -116,7 +116,7 @@ public sealed class PreventiveMaintenanceReportBuilder(AppDbContext db, Building
         };
         foreach (var x in planRows)
             planSection.Rows.Add([x.Plan.Title, x.Plan.Building.Code, x.Plan.Room?.Number ?? x.Plan.AssetTag, categories.GetValueOrDefault(x.Plan.Category, x.Plan.Category),
-                FrequencyText(x.Plan.Frequency, x.Plan.Interval), x.Plan.NextDueAt, x.Plan.Technician?.FullName,
+                FrequencyText(x.Plan.Frequency, x.Plan.Interval), x.Plan.NextDueAt, Names.OrNull(x.Plan.Technician?.FullName, x.Plan.Technician?.FullNameAr),
                 x.Plan.IsActive ? "Yes" : "No", x.Open, x.Completed]);
         doc.Sections.Add(planSection);
 
@@ -133,7 +133,7 @@ public sealed class PreventiveMaintenanceReportBuilder(AppDbContext db, Building
         };
         foreach (var o in items)
             visitSection.Rows.Add([o.Plan.Title, o.Plan.Building.Code, o.Plan.Room?.Number ?? o.Plan.AssetTag, categories.GetValueOrDefault(o.Plan.Category, o.Plan.Category),
-                o.DueAt, o.Status, PreventiveMaintenanceEndpoints.IsOverdue(o, r.Now) ? "Yes" : "", o.Technician?.FullName,
+                o.DueAt, o.Status, PreventiveMaintenanceEndpoints.IsOverdue(o, r.Now) ? "Yes" : "", Names.OrNull(o.Technician?.FullName, o.Technician?.FullNameAr),
                 o.CompletedAt, o.CompletedByName, o.Checklist.Count == 0 ? "" : $"{o.Checklist.Count(c => c.Done)}/{o.Checklist.Count}",
                 o.MaintenanceRequest?.Number, o.Notes]);
         doc.Sections.Add(visitSection);

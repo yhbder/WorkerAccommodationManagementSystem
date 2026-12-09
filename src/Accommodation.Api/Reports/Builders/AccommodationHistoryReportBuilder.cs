@@ -33,13 +33,13 @@ public sealed class AccommodationHistoryReportBuilder(AppDbContext db, BuildingS
         var doc = new ReportDocument
         {
             Title = Title,
-            Subtitle = $"{worker.FullName} ({worker.EmployeeNumber}) · {worker.Employer.Name}",
+            Subtitle = $"{Names.Of(worker.FullName, worker.FullNameAr)} ({worker.EmployeeNumber}) · {Names.Of(worker.Employer.Name, worker.Employer.NameAr)}",
             FileStem = $"accommodation-history-{worker.EmployeeNumber}",
             GeneratedAt = r.Now,
             GeneratedBy = r.User.DisplayName()
         };
-        doc.Facts.Add(new("Worker", $"{worker.FullName} ({worker.EmployeeNumber})"));
-        doc.Facts.Add(new("Employer", worker.Employer.Name));
+        doc.Facts.Add(new("Worker", $"{Names.Of(worker.FullName, worker.FullNameAr)} ({worker.EmployeeNumber})"));
+        doc.Facts.Add(new("Employer", Names.Of(worker.Employer.Name, worker.Employer.NameAr)));
         doc.Facts.Add(new("Status", worker.IsActive ? "Active" : "Inactive"));
         doc.Facts.Add(new("Current bed", bed is null ? "none" : MovementService.Location(bed)));
         if (held is not null) doc.Facts.Add(new("Reserved bed", $"{MovementService.Location(held)} until {held.ReservedUntil:yyyy-MM-dd HH:mm}"));

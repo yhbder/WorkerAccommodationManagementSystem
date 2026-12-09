@@ -32,7 +32,7 @@
             <label class="form-label small" for="employer">@L["Employer"]</label>
             <select id="employer" class="form-select" @bind="_employerId" @bind:after="LoadAsync">
                 <option value="">@L["AllEmployers"]</option>
-                @foreach (var e in _employers) { <option value="@e.Id">@e.Code · @e.Name</option> }
+                @foreach (var e in _employers) { <option value="@e.Id">@e.Code · @e.DisplayName</option> }
             </select>
         </div>
         <div class="form-check form-switch align-self-center">
@@ -159,7 +159,7 @@ else
                         {
                             <tr>
                                 <td class="ltr">@w.EmployeeNumber</td>
-                                <td>@w.FullName</td>
+                                <td>@w.DisplayName</td>
                                 <td class="ltr">@w.BuildingCode / @w.RoomNumber / @w.BedCode</td>
                                 <td><DateText Offset="w.CheckedInAt" Empty="—" /></td>
                                 <td><DateText Date="w.ExpectedCheckOut" Empty="—" /></td>

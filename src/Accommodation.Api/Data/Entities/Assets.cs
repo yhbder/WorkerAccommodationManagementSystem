@@ -13,6 +13,7 @@ public sealed class Asset : AuditableEntity
     /// <summary>Unique label printed on the equipment, e.g. B1-AC-0012.</summary>
     public string Tag { get; set; } = "";
     public string Name { get; set; } = "";
+    public string? NameAr { get; set; }
     public AssetCategory Category { get; set; }
     public string? SerialNumber { get; set; }
     /// <summary>Codes from Setup › Asset manufacturers and Setup › Asset models (the model belongs to the manufacturer).</summary>

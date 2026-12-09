@@ -63,10 +63,10 @@ public sealed class LookupService(AppDbContext db)
         return set.TryResolve(value, out var code, parentCode) ? code : throw ApiProblemException.Validation(field, set.UnknownMessage(value, parentCode));
     }
 
-    /// <summary>Code → display name (English) for every item of the kind, retired ones included, so reports print names.</summary>
+    /// <summary>Code → display name for the request culture, every item of the kind, retired ones included, so reports print names.</summary>
     public async Task<Dictionary<string, string>> NamesAsync(LookupKind kind, CancellationToken ct) =>
         await db.Set<LookupItem>().AsNoTracking().Where(x => x.Kind == kind)
-            .ToDictionaryAsync(x => x.Code, x => x.Name, StringComparer.OrdinalIgnoreCase, ct);
+            .ToDictionaryAsync(x => x.Code, x => Names.Of(x.Name, x.NameAr), StringComparer.OrdinalIgnoreCase, ct);
 
     private static string Capital(string s) => s.Length == 0 ? s : char.ToUpperInvariant(s[0]) + s[1..];
 }

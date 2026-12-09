@@ -5,7 +5,7 @@
 @inject NavigationManager Nav
 @inject IStringLocalizer<SharedResource> L
 
-<AppBar Title="@(_room is null ? L["Room"] : $"{L["Room"]} {_room.Number}")" Subtitle="@_building?.Name" ShowBack="true"
+<AppBar Title="@(_room is null ? L["Room"] : $"{L["Room"]} {_room.Number}")" Subtitle="@_building?.DisplayName" ShowBack="true"
         BackHref="@(_room is null ? "/inventory" : $"/inventory/floors/{_room.FloorId}")" />
 
 @if (_beds is null)

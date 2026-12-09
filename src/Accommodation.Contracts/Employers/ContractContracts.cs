@@ -132,7 +132,8 @@ public sealed record SaveEmployerRequest(
     string? ContactPhone = null,
     string? ContactEmail = null,
     AddressDto? Address = null,
-    IReadOnlyList<SaveEmployerContactRequest>? Contacts = null);
+    IReadOnlyList<SaveEmployerContactRequest>? Contacts = null,
+    string? NameAr = null);
 
 public sealed class ContractFilter
 {

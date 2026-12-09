@@ -50,7 +50,7 @@
             {
                 foreach (var floor in _snapshot.Floors)
                 {
-                    <optgroup label="@floor.Name">
+                    <optgroup label="@floor.DisplayName">
                         @foreach (var room in _snapshot.Rooms.Where(r => r.FloorId == floor.Id))
                         {
                             var free = _snapshot.Beds.Count(b => b.RoomId == room.Id && b.Status == BedStatus.Available);

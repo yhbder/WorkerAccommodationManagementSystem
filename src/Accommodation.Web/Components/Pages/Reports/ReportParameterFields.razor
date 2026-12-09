@@ -58,7 +58,7 @@
                 {
                     <select id="@($"{Prefix}-{p.Name}")" class="form-select" @bind="Values[p.Name]">
                         <option value="">@L["AllBuildings"]</option>
-                        @foreach (var b in Buildings) { <option value="@b.Code">@b.Code · @b.Name</option> }
+                        @foreach (var b in Buildings) { <option value="@b.Code">@b.Code · @b.DisplayName</option> }
                     </select>
                 }
                 else

@@ -259,6 +259,16 @@ if (app.Environment.IsDevelopment())
 }
 
 app.UseHttpsRedirection();
+
+// Names come back in the language the client asked for (Accept-Language: ar → Arabic names where entered). Only the UI
+// culture follows the header; the thread culture stays English so query-string numbers and dates parse as before.
+app.UseRequestLocalization(o =>
+{
+    o.SetDefaultCulture("en").AddSupportedCultures("en").AddSupportedUICultures("en", "ar");
+    o.RequestCultureProviders = [new Microsoft.AspNetCore.Localization.AcceptLanguageHeaderRequestCultureProvider()];
+    o.FallBackToParentUICultures = true;
+    o.ApplyCurrentCultureToResponseHeaders = true;
+});
 app.UseRateLimiter();
 
 // Public attachment folder (photos). Directory is created on first start.

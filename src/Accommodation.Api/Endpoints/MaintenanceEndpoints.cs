@@ -97,7 +97,7 @@ public static class MaintenanceEndpoints
         Results.Ok(await db.Users.AsNoTracking()
             .Where(u => u.IsActive && u.Roles.Any(r => r.Role.Name == TechnicianRole))
             .OrderBy(u => u.FullName)
-            .Select(u => new LookupDto(u.Id, u.EmployeeNumber, u.FullName))
+            .Select(u => new LookupDto(u.Id, u.EmployeeNumber, u.FullName, u.FullNameAr))
             .ToListAsync(ct));
 
     private static async Task<IResult> GetAsync(Guid id, AppDbContext db, BuildingScope scope, AttachmentStorage storage, TimeProvider clock, CancellationToken ct)

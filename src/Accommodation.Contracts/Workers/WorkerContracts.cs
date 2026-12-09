@@ -1,3 +1,5 @@
+using Accommodation.Contracts.Common;
+
 namespace Accommodation.Contracts.Workers;
 
 /// <summary>NationalId is masked ("******1234") unless the caller holds Workers.ViewSensitive.</summary>
@@ -19,4 +21,11 @@ public sealed record WorkerDto(
     DateOnly? ExpectedCheckOut,
     DateOnly? NationalIdExpiry = null,
     string? Category = null,
-    WorkShift? Shift = null);
+    WorkShift? Shift = null,
+    /// <summary>The Arabic name; EmployerName comes already resolved for the request culture.</summary>
+    string? FullNameAr = null)
+{
+    /// <summary>The name for the current UI language: Arabic under "ar" when entered, else English.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public string DisplayName => Bilingual.Display(FullName, FullNameAr);
+}

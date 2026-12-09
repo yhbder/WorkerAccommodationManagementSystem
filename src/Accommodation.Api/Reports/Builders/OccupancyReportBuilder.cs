@@ -1,3 +1,4 @@
+using Accommodation.Api.Infrastructure;
 using Accommodation.Api.Auth;
 using Accommodation.Api.Data;
 using Accommodation.Contracts;
@@ -28,7 +29,7 @@ public sealed class OccupancyReportBuilder(AppDbContext db, BuildingScope scope)
 
         var rows = await buildings.OrderBy(b => b.Code).Select(b => new
         {
-            b.Code, b.Name,
+            b.Code, b.Name, b.NameAr,
             Rooms = b.Rooms.Count,
             Beds = b.Rooms.SelectMany(x => x.Beds).Count(),
             Occupied = b.Rooms.SelectMany(x => x.Beds).Count(x => x.Status == BedStatus.Occupied),
@@ -43,7 +44,7 @@ public sealed class OccupancyReportBuilder(AppDbContext db, BuildingScope scope)
             .OrderBy(f => f.Building.Code).ThenBy(f => f.Number)
             .Select(f => new
             {
-                Building = f.Building.Code, f.Number, f.Name,
+                Building = f.Building.Code, f.Number, f.Name, f.NameAr,
                 Rooms = f.Rooms.Count,
                 Beds = f.Rooms.SelectMany(x => x.Beds).Count(),
                 Occupied = f.Rooms.SelectMany(x => x.Beds).Count(x => x.Status == BedStatus.Occupied),
@@ -83,7 +84,7 @@ public sealed class OccupancyReportBuilder(AppDbContext db, BuildingScope scope)
         foreach (var b in rows)
         {
             var op = b.Beds - b.Maintenance - b.OutOfService;
-            byBuilding.Rows.Add([b.Code, b.Name, b.Rooms, b.Beds, b.Occupied, b.Available, b.Reserved, b.Maintenance, b.OutOfService, op, Rate(b.Occupied, op)]);
+            byBuilding.Rows.Add([b.Code, Names.Of(b.Name, b.NameAr), b.Rooms, b.Beds, b.Occupied, b.Available, b.Reserved, b.Maintenance, b.OutOfService, op, Rate(b.Occupied, op)]);
         }
         byBuilding.Footer = ["Total", "", rows.Sum(x => x.Rooms), totalBeds, totalOcc, rows.Sum(x => x.Available), rows.Sum(x => x.Reserved),
             rows.Sum(x => x.Maintenance), rows.Sum(x => x.OutOfService), operational, Rate(totalOcc, operational)];
@@ -101,7 +102,7 @@ public sealed class OccupancyReportBuilder(AppDbContext db, BuildingScope scope)
         foreach (var f in floors)
         {
             var op = f.Beds - f.Maintenance - f.OutOfService;
-            byFloor.Rows.Add([f.Building, f.Number, f.Name, f.Rooms, f.Beds, f.Occupied, op, Rate(f.Occupied, op)]);
+            byFloor.Rows.Add([f.Building, f.Number, Names.Of(f.Name, f.NameAr), f.Rooms, f.Beds, f.Occupied, op, Rate(f.Occupied, op)]);
         }
         doc.Sections.Add(byFloor);
         return doc;

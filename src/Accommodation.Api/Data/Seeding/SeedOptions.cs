@@ -16,6 +16,8 @@ public sealed class SeedUser
     public string EmployeeNumber { get; set; } = "";
     public string Email { get; set; } = "";
     public string FullName { get; set; } = "";
+    /// <summary>The name in Arabic letters, optional.</summary>
+    public string? FullNameAr { get; set; }
     private string _password = "";
     /// <summary>Trimmed on set: a CRLF piped into <c>dotnet user-secrets set</c> must not become part of the password.</summary>
     public string Password { get => _password; set => _password = value?.Trim() ?? ""; }

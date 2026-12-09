@@ -7,6 +7,8 @@ public sealed class Site : AuditableEntity
     public Guid Id { get; set; }
     public string Code { get; set; } = "";
     public string Name { get; set; } = "";
+    /// <summary>The Arabic name (optional); Name is the English one.</summary>
+    public string? NameAr { get; set; }
     public string? City { get; set; }
     public List<Building> Buildings { get; set; } = [];
 }
@@ -18,6 +20,7 @@ public sealed class Building : AuditableEntity
     public Site Site { get; set; } = null!;
     public string Code { get; set; } = "";
     public string Name { get; set; } = "";
+    public string? NameAr { get; set; }
     public bool IsActive { get; set; } = true;
     /// <summary>Where the building is; owned, always present (fields null until the office records it).</summary>
     public Address Address { get; set; } = new();
@@ -32,6 +35,7 @@ public sealed class Floor : AuditableEntity
     public Building Building { get; set; } = null!;
     public int Number { get; set; }
     public string Name { get; set; } = "";
+    public string? NameAr { get; set; }
     public List<Room> Rooms { get; set; } = [];
 }
 
@@ -73,6 +77,7 @@ public sealed class Employer : AuditableEntity
     public Guid Id { get; set; }
     public string Code { get; set; } = "";
     public string Name { get; set; } = "";
+    public string? NameAr { get; set; }
     /// <summary>Beds the employer has contracted for; the contractual gap is contracted − occupied.</summary>
     public int ContractedBeds { get; set; }
     public DateOnly? ContractStart { get; set; }
@@ -145,6 +150,8 @@ public sealed class Worker : AuditableEntity
     public Employer Employer { get; set; } = null!;
     public string EmployeeNumber { get; set; } = "";
     public string FullName { get; set; } = "";
+    /// <summary>The name in Arabic letters (optional); FullName is the English / Latin one.</summary>
+    public string? FullNameAr { get; set; }
     /// <summary>A code from Setup › Nationalities.</summary>
     public string? Nationality { get; set; }
     /// <summary>National ID / Iqama. Returned masked unless the caller holds Workers.ViewSensitive.</summary>

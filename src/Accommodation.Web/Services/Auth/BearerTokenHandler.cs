@@ -12,6 +12,9 @@ public sealed class BearerTokenHandler(UserSession session, TokenRefresher refre
 {
     protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
     {
+        // The API resolves related names (employer, building, technician…) for this language.
+        request.Headers.AcceptLanguage.Clear();
+        request.Headers.AcceptLanguage.Add(new StringWithQualityHeaderValue(System.Globalization.CultureInfo.CurrentUICulture.TwoLetterISOLanguageName));
         var access = await session.GetAccessTokenAsync();
         if (!string.IsNullOrEmpty(access))
             request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", access);

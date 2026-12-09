@@ -11,6 +11,7 @@ public sealed class AccessGroup : AuditableEntity
     public Guid Id { get; set; }
     public string Code { get; set; } = "";
     public string Name { get; set; } = "";
+    public string? NameAr { get; set; }
     /// <summary>Null for an estate-wide group (e.g. a restricted area shared by every building).</summary>
     public Guid? BuildingId { get; set; }
     public Building? Building { get; set; }

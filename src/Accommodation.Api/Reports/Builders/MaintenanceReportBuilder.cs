@@ -86,7 +86,7 @@ public sealed class MaintenanceReportBuilder(AppDbContext db, BuildingScope scop
         };
         foreach (var x in items)
             section.Rows.Add([x.Number, x.Building.Code, x.Room?.Number, x.Bed?.Code, x.Asset?.Tag, categories.GetValueOrDefault(x.Category, x.Category), x.Priority, x.Status,
-                x.ReportedAt, x.DueAt, Endpoints.Mapping.IsOverdue(x, r.Now) ? "Yes" : "", x.Technician?.FullName, x.Cost, x.Description]);
+                x.ReportedAt, x.DueAt, Endpoints.Mapping.IsOverdue(x, r.Now) ? "Yes" : "", Names.OrNull(x.Technician?.FullName, x.Technician?.FullNameAr), x.Cost, x.Description]);
         doc.Sections.Add(section);
 
         // Where requests point at registered equipment, total the repair cost per asset.
@@ -104,7 +104,7 @@ public sealed class MaintenanceReportBuilder(AppDbContext db, BuildingScope scop
                 ]
             };
             foreach (var g in byAsset)
-                costs.Rows.Add([g.First().Asset!.Tag, g.First().Asset!.Name, g.First().Building.Code, g.First().Room?.Number, g.Count(), g.Count(x => x.IsOpen), g.Sum(x => x.Cost ?? 0)]);
+                costs.Rows.Add([g.First().Asset!.Tag, Names.Of(g.First().Asset!.Name, g.First().Asset!.NameAr), g.First().Building.Code, g.First().Room?.Number, g.Count(), g.Count(x => x.IsOpen), g.Sum(x => x.Cost ?? 0)]);
             doc.Sections.Add(costs);
         }
         return doc;

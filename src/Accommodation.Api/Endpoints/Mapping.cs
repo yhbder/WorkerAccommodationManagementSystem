@@ -12,9 +12,12 @@ namespace Accommodation.Api.Endpoints;
 /// <summary>Entity → DTO projections shared by the endpoints.</summary>
 public static class Mapping
 {
-    public static IQueryable<BuildingDto> ToBuildingDtos(this IQueryable<Building> buildings) =>
-        buildings.Select(b => new BuildingDto(
-            b.Id, b.Code, b.Name, b.SiteId, b.Site.Name,
+    /// <summary>A building with its figures; SiteName is resolved for the request culture, the building carries both names.</summary>
+    public static IQueryable<BuildingDto> ToBuildingDtos(this IQueryable<Building> buildings)
+    {
+        var ar = Names.Arabic;
+        return buildings.Select(b => new BuildingDto(
+            b.Id, b.Code, b.Name, b.SiteId, ar && b.Site.NameAr != null && b.Site.NameAr != "" ? b.Site.NameAr : b.Site.Name,
             b.Rooms.Count,
             b.Rooms.SelectMany(r => r.Beds).Count(),
             b.Rooms.SelectMany(r => r.Beds).Count(x => x.Status == BedStatus.Occupied),
@@ -22,7 +25,9 @@ public static class Mapping
             b.Rooms.SelectMany(r => r.Beds).Count(x => x.Status == BedStatus.UnderMaintenance),
             b.Rooms.SelectMany(r => r.Beds).Count(x => x.Status == BedStatus.OutOfService),
             new AddressDto(b.Address.Line, b.Address.ShortAddress, b.Address.Latitude, b.Address.Longitude, b.Address.PlaceId,
-                b.Address.BuildingNumber, b.Address.Street, b.Address.District, b.Address.City, b.Address.Region, b.Address.Country, b.Address.PostalCode, b.Address.AdditionalNumber)));
+                b.Address.BuildingNumber, b.Address.Street, b.Address.District, b.Address.City, b.Address.Region, b.Address.Country, b.Address.PostalCode, b.Address.AdditionalNumber),
+            b.NameAr));
+    }
 
     /// <summary>An employer with its contract summary, head count, address and contacts (primary first), translated by EF.</summary>
     public static IQueryable<EmployerDto> ToEmployerDtos(this IQueryable<Employer> employers) =>
@@ -35,7 +40,8 @@ public static class Mapping
                     new AddressDto(c.Address.Line, c.Address.ShortAddress, c.Address.Latitude, c.Address.Longitude, c.Address.PlaceId,
                         c.Address.BuildingNumber, c.Address.Street, c.Address.District, c.Address.City, c.Address.Region, c.Address.Country, c.Address.PostalCode, c.Address.AdditionalNumber),
                     c.IsPrimary, c.FullNameAr, c.JobTitleAr, c.Phone))
-                .ToList()));
+                .ToList(),
+            e.NameAr));
 
     /// <summary>Room state derived from its beds (the room has no state of its own).</summary>
     public static BedStatus RoomStatus(IReadOnlyCollection<Bed> beds)
@@ -54,15 +60,15 @@ public static class Mapping
 
     public static MaintenanceListItemDto ToListItem(this MaintenanceRequest r, DateTimeOffset now) =>
         new(r.Id, r.Number, r.Building.Code, r.Room?.Number, r.Category, r.Priority, r.Status, r.Description,
-            r.ReportedAt, r.DueAt, IsOverdue(r, now), r.Technician?.FullName);
+            r.ReportedAt, r.DueAt, IsOverdue(r, now), Names.OrNull(r.Technician?.FullName, r.Technician?.FullNameAr));
 
     public static MaintenanceRequestDto ToDto(this MaintenanceRequest r, IEnumerable<Attachment> photos, AttachmentStorage storage, DateTimeOffset now) =>
-        new(r.Id, r.Number, r.BuildingId, r.Building.Code, r.Building.Name,
+        new(r.Id, r.Number, r.BuildingId, r.Building.Code, Names.Of(r.Building.Name, r.Building.NameAr),
             r.RoomId, r.Room?.Number, r.BedId, r.Bed?.Code,
-            r.AssetId, r.Asset?.Tag, r.Asset?.Name,
+            r.AssetId, r.Asset?.Tag, Names.OrNull(r.Asset?.Name, r.Asset?.NameAr),
             r.Category, r.Priority, r.Status, r.Description,
             r.ReportedByName, r.ReportedAt, r.DueAt, IsOverdue(r, now),
-            r.TechnicianId, r.Technician?.FullName, r.Cost, r.AffectsBedAvailability,
+            r.TechnicianId, Names.OrNull(r.Technician?.FullName, r.Technician?.FullNameAr), r.Cost, r.AffectsBedAvailability,
             photos.Select(p => p.ToDto(storage)).ToList(),
             r.Events.OrderBy(e => e.At).Select(e => new MaintenanceEventDto(e.At, e.ByName, e.Status, e.Text, e.Code, ServerText.Unpack(e.Args))).ToList());
 
@@ -90,7 +96,7 @@ public static class Mapping
             })
             .OrderBy(l => l.RoomNumber).ThenBy(l => l.BedCode).ToList();
 
-        return new InventoryReportDetailDto(r.Id, r.BuildingId, r.Building.Code, r.Building.Name, r.RoomId, r.Room?.Number,
+        return new InventoryReportDetailDto(r.Id, r.BuildingId, r.Building.Code, Names.Of(r.Building.Name, r.Building.NameAr), r.RoomId, r.Room?.Number,
             r.SnapshotAt, r.CountedAt, r.CountedByName, r.BedsCounted, r.Discrepancies,
             r.Resolved, r.ResolutionNote, r.ResolvedByName, r.ResolvedAt, r.Note, PhotosOf(r.Id), lines);
     }
@@ -98,9 +104,9 @@ public static class Mapping
     public static WorkerDto ToDto(this Worker w, Bed? bed, bool unmask) =>
         new(w.Id, w.EmployeeNumber, w.FullName, w.Nationality,
             unmask ? w.NationalId : MaskNationalId(w.NationalId), !unmask, w.Phone,
-            w.EmployerId, w.Employer.Name,
+            w.EmployerId, Names.Of(w.Employer.Name, w.Employer.NameAr),
             bed?.Id, bed?.Code, bed?.Room.Number, bed?.Room.Building.Code,
-            w.CheckedInAt, w.ExpectedCheckOut, w.NationalIdExpiry, w.Category, w.Shift);
+            w.CheckedInAt, w.ExpectedCheckOut, w.NationalIdExpiry, w.Category, w.Shift, w.FullNameAr);
 
     public static string MaskNationalId(string id) =>
         id.Length <= 4 ? new string('*', id.Length) : new string('*', id.Length - 4) + id[^4..];

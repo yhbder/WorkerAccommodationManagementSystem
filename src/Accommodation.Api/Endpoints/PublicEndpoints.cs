@@ -163,7 +163,7 @@ public static class PublicEndpoints
             : db.Rooms.Include(r => r.Building).Include(r => r.Floor).Include(r => r.Beds).FirstOrDefaultAsync(r => r.QrToken == token && r.Building.IsActive, ct);
 
     private static PublicRoomDto ToDto(Room room) =>
-        new(room.Building.Code, room.Building.Name, room.Number, room.Floor.Name, room.Beds.OrderBy(b => b.Code).Select(b => b.Code).ToList());
+        new(room.Building.Code, Names.Of(room.Building.Name, room.Building.NameAr), room.Number, Names.Of(room.Floor.Name, room.Floor.NameAr), room.Beds.OrderBy(b => b.Code).Select(b => b.Code).ToList());
 
     private static string? Trim(string? value, int max)
     {

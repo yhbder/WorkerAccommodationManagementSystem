@@ -12,6 +12,9 @@ public class CachedBuilding
     [PrimaryKey] public Guid BuildingId { get; set; }
     public string Code { get; set; } = "";
     public string Name { get; set; } = "";
+    public string? NameAr { get; set; }                // Arabic name as the office entered it (null = none)
+    /// <summary>The name for the app language: Arabic when entered, else English.</summary>
+    [Ignore] public string DisplayName => Accommodation.Contracts.Common.Bilingual.Display(Name, NameAr);
     public string SiteName { get; set; } = "";
     public int TotalRooms { get; set; }
     public int TotalBeds { get; set; }
@@ -32,6 +35,8 @@ public class CachedFloor
     [Indexed] public Guid BuildingId { get; set; }
     public int Number { get; set; }
     public string Name { get; set; } = "";
+    public string? NameAr { get; set; }
+    [Ignore] public string DisplayName => Accommodation.Contracts.Common.Bilingual.Display(Name, NameAr);
     public int TotalRooms { get; set; }
     public int TotalBeds { get; set; }
 }

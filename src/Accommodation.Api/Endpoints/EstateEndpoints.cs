@@ -63,7 +63,7 @@ public static class EstateEndpoints
         var q = db.Sites.AsNoTracking();
         if (!scope.All) q = q.Where(s => s.Buildings.Any(b => scope.Codes.Contains(b.Code)));
         return Results.Ok(await q.OrderBy(s => s.Code)
-            .Select(s => new SiteDetailDto(s.Id, s.Code, s.Name, s.City, s.Buildings.Count, s.Buildings.SelectMany(b => b.Rooms).SelectMany(r => r.Beds).Count()))
+            .Select(s => new SiteDetailDto(s.Id, s.Code, s.Name, s.City, s.Buildings.Count, s.Buildings.SelectMany(b => b.Rooms).SelectMany(r => r.Beds).Count(), s.NameAr))
             .ToListAsync(ct));
     }
 
@@ -72,10 +72,10 @@ public static class EstateEndpoints
         RequireAll(scope);
         var (code, name, city) = ValidateSite(r);
         if (await db.Sites.AnyAsync(s => s.Code == code, ct)) throw ApiProblemException.Conflict("Site code already in use");
-        var site = new Site { Id = Guid.NewGuid(), Code = code, Name = name, City = city };
+        var site = new Site { Id = Guid.NewGuid(), Code = code, Name = name, NameAr = Names.Clean(r.NameAr, nameof(r.NameAr)), City = city };
         db.Sites.Add(site);
         await db.SaveChangesAsync(ct);
-        return Results.Created($"/api/estate/sites/{site.Id}", new SiteDetailDto(site.Id, site.Code, site.Name, site.City, 0, 0));
+        return Results.Created($"/api/estate/sites/{site.Id}", new SiteDetailDto(site.Id, site.Code, site.Name, site.City, 0, 0, site.NameAr));
     }
 
     private static async Task<IResult> UpdateSiteAsync(Guid id, SaveSiteRequest r, AppDbContext db, BuildingScope scope, CancellationToken ct)
@@ -84,10 +84,10 @@ public static class EstateEndpoints
         var site = await db.Sites.Include(s => s.Buildings).FirstOrDefaultAsync(s => s.Id == id, ct) ?? throw ApiProblemException.NotFound("Site not found");
         var (code, name, city) = ValidateSite(r);
         if (await db.Sites.AnyAsync(s => s.Code == code && s.Id != id, ct)) throw ApiProblemException.Conflict("Site code already in use");
-        site.Code = code; site.Name = name; site.City = city;
+        site.Code = code; site.Name = name; site.NameAr = Names.Clean(r.NameAr, nameof(r.NameAr)); site.City = city;
         await db.SaveChangesAsync(ct);
         var beds = await db.Beds.CountAsync(b => b.Room.Building.SiteId == id, ct);
-        return Results.Ok(new SiteDetailDto(site.Id, site.Code, site.Name, site.City, site.Buildings.Count, beds));
+        return Results.Ok(new SiteDetailDto(site.Id, site.Code, site.Name, site.City, site.Buildings.Count, beds, site.NameAr));
     }
 
     private static async Task<IResult> DeleteSiteAsync(Guid id, AppDbContext db, BuildingScope scope, CancellationToken ct)
@@ -127,7 +127,7 @@ public static class EstateEndpoints
         var (code, name) = ValidateBuilding(r);
         var site = await db.Sites.FirstOrDefaultAsync(s => s.Id == r.SiteId, ct) ?? throw ApiProblemException.Validation(nameof(r.SiteId), "Site not found.");
         if (await db.Buildings.AnyAsync(b => b.Code == code, ct)) throw ApiProblemException.Conflict("Building code already in use");
-        var building = new Building { Id = Guid.NewGuid(), SiteId = site.Id, Code = code, Name = name, IsActive = r.IsActive };
+        var building = new Building { Id = Guid.NewGuid(), SiteId = site.Id, Code = code, Name = name, NameAr = Names.Clean(r.NameAr, nameof(r.NameAr)), IsActive = r.IsActive };
         AddressValidation.Apply(building.Address, r.Address);
         db.Buildings.Add(building);
         await db.SaveChangesAsync(ct);
@@ -141,7 +141,7 @@ public static class EstateEndpoints
         if (code != building.Code && !scope.All) throw ApiProblemException.Forbidden("Only a user with access to every building can change a building code.");
         if (!await db.Sites.AnyAsync(s => s.Id == r.SiteId, ct)) throw ApiProblemException.Validation(nameof(r.SiteId), "Site not found.");
         if (await db.Buildings.AnyAsync(b => b.Code == code && b.Id != id, ct)) throw ApiProblemException.Conflict("Building code already in use");
-        building.SiteId = r.SiteId; building.Code = code; building.Name = name; building.IsActive = r.IsActive;
+        building.SiteId = r.SiteId; building.Code = code; building.Name = name; building.NameAr = Names.Clean(r.NameAr, nameof(r.NameAr)); building.IsActive = r.IsActive;
         AddressValidation.Apply(building.Address, r.Address);
         await db.SaveChangesAsync(ct);
         return Results.Ok(await EstateBuildingAsync(id, db, ct));
@@ -185,10 +185,10 @@ public static class EstateEndpoints
         var building = await ScopedBuildingAsync(id, db, scope, ct);
         var name = ValidateFloor(r);
         if (await db.Floors.AnyAsync(f => f.BuildingId == id && f.Number == r.Number, ct)) throw ApiProblemException.Conflict("Floor already exists", $"Building {building.Code} already has floor {r.Number}.");
-        var floor = new Floor { Id = Guid.NewGuid(), BuildingId = id, Number = r.Number, Name = name };
+        var floor = new Floor { Id = Guid.NewGuid(), BuildingId = id, Number = r.Number, Name = name, NameAr = Names.Clean(r.NameAr, nameof(r.NameAr), 100) };
         db.Floors.Add(floor);
         await db.SaveChangesAsync(ct);
-        return Results.Created($"/api/estate/floors/{floor.Id}", new FloorDto(floor.Id, id, floor.Number, floor.Name, 0, 0, 0));
+        return Results.Created($"/api/estate/floors/{floor.Id}", new FloorDto(floor.Id, id, floor.Number, floor.Name, 0, 0, 0, floor.NameAr));
     }
 
     private static async Task<IResult> UpdateFloorAsync(Guid id, SaveFloorRequest r, AppDbContext db, BuildingScope scope, CancellationToken ct)
@@ -197,11 +197,11 @@ public static class EstateEndpoints
         EnsureScope(scope, floor.Building);
         var name = ValidateFloor(r);
         if (await db.Floors.AnyAsync(f => f.BuildingId == floor.BuildingId && f.Number == r.Number && f.Id != id, ct)) throw ApiProblemException.Conflict("Floor already exists");
-        floor.Number = r.Number; floor.Name = name;
+        floor.Number = r.Number; floor.Name = name; floor.NameAr = Names.Clean(r.NameAr, nameof(r.NameAr), 100);
         await db.SaveChangesAsync(ct);
         var stats = await db.Floors.AsNoTracking().Where(f => f.Id == id)
             .Select(f => new { Rooms = f.Rooms.Count, Beds = f.Rooms.SelectMany(x => x.Beds).Count(), Occupied = f.Rooms.SelectMany(x => x.Beds).Count(b => b.Status == BedStatus.Occupied) }).FirstAsync(ct);
-        return Results.Ok(new FloorDto(floor.Id, floor.BuildingId, floor.Number, floor.Name, stats.Rooms, stats.Beds, stats.Occupied));
+        return Results.Ok(new FloorDto(floor.Id, floor.BuildingId, floor.Number, floor.Name, stats.Rooms, stats.Beds, stats.Occupied, floor.NameAr));
     }
 
     private static async Task<IResult> DeleteFloorAsync(Guid id, AppDbContext db, BuildingScope scope, CancellationToken ct)
@@ -305,7 +305,7 @@ public static class EstateEndpoints
         }
         else if (bed.Status != r.Status) { bed.Status = r.Status; bed.StatusChangedAt = clock.GetUtcNow(); }
         await db.SaveChangesAsync(ct);
-        return Results.Ok(new BedDto(bed.Id, bed.RoomId, bed.Code, bed.Status, bed.WorkerId, bed.Worker?.FullName, bed.Worker?.EmployeeNumber, bed.Worker?.Employer.Name));
+        return Results.Ok(new BedDto(bed.Id, bed.RoomId, bed.Code, bed.Status, bed.WorkerId, Names.OrNull(bed.Worker?.FullName, bed.Worker?.FullNameAr), bed.Worker?.EmployeeNumber, Names.OrNull(bed.Worker?.Employer.Name, bed.Worker?.Employer.NameAr)));
     }, ct);
 
     private static Task<IResult> DeleteBedAsync(Guid id, AppDbContext db, BuildingScope scope, CancellationToken ct) =>
@@ -430,8 +430,8 @@ public static class EstateEndpoints
             {
                 var score = 0; var reasons = new List<BedReasonDto>();
                 if (bed.Status == BedStatus.Reserved) { score += 100; reasons.Add(new("ReservedForWorker")); }
-                if (holders is not null) { score += 80; reasons.Add(new("ContractedRoom", 0, worker.Employer.Name)); }
-                if (sameEmployer > 0) { score += 50 + Math.Min(30, (sameEmployer - 1) * 10); reasons.Add(new("SameEmployer", sameEmployer, worker.Employer.Name)); }
+                if (holders is not null) { score += 80; reasons.Add(new("ContractedRoom", 0, Names.Of(worker.Employer.Name, worker.Employer.NameAr))); }
+                if (sameEmployer > 0) { score += 50 + Math.Min(30, (sameEmployer - 1) * 10); reasons.Add(new("SameEmployer", sameEmployer, Names.Of(worker.Employer.Name, worker.Employer.NameAr))); }
                 if (otherEmployer > 0) { score -= 30; reasons.Add(new("OtherEmployer", otherEmployer)); }
                 if (sameCategory > 0) { score += 20; reasons.Add(new("SameCategory", sameCategory, worker.Category.ToString())); }
                 if (sameShift > 0) { score += 15; reasons.Add(new("SameShift", sameShift, worker.Shift.ToString())); }

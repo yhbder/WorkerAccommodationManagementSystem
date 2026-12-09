@@ -28,7 +28,7 @@
             <label class="form-label small" for="building">@L["Building"]</label>
             <select id="building" class="form-select" @bind="_buildingCode" @bind:after="LoadAsync">
                 <option value="">@L["AllBuildings"]</option>
-                @foreach (var b in _buildings) { <option value="@b.Code">@b.Code · @b.Name</option> }
+                @foreach (var b in _buildings) { <option value="@b.Code">@b.Code · @b.DisplayName</option> }
             </select>
         </div>
         <div class="form-check form-switch align-self-end mb-2">
@@ -62,7 +62,7 @@ else
         <div class="table-responsive">
             <QuickGrid Items="page.Items.AsQueryable()" Theme="bootstrap" Class="table table-hover align-middle mb-0">
                 <PropertyColumn Property="@(w => w.EmployeeNumber)" Title="@L["EmployeeNumber"]" Sortable="true" Class="ltr" />
-                <PropertyColumn Property="@(w => w.FullName)" Title="@L["FullName"]" Sortable="true" />
+                <PropertyColumn Property="@(w => w.DisplayName)" Title="@L["FullName"]" Sortable="true" />
                 <TemplateColumn Title="@L["Nationality"]">@Catalog.Name(LookupKind.Nationality, context.Nationality)</TemplateColumn>
                 <TemplateColumn Title="@L["NationalId"]">
                     <span class="ltr">@context.NationalId</span>

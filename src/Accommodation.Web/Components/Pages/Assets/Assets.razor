@@ -35,7 +35,7 @@
             <label class="form-label small" for="abuilding">@L["Building"]</label>
             <select id="abuilding" class="form-select" @bind="_filter.BuildingCode" @bind:after="LoadAsync">
                 <option value="">@L["AllBuildings"]</option>
-                @foreach (var b in _buildings) { <option value="@b.Code">@b.Code · @b.Name</option> }
+                @foreach (var b in _buildings) { <option value="@b.Code">@b.Code · @b.DisplayName</option> }
             </select>
         </div>
         <div>
@@ -95,7 +95,7 @@ else
                     {
                         <tr>
                             <td>
-                                <a class="fw-semibold text-decoration-none" href="/assets/@a.Id">@a.Name</a>
+                                <a class="fw-semibold text-decoration-none" href="/assets/@a.Id">@a.DisplayName</a>
                                 <div class="small text-body-secondary ltr">@a.Tag@(a.SerialNumber is null ? "" : $" · {a.SerialNumber}")</div>
                             </td>
                             <td class="text-nowrap"><i class="bi @StatusCss.Icon(a.Category) me-1" aria-hidden="true"></i>@L[$"AssetCategory.{a.Category}"]</td>

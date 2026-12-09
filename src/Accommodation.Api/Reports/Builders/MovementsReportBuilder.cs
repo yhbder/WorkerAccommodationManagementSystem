@@ -1,3 +1,4 @@
+using Accommodation.Api.Infrastructure;
 using Accommodation.Api.Auth;
 using Accommodation.Api.Data;
 using Accommodation.Api.Data.Entities;
@@ -98,7 +99,7 @@ public sealed class MovementsReportBuilder(AppDbContext db, BuildingScope scope)
 
     internal static object?[] Row(Movement m) =>
     [
-        m.Number, m.RequestedAt, m.Type, m.Worker.EmployeeNumber, m.Worker.FullName, m.Worker.Employer.Name,
+        m.Number, m.RequestedAt, m.Type, m.Worker.EmployeeNumber, Names.Of(m.Worker.FullName, m.Worker.FullNameAr), Names.Of(m.Worker.Employer.Name, m.Worker.Employer.NameAr),
         m.FromLocation, m.ToLocation, m.Status, m.RequestedByName, m.DecidedByName, m.ExecutedAt,
         m.OverContract ? "Yes" : "", m.ExceptionReason is null ? m.Reason : $"{m.Reason} (exception: {m.ExceptionReason})"
     ];

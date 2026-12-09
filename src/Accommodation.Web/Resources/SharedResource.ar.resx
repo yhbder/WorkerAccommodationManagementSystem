@@ -1103,4 +1103,8 @@
   <data name="GoogleMapsSettingsHint" xml:space="preserve"><value>تستخدم بطاقة العنوان في نماذج المبنى وجهة العمل وجهة الاتصال خرائط Google للبحث عن المكان ودبوس الخريطة وموقع الجهاز. بدون مفتاح يُكتب العنوان يدويًا.</value></data>
   <data name="GoogleMapsApiKey" xml:space="preserve"><value>مفتاح واجهة خرائط Google</value></data>
   <data name="GoogleMapsApiKeyHint" xml:space="preserve"><value>مفتاح متصفح من Google Cloud مع تفعيل Maps JavaScript API وPlaces API وGeocoding API، ومقيّد بعنوان هذا الموقع. اتركه فارغًا لاستخدام المفتاح المضبوط على الخادم إن وُجد.</value></data>
+  <data name="NameEnglish" xml:space="preserve"><value>الاسم (بالإنجليزية)</value></data>
+  <data name="NameArabic" xml:space="preserve"><value>الاسم (بالعربية)</value></data>
+  <data name="FullNameEnglish" xml:space="preserve"><value>الاسم الكامل (بالإنجليزية)</value></data>
+  <data name="BilingualNameHint" xml:space="preserve"><value>الاسم الإنجليزي مطلوب؛ ويظهر الاسم العربي للمستخدمين بالعربية عند إدخاله.</value></data>
 </root>

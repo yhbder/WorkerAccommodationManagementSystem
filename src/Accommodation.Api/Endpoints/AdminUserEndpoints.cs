@@ -62,7 +62,7 @@ public static class AdminUserEndpoints
         if (!string.IsNullOrWhiteSpace(search))
         {
             var s = search.Trim();
-            q = q.Where(u => u.FullName.Contains(s) || u.Email.Contains(s) || u.EmployeeNumber.Contains(s));
+            q = q.Where(u => u.FullName.Contains(s) || (u.FullNameAr != null && u.FullNameAr.Contains(s)) || u.Email.Contains(s) || u.EmployeeNumber.Contains(s));
         }
         if (!string.IsNullOrWhiteSpace(role)) q = q.Where(u => u.Roles.Any(r => r.Role.Name == role));
         if (isActive is { } active) q = q.Where(u => u.IsActive == active);
@@ -109,6 +109,7 @@ public static class AdminUserEndpoints
             EmployeeNumber = employee,
             Email = email,
             FullName = name,
+            FullNameAr = Names.Clean(request.FullNameAr, nameof(request.FullNameAr)),
             Phone = Trim(request.Phone, 30),
             IsActive = true,
             MfaRequired = request.MfaRequired,
@@ -134,6 +135,7 @@ public static class AdminUserEndpoints
 
         user.Email = email;
         user.FullName = Required(request.FullName, nameof(request.FullName), 200);
+        user.FullNameAr = Names.Clean(request.FullNameAr, nameof(request.FullNameAr));
         user.Phone = Trim(request.Phone, 30);
         user.MfaRequired = request.MfaRequired;
         user.ValidUntil = request.ValidUntil;
@@ -283,5 +285,5 @@ public static class AdminUserEndpoints
         u.Id, u.EmployeeNumber, u.Email, u.FullName, u.Phone, u.IsActive, u.MfaRequired, u.AllBuildings,
         u.Roles.Select(r => r.Role.Name).OrderBy(n => n).ToList(),
         u.Buildings.Select(b => b.Building.Code).OrderBy(c => c).ToList(),
-        u.ValidUntil, u.CreatedAt, u.LastLoginAt, u.EmailNotifications);
+        u.ValidUntil, u.CreatedAt, u.LastLoginAt, u.EmailNotifications, u.FullNameAr);
 }

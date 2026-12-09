@@ -60,7 +60,7 @@ else
                         {
                             <tr>
                                 <td class="ltr fw-semibold">@e.Code</td>
-                                <td>@e.Name</td>
+                                <td>@e.DisplayName</td>
                                 <td>
                                     @if (e.PrimaryContact is { } p)
                                     {
@@ -107,7 +107,7 @@ else
     private EmployerEditor? _editor;
 
     private List<EmployerDto> Visible => (_employers ?? [])
-        .Where(e => _search.Length == 0 || e.Code.Contains(_search, StringComparison.OrdinalIgnoreCase) || e.Name.Contains(_search, StringComparison.OrdinalIgnoreCase))
+        .Where(e => _search.Length == 0 || e.Code.Contains(_search, StringComparison.OrdinalIgnoreCase) || e.Name.Contains(_search, StringComparison.OrdinalIgnoreCase) || (e.NameAr?.Contains(_search, StringComparison.OrdinalIgnoreCase) ?? false))
         .ToList();
 
     protected override async Task OnInitializedAsync()

@@ -17,7 +17,7 @@
                     <label class="form-label" for="b">@L["Building"]</label>
                     <select id="b" class="form-select" value="@_buildingId" @onchange="OnBuildingChangedAsync">
                         <option value="">@L["SelectBuilding"]</option>
-                        @foreach (var b in _buildings) { <option value="@b.Id">@b.Code · @b.Name</option> }
+                        @foreach (var b in _buildings) { <option value="@b.Id">@b.Code · @b.DisplayName</option> }
                     </select>
                 </div>
                 <div class="col-md-3">

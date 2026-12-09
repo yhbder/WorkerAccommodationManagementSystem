@@ -55,7 +55,7 @@ else
                                 <label class="form-label" for="b">@L["Building"]</label>
                                 <select id="b" class="form-select" value="@_buildingId" @onchange="OnBuildingChangedAsync">
                                     <option value="">@L["SelectBuilding"]</option>
-                                    @foreach (var b in _buildings) { <option value="@b.Id">@b.Code · @b.Name</option> }
+                                    @foreach (var b in _buildings) { <option value="@b.Id">@b.Code · @b.DisplayName</option> }
                                 </select>
                             </div>
                             <div class="col-md-3">
@@ -95,7 +95,7 @@ else
                                 <label class="form-label" for="tech">@L["Technician"] <span class="text-body-secondary small">(@L["Optional"])</span></label>
                                 <select id="tech" class="form-select" @bind="_technicianId">
                                     <option value="">@L["Unassigned"]</option>
-                                    @foreach (var t in _technicians) { <option value="@t.Id">@t.Name (<span class="ltr">@t.Code</span>)</option> }
+                                    @foreach (var t in _technicians) { <option value="@t.Id">@t.DisplayName (<span class="ltr">@t.Code</span>)</option> }
                                 </select>
                             </div>
                             @if (!IsNew)

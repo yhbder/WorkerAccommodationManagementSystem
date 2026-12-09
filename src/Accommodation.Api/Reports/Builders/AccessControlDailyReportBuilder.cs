@@ -1,3 +1,4 @@
+using Accommodation.Api.Infrastructure;
 using Accommodation.Api.Auth;
 using Accommodation.Api.Data;
 using Accommodation.Api.Data.Entities;
@@ -71,7 +72,7 @@ public sealed class AccessControlDailyReportBuilder(AppDbContext db, BuildingSco
                 ]
             };
             foreach (var c in items.Where(c => c.Type == kind))
-                section.Rows.Add([c.AccessGroup.Building?.Code, c.AccessGroup.Code, c.Worker.EmployeeNumber, c.Worker.FullName, c.Trigger, c.Movement?.Number,
+                section.Rows.Add([c.AccessGroup.Building?.Code, c.AccessGroup.Code, c.Worker.EmployeeNumber, Names.Of(c.Worker.FullName, c.Worker.FullNameAr), c.Trigger, c.Movement?.Number,
                     c.CreatedAt, c.Status, c.CompletedAt, c.CompletedByName, c.CompletionNote ?? c.LastError]);
             doc.Sections.Add(section);
         }

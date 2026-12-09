@@ -179,11 +179,14 @@ public sealed class ImportService(AppDbContext db, BuildingScope scope, IHttpCon
             var errors = new List<string>();
             var siteCode = r.Required("Site code", errors); r.Max("Site code", 20, errors);
             var siteName = r.Max("Site name", 200, errors);
+            var siteNameAr = r.Max("Site name (Arabic)", 200, errors);
             var city = r.Max("City", 100, errors);
             var buildingCode = r.Required("Building code", errors); r.Max("Building code", 20, errors);
             var buildingName = r.Max("Building name", 200, errors);
+            var buildingNameAr = r.Max("Building name (Arabic)", 200, errors);
             var floorNumber = r.Int("Floor number", errors);
             var floorName = r.Max("Floor name", 100, errors);
+            var floorNameAr = r.Max("Floor name (Arabic)", 100, errors);
             var roomNumber = r.Required("Room number", errors); r.Max("Room number", 20, errors);
             var roomType = r.Lookup(roomTypes, "Room type", errors) ?? RoomType.Standard;
             var capacity = r.Int("Capacity", errors);
@@ -205,25 +208,28 @@ public sealed class ImportService(AppDbContext db, BuildingScope scope, IHttpCon
             if (site is null)
             {
                 if (siteName is null) { run.Error(r, key, [$"Site {siteCode} is new, so Site name is required."], group); continue; }
-                site = new Site { Id = Guid.NewGuid(), Code = siteCode, Name = siteName, City = city };
+                site = new Site { Id = Guid.NewGuid(), Code = siteCode, Name = siteName, NameAr = siteNameAr, City = city };
                 sites.Add(site); db.Sites.Add(site); changed = true;
             }
+            else if (siteNameAr is not null && site.NameAr != siteNameAr) { site.NameAr = siteNameAr; changed = true; }
             if (building is null)
             {
                 if (buildingName is null) { run.Error(r, key, [$"Building {buildingCode} is new, so Building name is required."], group); continue; }
-                building = new Building { Id = Guid.NewGuid(), SiteId = site.Id, Site = site, Code = buildingCode, Name = buildingName, IsActive = true };
+                building = new Building { Id = Guid.NewGuid(), SiteId = site.Id, Site = site, Code = buildingCode, Name = buildingName, NameAr = buildingNameAr, IsActive = true };
                 buildings.Add(building); db.Buildings.Add(building); changed = true;
                 group!.Name = building.Name;
             }
             else if (buildingName is not null) { var n = building.Name; if (Set(ref n, buildingName, ref changed)) building.Name = n; }
+            if (buildingNameAr is not null && building.NameAr != buildingNameAr) { building.NameAr = buildingNameAr; changed = true; }
 
             var floor = building.Floors.FirstOrDefault(f => f.Number == floorNumber!.Value);
             if (floor is null)
             {
-                floor = new Floor { Id = Guid.NewGuid(), BuildingId = building.Id, Building = building, Number = floorNumber!.Value, Name = floorName ?? $"Floor {floorNumber}" };
+                floor = new Floor { Id = Guid.NewGuid(), BuildingId = building.Id, Building = building, Number = floorNumber!.Value, Name = floorName ?? $"Floor {floorNumber}", NameAr = floorNameAr };
                 building.Floors.Add(floor); db.Floors.Add(floor); changed = true;
             }
             else if (floorName is not null) { var n = floor.Name; if (Set(ref n, floorName, ref changed)) floor.Name = n; }
+            if (floorNameAr is not null && floor.NameAr != floorNameAr) { floor.NameAr = floorNameAr; changed = true; }
 
             var room = building.Rooms.FirstOrDefault(x => Is(x.Number, roomNumber));
             if (room is null)
@@ -279,6 +285,7 @@ public sealed class ImportService(AppDbContext db, BuildingScope scope, IHttpCon
             var errors = new List<string>();
             var code = r.Required("Employer code", errors); r.Max("Employer code", 20, errors);
             var name = r.Required("Employer name", errors); r.Max("Employer name", 200, errors);
+            var nameAr = r.Max("Employer name (Arabic)", 200, errors);
             if (!seen.Add(code) && errors.Count == 0) errors.Add("This employer appears twice in the file.");
             var group = code.Length > 0 ? run.GroupFor(code, name) : null;
             if (errors.Count > 0) { run.Error(r, code, errors, group); continue; }
@@ -286,13 +293,14 @@ public sealed class ImportService(AppDbContext db, BuildingScope scope, IHttpCon
             var employer = employers.FirstOrDefault(e => Is(e.Code, code));
             if (employer is null)
             {
-                employer = new Employer { Id = Guid.NewGuid(), Code = code, Name = name };
+                employer = new Employer { Id = Guid.NewGuid(), Code = code, Name = name, NameAr = nameAr };
                 employers.Add(employer); db.Employers.Add(employer);
                 run.Add(r.Sheet, r.Number, code, ImportRowStatus.Created, null, group);
                 continue;
             }
             var changed = employer.Name != name;
             employer.Name = name;
+            if (nameAr is not null && employer.NameAr != nameAr) { employer.NameAr = nameAr; changed = true; }
             group!.Name = name;
             run.Add(r.Sheet, r.Number, code, changed ? ImportRowStatus.Updated : ImportRowStatus.Skipped, changed ? null : "Already exists unchanged.", group);
         }
@@ -446,6 +454,7 @@ public sealed class ImportService(AppDbContext db, BuildingScope scope, IHttpCon
             var errors = new List<string>();
             var number = r.Required("Employee number", errors); r.Max("Employee number", 30, errors);
             var name = r.Required("Full name", errors); r.Max("Full name", 200, errors);
+            var nameAr = r.Max("Full name (Arabic)", 200, errors);
             var employerCode = r.Required("Employer code", errors);
             var nationality = r.Lookup(nationalities, "Nationality", errors);
             var nationalId = r.Required("National ID", errors); r.Max("National ID", 30, errors);
@@ -531,7 +540,7 @@ public sealed class ImportService(AppDbContext db, BuildingScope scope, IHttpCon
 
             if (worker is null)
             {
-                worker = new Worker { Id = Guid.NewGuid(), EmployerId = employer!.Id, EmployeeNumber = number, FullName = name, Nationality = nationality, NationalId = nationalId, Phone = phone, ExpectedCheckOut = expectedOut, NationalIdExpiry = idExpiry, Category = category, Shift = shift, IsActive = true };
+                worker = new Worker { Id = Guid.NewGuid(), EmployerId = employer!.Id, EmployeeNumber = number, FullName = name, FullNameAr = nameAr, Nationality = nationality, NationalId = nationalId, Phone = phone, ExpectedCheckOut = expectedOut, NationalIdExpiry = idExpiry, Category = category, Shift = shift, IsActive = true };
                 existing.Add(worker); db.Workers.Add(worker);
                 idOwners[nationalId] = number;
             }
@@ -539,6 +548,7 @@ public sealed class ImportService(AppDbContext db, BuildingScope scope, IHttpCon
             {
                 worker.EmployerId = employer!.Id;
                 worker.FullName = name; worker.NationalId = nationalId; worker.IsActive = true;
+                if (nameAr is not null) worker.FullNameAr = nameAr;
                 if (nationality is not null) worker.Nationality = nationality;
                 if (phone is not null) worker.Phone = phone;
                 if (expectedOut is not null) worker.ExpectedCheckOut = expectedOut;
@@ -571,6 +581,7 @@ public sealed class ImportService(AppDbContext db, BuildingScope scope, IHttpCon
             var errors = new List<string>();
             var tag = r.Required("Tag", errors); r.Max("Tag", 50, errors);
             var name = r.Required("Name", errors); r.Max("Name", 200, errors);
+            var nameAr = r.Max("Name (Arabic)", 200, errors);
             var category = r.Enum<AssetCategory>("Category", errors);
             var status = r.Enum<AssetStatus>("Status", errors) ?? AssetStatus.InService;
             var buildingCode = r.Required("Building code", errors);
@@ -611,7 +622,7 @@ public sealed class ImportService(AppDbContext db, BuildingScope scope, IHttpCon
             {
                 asset = new Asset
                 {
-                    Id = Guid.NewGuid(), Tag = tag, Name = name, Category = category!.Value, Status = status, BuildingId = building!.Id, RoomId = room?.Id, BedId = bed?.Id,
+                    Id = Guid.NewGuid(), Tag = tag, Name = name, NameAr = nameAr, Category = category!.Value, Status = status, BuildingId = building!.Id, RoomId = room?.Id, BedId = bed?.Id,
                     SerialNumber = serial, Manufacturer = manufacturer, Model = model, PurchaseDate = purchaseDate, PurchaseCost = cost, WarrantyEnd = warrantyEnd, Notes = notes
                 };
                 assets.Add(asset); db.Assets.Add(asset);
@@ -620,6 +631,7 @@ public sealed class ImportService(AppDbContext db, BuildingScope scope, IHttpCon
             }
             var changed = false;
             if (asset.Name != name) { asset.Name = name; changed = true; }
+            if (nameAr is not null && asset.NameAr != nameAr) { asset.NameAr = nameAr; changed = true; }
             if (asset.Category != category!.Value) { asset.Category = category.Value; changed = true; }
             if (r.Text("Status") is not null && asset.Status != AssetStatus.UnderMaintenance && asset.Status != status) { asset.Status = status; changed = true; }
             if (asset.BuildingId != building!.Id) { group.Added++; asset.BuildingId = building.Id; changed = true; }

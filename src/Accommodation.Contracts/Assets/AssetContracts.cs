@@ -1,3 +1,5 @@
+using Accommodation.Contracts.Common;
+
 using Accommodation.Contracts.Maintenance;
 
 namespace Accommodation.Contracts.Assets;
@@ -51,7 +53,13 @@ public sealed record AssetDto(
     int OpenRequests,
     int TotalRequests,
     decimal RepairCost,
-    DateTimeOffset CreatedAt);
+    DateTimeOffset CreatedAt,
+    string? NameAr = null)
+{
+    /// <summary>The name for the current UI language: Arabic under "ar" when entered, else English.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public string DisplayName => Bilingual.Display(Name, NameAr);
+}
 
 /// <summary>An asset with its corrective maintenance history (newest first).</summary>
 public sealed record AssetDetailDto(AssetDto Asset, IReadOnlyList<MaintenanceListItemDto> Requests);
@@ -71,7 +79,8 @@ public sealed record SaveAssetRequest(
     DateOnly? PurchaseDate = null,
     decimal? PurchaseCost = null,
     DateOnly? WarrantyEnd = null,
-    string? Notes = null);
+    string? Notes = null,
+    string? NameAr = null);
 
 public sealed class AssetFilter
 {

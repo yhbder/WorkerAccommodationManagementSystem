@@ -97,6 +97,7 @@ public static class AccessControlEndpoints
         else if (!scope.All) throw ApiProblemException.Forbidden("Estate-wide groups need access to all buildings");
         g.Code = code;
         g.Name = name;
+        g.NameAr = Names.Clean(r.NameAr, nameof(r.NameAr));
         g.BuildingId = r.BuildingId;
         g.IsRestricted = r.IsRestricted;
         g.IsActive = r.IsActive;
@@ -194,10 +195,10 @@ public static class AccessControlEndpoints
     }
 
     public static AccessGroupDto ToDto(AccessGroup g, int pending) =>
-        new(g.Id, g.Code, g.Name, g.BuildingId, g.Building?.Code, g.Building?.Name, g.IsRestricted, g.IsActive, g.ExternalId, pending);
+        new(g.Id, g.Code, g.Name, g.BuildingId, g.Building?.Code, Names.OrNull(g.Building?.Name, g.Building?.NameAr), g.IsRestricted, g.IsActive, g.ExternalId, pending, g.NameAr);
 
     public static AccessCommandDto ToDto(AccessCommand c) =>
-        new(c.Id, c.Type, c.Status, c.Trigger, c.WorkerId, c.Worker.EmployeeNumber, c.Worker.FullName, c.AccessGroupId, c.AccessGroup.Code, c.AccessGroup.Name,
+        new(c.Id, c.Type, c.Status, c.Trigger, c.WorkerId, c.Worker.EmployeeNumber, Names.Of(c.Worker.FullName, c.Worker.FullNameAr), c.AccessGroupId, c.AccessGroup.Code, Names.Of(c.AccessGroup.Name, c.AccessGroup.NameAr),
             c.AccessGroup.Building?.Code, c.MovementId, c.Movement?.Number, c.Attempts, c.NextAttemptAt, c.LastError, c.ExternalReference,
             c.CreatedAt, c.SentAt, c.CompletedAt, c.CompletedByName, c.CompletionNote);
 }

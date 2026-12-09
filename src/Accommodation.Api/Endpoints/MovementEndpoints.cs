@@ -105,7 +105,7 @@ public static class MovementEndpoints
         if (employer is null) return Results.Problem(title: "Employer not found", statusCode: 404);
         var cap = await contracts.CapacityAsync(employerId, DateOnly.FromDateTime(clock.GetUtcNow().UtcDateTime), ct);
         var settings = await contracts.SettingsAsync(ct);
-        return Results.Ok(new EmployerCapacityDto(employer.Id, employer.Name, cap.Contracted, cap.Occupied, cap.Reserved, cap.Free, settings.OverContractPolicy,
+        return Results.Ok(new EmployerCapacityDto(employer.Id, Names.Of(employer.Name, employer.NameAr), cap.Contracted, cap.Occupied, cap.Reserved, cap.Free, settings.OverContractPolicy,
             cap.RoomIds, cap.FreeOutsideRooms));
     }
 
@@ -148,7 +148,7 @@ public static class MovementEndpoints
 
     public static MovementDto ToDto(Movement m) =>
         new(m.Id, m.Number, m.Type, m.Status,
-            m.WorkerId, m.Worker.EmployeeNumber, m.Worker.FullName, m.Worker.EmployerId, m.Worker.Employer.Name,
+            m.WorkerId, m.Worker.EmployeeNumber, Names.Of(m.Worker.FullName, m.Worker.FullNameAr), m.Worker.EmployerId, Names.Of(m.Worker.Employer.Name, m.Worker.Employer.NameAr),
             m.FromBedId, m.FromLocation, m.FromBed?.Room.Building.Code,
             m.ToBedId, m.ToLocation, m.ToBed?.Room.Building.Code,
             m.Reason, m.OverContract, m.ExceptionReason, m.RequiresApproval,

@@ -109,7 +109,7 @@ else
             {
                 var b = await Inventory.GetBuildingAsync(room.BuildingId);
                 var f = await Inventory.GetFloorAsync(room.FloorId);
-                _result = new RoomQrResolutionDto(room.RoomId, room.Number, room.BuildingId, b?.Code ?? "", b?.Name ?? "", f?.Number ?? 0);
+                _result = new RoomQrResolutionDto(room.RoomId, room.Number, room.BuildingId, b?.Code ?? "", b?.DisplayName ?? "", f?.Number ?? 0);
             }
         }
         if (_result is null) Toasts.Error(L["RoomNotFound"]);

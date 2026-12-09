@@ -60,7 +60,7 @@ public sealed class InventoryStore(LocalDb db, AccommodationApiClient api, SyncQ
                     existing.TryGetValue(b.Id, out var cur);
                     await c.InsertOrReplaceAsync(new CachedBuilding
                     {
-                        BuildingId = b.Id, Code = b.Code, Name = b.Name, SiteName = b.SiteName,
+                        BuildingId = b.Id, Code = b.Code, Name = b.Name, NameAr = b.NameAr, SiteName = b.SiteName,
                         TotalRooms = b.TotalRooms, TotalBeds = b.TotalBeds, OccupiedBeds = b.OccupiedBeds,
                         AvailableBeds = b.AvailableBeds, BedsUnderMaintenance = b.BedsUnderMaintenance,
                         AddressLine = b.Address?.Display, ShortAddress = b.Address?.ShortAddress, Latitude = b.Address?.Latitude, Longitude = b.Address?.Longitude,
@@ -136,7 +136,7 @@ public sealed class InventoryStore(LocalDb db, AccommodationApiClient api, SyncQ
 
             tx.InsertAll(snap.Floors.Select(f => new CachedFloor
             {
-                FloorId = f.Id, BuildingId = buildingId, Number = f.Number, Name = f.Name,
+                FloorId = f.Id, BuildingId = buildingId, Number = f.Number, Name = f.Name, NameAr = f.NameAr,
                 TotalRooms = f.TotalRooms, TotalBeds = f.TotalBeds
             }));
             tx.InsertAll(snap.Rooms.Select(r => new CachedRoom
@@ -164,7 +164,7 @@ public sealed class InventoryStore(LocalDb db, AccommodationApiClient api, SyncQ
             var b = snap.Building;
             tx.InsertOrReplace(new CachedBuilding
             {
-                BuildingId = b.Id, Code = b.Code, Name = b.Name, SiteName = b.SiteName,
+                BuildingId = b.Id, Code = b.Code, Name = b.Name, NameAr = b.NameAr, SiteName = b.SiteName,
                 TotalRooms = b.TotalRooms, TotalBeds = b.TotalBeds, OccupiedBeds = b.OccupiedBeds,
                 AvailableBeds = b.AvailableBeds, BedsUnderMaintenance = b.BedsUnderMaintenance,
                 AddressLine = b.Address?.Display, ShortAddress = b.Address?.ShortAddress, Latitude = b.Address?.Latitude, Longitude = b.Address?.Longitude,

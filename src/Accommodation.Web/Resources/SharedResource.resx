@@ -1103,4 +1103,8 @@
   <data name="GoogleMapsSettingsHint" xml:space="preserve"><value>The address card on the Building, Employer and Contact person forms uses Google Maps for the place search, the map pin and the device location. Without a key the address is typed by hand.</value></data>
   <data name="GoogleMapsApiKey" xml:space="preserve"><value>Google Maps API key</value></data>
   <data name="GoogleMapsApiKeyHint" xml:space="preserve"><value>A browser key from Google Cloud with the Maps JavaScript API, Places API and Geocoding API enabled, restricted to this site's address. Leave empty to use the key configured on the server, if any.</value></data>
+  <data name="NameEnglish" xml:space="preserve"><value>Name (English)</value></data>
+  <data name="NameArabic" xml:space="preserve"><value>Name (Arabic)</value></data>
+  <data name="FullNameEnglish" xml:space="preserve"><value>Full name (English)</value></data>
+  <data name="BilingualNameHint" xml:space="preserve"><value>The English name is required; the Arabic name is shown to Arabic users when entered.</value></data>
 </root>

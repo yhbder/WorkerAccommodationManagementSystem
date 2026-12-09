@@ -2,7 +2,12 @@ using Accommodation.Contracts.Common;
 
 namespace Accommodation.Contracts.Inventory;
 
-public sealed record SiteDto(Guid Id, string Code, string Name);
+public sealed record SiteDto(Guid Id, string Code, string Name, string? NameAr = null)
+{
+    /// <summary>The name for the current UI language: Arabic under "ar" when entered, else English.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public string DisplayName => Bilingual.Display(Name, NameAr);
+}
 
 public sealed record BuildingDto(
     Guid Id,
@@ -17,9 +22,21 @@ public sealed record BuildingDto(
     int BedsUnderMaintenance,
     int OutOfServiceBeds,
     /// <summary>Where the building is (Google formatted address, Short Address, pin); omitted by older servers.</summary>
-    AddressDto? Address = null);
+    AddressDto? Address = null,
+    /// <summary>The Arabic name; SiteName comes already resolved for the request culture.</summary>
+    string? NameAr = null)
+{
+    /// <summary>The name for the current UI language: Arabic under "ar" when entered, else English.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public string DisplayName => Bilingual.Display(Name, NameAr);
+}
 
-public sealed record FloorDto(Guid Id, Guid BuildingId, int Number, string Name, int TotalRooms, int TotalBeds, int OccupiedBeds);
+public sealed record FloorDto(Guid Id, Guid BuildingId, int Number, string Name, int TotalRooms, int TotalBeds, int OccupiedBeds, string? NameAr = null)
+{
+    /// <summary>The name for the current UI language: Arabic under "ar" when entered, else English.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public string DisplayName => Bilingual.Display(Name, NameAr);
+}
 
 public sealed record RoomDto(
     Guid Id,

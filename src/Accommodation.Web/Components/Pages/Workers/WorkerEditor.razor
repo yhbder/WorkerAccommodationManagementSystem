@@ -15,15 +15,20 @@
                     <ValidationMessage For="() => Model.EmployeeNumber" />
                 </div>
                 <div class="col-md-6">
-                    <label class="form-label" for="w-name">@L["FullName"]</label>
-                    <InputText id="w-name" class="form-control" @bind-Value="Model.FullName" />
+                    <label class="form-label" for="w-name">@L["FullNameEnglish"]</label>
+                    <InputText id="w-name" class="form-control ltr" dir="ltr" @bind-Value="Model.FullName" />
                     <ValidationMessage For="() => Model.FullName" />
+                </div>
+                <div class="col-md-6">
+                    <label class="form-label" for="w-name-ar">@L["FullNameArabic"] <span class="text-body-secondary small">(@L["Optional"])</span></label>
+                    <InputText id="w-name-ar" class="form-control" dir="rtl" @bind-Value="Model.FullNameAr" />
+                    <ValidationMessage For="() => Model.FullNameAr" />
                 </div>
                 <div class="col-md-6">
                     <label class="form-label" for="w-emp2">@L["Employer"]</label>
                     <InputSelect id="w-emp2" class="form-select" @bind-Value="Model.EmployerId">
                         <option value="">@L["Select"]…</option>
-                        @foreach (var e in Employers) { <option value="@e.Id">@e.Code · @e.Name</option> }
+                        @foreach (var e in Employers) { <option value="@e.Id">@e.Code · @e.DisplayName</option> }
                     </InputSelect>
                     <ValidationMessage For="() => Model.EmployerId" />
                 </div>
@@ -100,7 +105,7 @@
             ? new WorkerModel()
             : new WorkerModel
             {
-                EmployeeNumber = worker.EmployeeNumber, FullName = worker.FullName, EmployerId = worker.EmployerId,
+                EmployeeNumber = worker.EmployeeNumber, FullName = worker.FullName, FullNameAr = worker.FullNameAr, EmployerId = worker.EmployerId,
                 Nationality = worker.Nationality, NationalId = worker.NationalIdMasked ? "" : worker.NationalId, Phone = worker.Phone,
                 ExpectedCheckOut = worker.ExpectedCheckOut, NationalIdExpiry = worker.NationalIdExpiry, Category = worker.Category, Shift = worker.Shift
             };
@@ -113,7 +118,7 @@
     {
         _busy = true; _error = null;
         var request = new SaveWorkerRequest(Model.EmployerId!.Value, Model.EmployeeNumber.Trim(), Model.FullName.Trim(), Model.Nationality,
-            Model.NationalId.Trim(), Model.Phone, Model.ExpectedCheckOut, Model.NationalIdExpiry, Model.Category, Model.Shift);
+            Model.NationalId.Trim(), Model.Phone, Model.ExpectedCheckOut, Model.NationalIdExpiry, Model.Category, Model.Shift, Bilingual.Clean(Model.FullNameAr));
         var r = _id is null ? await Api.CreateWorkerAsync(request) : await Api.UpdateWorkerAsync(_id.Value, request);
         _busy = false;
         if (!r.Ok) { _error = r.Message; return; }
@@ -131,6 +136,9 @@
         [Required(ErrorMessageResourceType = typeof(ValidationText), ErrorMessageResourceName = nameof(ValidationText.Required))]
         [MaxLength(200, ErrorMessageResourceType = typeof(ValidationText), ErrorMessageResourceName = nameof(ValidationText.MaxLength))]
         public string FullName { get; set; } = "";
+
+        [MaxLength(200, ErrorMessageResourceType = typeof(ValidationText), ErrorMessageResourceName = nameof(ValidationText.MaxLength))]
+        public string? FullNameAr { get; set; }
 
         [Required(ErrorMessageResourceType = typeof(ValidationText), ErrorMessageResourceName = nameof(ValidationText.Required))]
         public Guid? EmployerId { get; set; }

@@ -49,6 +49,8 @@ public sealed class ImportTests(ApiFactory factory)
     }
 
     private static readonly string[] StructureHeaders = ["Site code", "Site name", "City", "Building code", "Building name", "Floor number", "Floor name", "Room number", "Room type", "Capacity", "Bed code", "Bed status"];
+    /// <summary>The template as downloaded: the Arabic name columns are optional, so files in the older <see cref="StructureHeaders"/> layout still import.</summary>
+    private static readonly string[] StructureTemplateHeaders = ["Site code", "Site name", "Site name (Arabic)", "City", "Building code", "Building name", "Building name (Arabic)", "Floor number", "Floor name", "Floor name (Arabic)", "Room number", "Room type", "Capacity", "Bed code", "Bed status"];
     private static readonly string[] WorkerHeaders = ["Employee number", "Full name", "Employer code", "Nationality", "National ID", "Phone", "Expected check-out", "Building code", "Room number", "Bed code"];
 
     private static async Task<ImportResult> ImportAsync(HttpClient http, ImportDataset dataset, ImportRequest request)
@@ -103,7 +105,7 @@ public sealed class ImportTests(ApiFactory factory)
         Assert.Contains("migration-structure-template.xlsx", template.Content.Headers.ContentDisposition?.FileName ?? template.Content.Headers.ContentDisposition?.FileNameStar);
         using var wb = new XLWorkbook(await template.Content.ReadAsStreamAsync());
         var sheet = wb.Worksheet("Structure");
-        Assert.Equal(StructureHeaders, sheet.Row(1).CellsUsed().Select(c => c.GetString()));
+        Assert.Equal(StructureTemplateHeaders, sheet.Row(1).CellsUsed().Select(c => c.GetString()));
         Assert.Contains(wb.Worksheets, w => w.Name == "How to fill");
 
         using var forbidden = await faisal.GetAsync("api/import/structure/template");

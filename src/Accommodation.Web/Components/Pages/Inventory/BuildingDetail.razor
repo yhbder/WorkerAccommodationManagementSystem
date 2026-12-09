@@ -86,7 +86,7 @@ else
                         <div class="card-body">
                             <div class="d-flex align-items-center gap-2 mb-2">
                                 <span class="fw-semibold fs-5 ltr">@room.Number</span>
-                                <span class="small text-body-secondary">@Catalog.Name(LookupKind.RoomType, room.Type) · @s.Floors.FirstOrDefault(f => f.Id == room.FloorId)?.Name</span>
+                                <span class="small text-body-secondary">@Catalog.Name(LookupKind.RoomType, room.Type) · @s.Floors.FirstOrDefault(f => f.Id == room.FloorId)?.DisplayName</span>
                                 <span class="ms-auto d-flex align-items-center gap-1">
                                     @if (!string.IsNullOrEmpty(room.QrToken)) { <a class="btn btn-sm btn-link p-0 text-body-secondary" href="/report/@room.QrToken" target="_blank" rel="noopener" title="@L["OpenPublicForm"]"><i class="bi bi-qr-code" aria-hidden="true"></i></a> }
                                     <StatusBadge Bed="room.Status" Small="true" />
@@ -115,7 +115,7 @@ else
     {
         var roomIds = rooms.Select(r => r.Id).ToHashSet();
         var bedRows = s.Beds.Where(b => roomIds.Contains(b.RoomId) && (_status is null || b.Status == _status))
-            .Select(b => new BedRow(b, s.Rooms.First(r => r.Id == b.RoomId), s.Floors.FirstOrDefault(f => f.Id == s.Rooms.First(r => r.Id == b.RoomId).FloorId)?.Name ?? ""))
+            .Select(b => new BedRow(b, s.Rooms.First(r => r.Id == b.RoomId), s.Floors.FirstOrDefault(f => f.Id == s.Rooms.First(r => r.Id == b.RoomId).FloorId)?.DisplayName ?? ""))
             .AsQueryable();
         <div class="card table-card">
             <div class="table-responsive">

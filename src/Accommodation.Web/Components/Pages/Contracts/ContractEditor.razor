@@ -13,7 +13,7 @@
                     <label class="form-label" for="c-emp">@L["Employer"]</label>
                     <InputSelect id="c-emp" class="form-select" @bind-Value="Model.EmployerId">
                         <option value="">@L["Select"]…</option>
-                        @foreach (var e in Employers) { <option value="@e.Id">@e.Code · @e.Name</option> }
+                        @foreach (var e in Employers) { <option value="@e.Id">@e.Code · @e.DisplayName</option> }
                     </InputSelect>
                     <ValidationMessage For="() => Model.EmployerId" />
                 </div>
@@ -73,7 +73,7 @@
                             <div class="col-md-4">
                                 <select id="c-pick-building" class="form-select" aria-label="@L["Building"]" @bind="_pickBuildingId" @bind:after="LoadPickRoomsAsync">
                                     <option value="">@L["Building"]…</option>
-                                    @foreach (var b in Buildings) { <option value="@b.Id">@b.Code · @b.Name</option> }
+                                    @foreach (var b in Buildings) { <option value="@b.Id">@b.Code · @b.DisplayName</option> }
                                 </select>
                             </div>
                             <div class="col-md-8">
@@ -118,7 +118,7 @@
                             var id = $"c-b-{b.Id:N}";
                             <div class="form-check">
                                 <input class="form-check-input" type="checkbox" id="@id" checked="@Model.BuildingIds.Contains(b.Id)" @onchange="e => Toggle(b.Id, e.Value is true)" />
-                                <label class="form-check-label" for="@id">@b.Code · @b.Name</label>
+                                <label class="form-check-label" for="@id">@b.Code · @b.DisplayName</label>
                             </div>
                         }
                     </div>

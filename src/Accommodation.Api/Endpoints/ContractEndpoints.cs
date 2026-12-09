@@ -209,10 +209,10 @@ public static class ContractEndpoints
         return items.Select(c =>
         {
             var cap = caps[c.EmployerId];
-            return new ContractDto(c.Id, c.EmployerId, c.Employer.Code, c.Employer.Name, c.Number, c.StartDate, c.EndDate, c.ContractedBeds,
+            return new ContractDto(c.Id, c.EmployerId, c.Employer.Code, Names.Of(c.Employer.Name, c.Employer.NameAr), c.Number, c.StartDate, c.EndDate, c.ContractedBeds,
                 c.Unit, c.ContractedRooms, c.BedsPerRoom, c.IsActive,
                 ContractService.StateOf(c, today, settings.ContractExpiryWarningDays), c.EndDate.DayNumber - today.DayNumber,
-                c.Buildings.OrderBy(b => b.Building.Code).Select(b => new LookupDto(b.BuildingId, b.Building.Code, b.Building.Name)).ToList(),
+                c.Buildings.OrderBy(b => b.Building.Code).Select(b => new LookupDto(b.BuildingId, b.Building.Code, b.Building.Name, b.Building.NameAr)).ToList(),
                 c.Rooms.OrderBy(r => r.Room.Building.Code).ThenBy(r => r.Room.Number)
                     .Select(r => new ContractRoomDto(r.RoomId, r.Room.BuildingId, r.Room.Building.Code, r.Room.Number, r.Room.Beds.Count)).ToList(),
                 c.Notes, cap.Contracted, cap.Occupied, cap.Reserved, cap.Contracted - cap.Occupied);
@@ -237,7 +237,7 @@ public static class ContractEndpoints
     {
         var (code, name) = Validate(request);
         if (await db.Employers.AnyAsync(e => e.Code == code, ct)) throw ApiProblemException.Conflict("Employer code already in use");
-        var employer = new Employer { Id = Guid.NewGuid(), Code = code, Name = name };
+        var employer = new Employer { Id = Guid.NewGuid(), Code = code, Name = name, NameAr = Names.Clean(request.NameAr, nameof(request.NameAr)) };
         AddressValidation.Apply(employer.Address, request.Address);
         db.Employers.Add(employer);
         await SaveEmployerAsync(employer, request, db, ct);
@@ -252,6 +252,7 @@ public static class ContractEndpoints
         if (await db.Employers.AnyAsync(e => e.Code == code && e.Id != id, ct)) throw ApiProblemException.Conflict("Employer code already in use");
         employer.Code = code;
         employer.Name = name;
+        employer.NameAr = Names.Clean(request.NameAr, nameof(request.NameAr));
         AddressValidation.Apply(employer.Address, request.Address);
         await SaveEmployerAsync(employer, request, db, ct);
         return Results.Ok(await EmployerDtoAsync(employer.Id, db, ct));

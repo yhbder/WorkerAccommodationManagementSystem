@@ -17,7 +17,7 @@
                 <label class="form-label" for="bk-emp">@L["Employer"]</label>
                 <select id="bk-emp" class="form-select" @bind="_employerId" @bind:after="LoadWorkersAsync">
                     <option value="">@L["AllEmployers"]</option>
-                    @foreach (var e in Employers) { <option value="@e.Id">@e.Code · @e.Name</option> }
+                    @foreach (var e in Employers) { <option value="@e.Id">@e.Code · @e.DisplayName</option> }
                 </select>
             </div>
             <div class="col-md-4">
@@ -43,7 +43,7 @@
                                 var id = $"bk-w-{w.Id:N}";
                                 <label class="list-group-item d-flex align-items-center gap-2" for="@id">
                                     <input class="form-check-input mt-0" type="checkbox" id="@id" checked="@_selected.Contains(w.Id)" @onchange="e => Toggle(w.Id, e.Value is true)" />
-                                    <span class="flex-grow-1 min-w-0 text-truncate">@w.FullName <span class="ltr text-body-secondary">(@w.EmployeeNumber)</span></span>
+                                    <span class="flex-grow-1 min-w-0 text-truncate">@w.DisplayName <span class="ltr text-body-secondary">(@w.EmployeeNumber)</span></span>
                                     <span class="small text-body-secondary text-nowrap">@w.EmployerName</span>
                                     @if (w.BedId is not null) { <span class="small ltr text-body-secondary text-nowrap">@w.BuildingCode / @w.RoomNumber / @w.BedCode</span> }
                                 </label>
@@ -72,7 +72,7 @@
                                     {
                                         foreach (var floor in _snapshot.Floors)
                                         {
-                                            <optgroup label="@floor.Name">
+                                            <optgroup label="@floor.DisplayName">
                                                 @foreach (var room in _snapshot.Rooms.Where(r => r.FloorId == floor.Id))
                                                 {
                                                     var free = _snapshot.Beds.Count(b => b.RoomId == room.Id && b.Status == BedStatus.Available);
@@ -100,7 +100,7 @@
                                     <tbody>
                                         @foreach (var (w, b) in Assignment())
                                         {
-                                            <tr><td>@w.FullName</td><td class="ltr">@_snapshot!.Building.Code / @Room.Number / @b.Code</td></tr>
+                                            <tr><td>@w.DisplayName</td><td class="ltr">@_snapshot!.Building.Code / @Room.Number / @b.Code</td></tr>
                                         }
                                     </tbody>
                                 </table>
@@ -194,7 +194,7 @@
         var all = r.Ok ? r.Value!.Items : [];
         Guid.TryParse(_employerId, out var employerId);
         _workers = all.Where(w => (employerId == Guid.Empty || w.EmployerId == employerId) && (_type == MovementType.CheckIn ? w.BedId is null : w.BedId is not null))
-            .OrderBy(w => w.FullName).ToList();
+            .OrderBy(w => w.DisplayName).ToList();
         _selected.RemoveAll(id => _workers.All(w => w.Id != id));
     }
 
@@ -248,6 +248,6 @@
         var start = key.IndexOf('[');
         var end = key.IndexOf(']');
         if (start < 0 || end < start || !int.TryParse(key[(start + 1)..end], out var i) || i >= items.Count) return key;
-        return _workers.FirstOrDefault(w => w.Id == items[i].WorkerId)?.FullName ?? key;
+        return _workers.FirstOrDefault(w => w.Id == items[i].WorkerId)?.DisplayName ?? key;
     }
 }

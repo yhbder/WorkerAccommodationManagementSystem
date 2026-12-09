@@ -69,15 +69,20 @@ else
                     <ValidationMessage For="() => Model.Code" />
                 </div>
                 <div class="col-md-7">
-                    <label class="form-label" for="g-name">@L["Name"]</label>
-                    <InputText id="g-name" class="form-control" @bind-Value="Model.Name" />
+                    <label class="form-label" for="g-name">@L["NameEnglish"]</label>
+                    <InputText id="g-name" class="form-control ltr" dir="ltr" @bind-Value="Model.Name" />
                     <ValidationMessage For="() => Model.Name" />
+                </div>
+                <div class="col-md-5">
+                    <label class="form-label" for="g-name-ar">@L["NameArabic"] <span class="text-body-secondary small">(@L["Optional"])</span></label>
+                    <InputText id="g-name-ar" class="form-control" dir="rtl" @bind-Value="Model.NameAr" />
+                    <ValidationMessage For="() => Model.NameAr" />
                 </div>
                 <div class="col-md-7">
                     <label class="form-label" for="g-building">@L["Building"]</label>
                     <select id="g-building" class="form-select" @bind="_buildingId">
                         <option value="">@L["EstateWide"]</option>
-                        @foreach (var b in _buildings) { <option value="@b.Id">@b.Code · @b.Name</option> }
+                        @foreach (var b in _buildings) { <option value="@b.Id">@b.Code · @b.DisplayName</option> }
                     </select>
                 </div>
                 <div class="col-md-5">
@@ -118,7 +123,7 @@ else
     private void Open(AccessGroupDto? g)
     {
         _id = g?.Id; _error = null;
-        Model = g is null ? new GroupModel() : new GroupModel { Code = g.Code, Name = g.Name, ExternalId = g.ExternalId, IsRestricted = g.IsRestricted, IsActive = g.IsActive };
+        Model = g is null ? new GroupModel() : new GroupModel { Code = g.Code, Name = g.Name, NameAr = g.NameAr, ExternalId = g.ExternalId, IsRestricted = g.IsRestricted, IsActive = g.IsActive };
         _buildingId = g?.BuildingId?.ToString() ?? "";
         _ctx = new EditContext(Model);
         _open = true;
@@ -127,7 +132,7 @@ else
     private async Task SaveAsync()
     {
         _busy = true; _error = null;
-        var request = new SaveAccessGroupRequest(Model.Code.Trim(), Model.Name.Trim(), Guid.TryParse(_buildingId, out var b) ? b : null, Model.IsRestricted, Model.IsActive, Model.ExternalId);
+        var request = new SaveAccessGroupRequest(Model.Code.Trim(), Model.Name.Trim(), Guid.TryParse(_buildingId, out var b) ? b : null, Model.IsRestricted, Model.IsActive, Model.ExternalId, Bilingual.Clean(Model.NameAr));
         var r = _id is null ? await Api.CreateAccessGroupAsync(request) : await Api.UpdateAccessGroupAsync(_id.Value, request);
         _busy = false;
         if (!r.Ok) { _error = r.Message; return; }
@@ -145,6 +150,9 @@ else
         [Required(ErrorMessageResourceType = typeof(ValidationText), ErrorMessageResourceName = nameof(ValidationText.Required))]
         [MaxLength(200, ErrorMessageResourceType = typeof(ValidationText), ErrorMessageResourceName = nameof(ValidationText.MaxLength))]
         public string Name { get; set; } = "";
+
+        [MaxLength(200, ErrorMessageResourceType = typeof(ValidationText), ErrorMessageResourceName = nameof(ValidationText.MaxLength))]
+        public string? NameAr { get; set; }
 
         [MaxLength(100, ErrorMessageResourceType = typeof(ValidationText), ErrorMessageResourceName = nameof(ValidationText.MaxLength))]
         public string? ExternalId { get; set; }

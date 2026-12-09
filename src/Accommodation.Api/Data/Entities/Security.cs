@@ -8,6 +8,8 @@ public sealed class AppUser : AuditableEntity
     public string EmployeeNumber { get; set; } = "";
     public string Email { get; set; } = "";
     public string FullName { get; set; } = "";
+    /// <summary>The name in Arabic letters (optional).</summary>
+    public string? FullNameAr { get; set; }
     public string PasswordHash { get; set; } = "";
     public string? Phone { get; set; }
     public bool IsActive { get; set; } = true;
@@ -39,6 +41,8 @@ public sealed class Role : AuditableEntity
 {
     public Guid Id { get; set; }
     public string Name { get; set; } = "";
+    /// <summary>Arabic display name (optional); Name is the English identifier the code and the seeder use.</summary>
+    public string? NameAr { get; set; }
     public string? Description { get; set; }
     /// <summary>Administrator: every permission, emitted as the "*" permission claim.</summary>
     public bool GrantsAllPermissions { get; set; }

@@ -95,6 +95,12 @@ The app bar (top right) holds **English | العربية**, the moon/star button
 - Codes stay left-to-right in Arabic: employee numbers, bed locations such as `B1 / 302 / D`, request numbers.
 - Report files (PDF) keep English titles and column headers in this version; Arabic data such as names is printed
   correctly. Notification texts and maintenance history lines are shown in your language.
+- **Names in both languages.** Every name the app shows (sites, buildings, floors, employers, workers, assets, access
+  groups, roles, users) is stored twice: an English name and an Arabic name. The forms show the two fields side by side,
+  **Name (English)** / **Name (Arabic)** (or **Full name (English)** / **Full name (Arabic)** for people); the English
+  name is required and the Arabic one optional. Lists, pickers, the dashboard, the field app and the exports show the
+  name of the language you are using and fall back to the other when one is empty, so a worker entered with an English
+  name only is still listed under the Arabic UI. Searches find a row by either name. The demo data carries both.
 
 ![Dashboard in Arabic](images/guide/office-arabic-dashboard.png)
 
@@ -617,7 +623,7 @@ the same section.
 *Employer address and contacts (the Employer form)*
 
 The Employer editor (from **Setup › Employers** or **Contracts › New employer / pencil**) has three parts: the code and
-name, the **Address** card and the **Contacts** list.
+the two names (**Name (English)**, required, and **Name (Arabic)**), the **Address** card and the **Contacts** list.
 
 1. **Address card.** The address is laid out like the Saudi National Address: **Building No.** (4 digits), **Street**,
    **District**, **Country** (Saudi Arabia is offered first), **City** and **Region** (pick from the list or type),
@@ -703,7 +709,7 @@ Workers.ViewSensitive". There are no row buttons: creating, editing, moving, doc
 Manager (or another role with those permissions).
 
 For editors (Camp Manager): **New worker [عامل جديد]** and the pencil (**Edit worker [تعديل العامل]**) open the worker
-form: Employee number, Full name, Employer, Nationality, **National ID / Iqama [الهوية / الإقامة]**, **ID / Iqama expiry**,
+form: Employee number, **Full name (English)** and **Full name (Arabic)**, Employer, Nationality, **National ID / Iqama [الهوية / الإقامة]**, **ID / Iqama expiry**,
 Phone, Category, Shift, Expected check-out → **Save** → "Worker saved". A national ID already used by another worker is
 refused with a red alert. The red person icon (**Deactivate**, Workers Delete, administrators) asks "Deactivate this
 worker? Their bed is released."; when **Approvals › Move-outs** is on the answer is "The movement was recorded and is
@@ -819,7 +825,7 @@ building scope): such a user only manages users of those buildings.
 *Create a user*
 
 1. **New user [مستخدم جديد]** (`/admin/users/new`).
-2. **Employee number**, **Email**, **Full name**, optional **Phone** and **Valid until**, an initial **Password** (at least
+2. **Employee number**, **Email**, **Full name (English)**, optional **Full name (Arabic)**, **Phone** and **Valid until**, an initial **Password** (at least
    8 characters; hand it over in person, the user changes it after signing in), **Requires MFA at sign-in**, **E-mail me a
    copy of my notifications**.
 3. Tick the **Roles [الأدوار]** and set **Building access** ([5.3](#53-building-scope)).
@@ -977,7 +983,7 @@ A damaged or foreign code shows "This code is not recognised"; more than 10 repo
 many reports from this device; please wait a minute and try again."
 
 Rooms, floors and beds (and their QR tokens) are created in **Estate setup** (`/inventory/estate`: **New site**, **New
-building**, **New floor**, **New room**, **Add beds in bulk**) or with the Structure template ([5.7](#57-data-import)).
+building**, **New floor** — each with an English and an optional Arabic name — **New room**, **Add beds in bulk**) or with the Structure template ([5.7](#57-data-import)).
 
 ---
 
@@ -1015,4 +1021,5 @@ building**, **New floor**, **New room**, **Add beds in bulk**) or with the Struc
 | 9 December 2026 | Localization (2.15): every text of the office and field apps is editable in English and Arabic under Setup › System setup › Localization, without a redeploy. |
 | 8 December 2026 | Setup section (2.14): nationalities, worker categories, room types, maintenance request categories, asset manufacturers and models are lists the office manages (add, rename, translate, reorder, retire); employers get their own Setup screen. |
 | 9 December 2026 | Address card and employer contacts (2.14): buildings and employers carry a Google Maps address (search, draggable pin, Open in Google Maps) and a separate Saudi Short Address; an employer has several contacts with exactly one Primary, whose name, mobile and e-mail become the employer's contact details. |
+| 9 December 2026 | Names in English and Arabic (1.3): sites, buildings, floors, employers, workers, assets, access groups, roles and users carry an English and an Arabic name; forms show both fields, lists, pickers, reports and the field app show the name of the current language and fall back to the other; the import templates take the Arabic names in optional columns. |
 | 8 December 2026 | Where the app and the runbook differ, this guide follows the app: (1) resolving an inventory line "Bed occupied, expected empty" with **Confirm count** used to place the found worker in the bed without a movement record or an access-control **Grant** (observed with a demo worker, logged as defect D-025, fixed the same day): the confirmation now records a check-in, or a check-out for "Bed empty, expected occupied", like any other movement, and [2.10](#210-resolve-an-inventory-count) describes that; (2) the dashboard shows ten tiles; the runbook's "12 indicators" (T13) count the hint lines (rooms, operational capacity, occupancy %, overdue requests) as indicators; (3) the worker documents dialog deletes with a bin icon shown to Workers Edit holders, not a button labelled **Delete** (T16 step 8); (4) the Approvals settings are switches, not ticks (T02, T07); (5) the "(n Available)" count after a building name in the movement dialogs is read when the page opens and is not refreshed between movements (not in the runbook); (6) the Inventory Clerk's sidebar also lists **Estate setup** (the runbook lists sidebars only for the technician, T12 step 2); (7) the Settings page holds **ID / Iqama expiry warning (days)** (30) and **Reports** has a **Schedules** tab with **Send now** — neither is covered by the runbook. |

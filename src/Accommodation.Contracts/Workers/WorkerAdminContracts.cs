@@ -16,8 +16,14 @@ public sealed record EmployerDto(
     /// <summary>The employer's own address (head office); omitted by older servers.</summary>
     AddressDto? Address = null,
     /// <summary>The employer's contact people, the primary one flagged; omitted by older servers.</summary>
-    IReadOnlyList<Accommodation.Contracts.Employers.EmployerContactDto>? Contacts = null)
+    IReadOnlyList<Accommodation.Contracts.Employers.EmployerContactDto>? Contacts = null,
+    /// <summary>The Arabic name; omitted by older servers.</summary>
+    string? NameAr = null)
 {
+    /// <summary>The name for the current UI language: Arabic under "ar" when entered, else English.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public string DisplayName => Bilingual.Display(Name, NameAr);
+
     /// <summary>The contact flagged primary; the legacy ContactName/Phone/Email columns mirror it.</summary>
     [System.Text.Json.Serialization.JsonIgnore]
     public Accommodation.Contracts.Employers.EmployerContactDto? PrimaryContact => Contacts?.FirstOrDefault(c => c.IsPrimary);
@@ -34,7 +40,8 @@ public sealed record SaveWorkerRequest(
     DateOnly? ExpectedCheckOut,
     DateOnly? NationalIdExpiry = null,
     string? Category = null,
-    WorkShift? Shift = null);
+    WorkShift? Shift = null,
+    string? FullNameAr = null);
 
 /// <summary>BedId = null releases the worker's current bed (check-out); otherwise the worker moves to that bed.</summary>
 public sealed record AssignBedRequest(Guid? BedId);

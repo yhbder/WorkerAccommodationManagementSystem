@@ -1,3 +1,5 @@
+using Accommodation.Contracts.Common;
+
 namespace Accommodation.Contracts.AccessControl;
 
 /// <summary>How access-control commands leave the system: through the vendor API, or as a daily list for the security desk.</summary>
@@ -49,9 +51,15 @@ public sealed record AccessGroupDto(
     bool IsRestricted,
     bool IsActive,
     string? ExternalId,
-    int PendingCommands);
+    int PendingCommands,
+    string? NameAr = null)
+{
+    /// <summary>The name for the current UI language: Arabic under "ar" when entered, else English.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public string DisplayName => Bilingual.Display(Name, NameAr);
+}
 
-public sealed record SaveAccessGroupRequest(string Code, string Name, Guid? BuildingId, bool IsRestricted, bool IsActive = true, string? ExternalId = null);
+public sealed record SaveAccessGroupRequest(string Code, string Name, Guid? BuildingId, bool IsRestricted, bool IsActive = true, string? ExternalId = null, string? NameAr = null);
 
 public sealed record AccessCommandDto(
     Guid Id,

@@ -58,7 +58,7 @@ public static class AdminRoleEndpoints
         if (await db.Roles.AnyAsync(r => r.Name == name, ct)) throw ApiProblemException.Conflict("Role name already in use");
         var permissions = await ResolvePermissionsAsync(request.Permissions, db, ct);
 
-        var role = new Role { Id = Guid.NewGuid(), Name = name, Description = Describe(request.Description), IsSystem = false };
+        var role = new Role { Id = Guid.NewGuid(), Name = name, NameAr = Names.Clean(request.NameAr, "nameAr", 100), Description = Describe(request.Description), IsSystem = false };
         foreach (var p in permissions) role.Permissions.Add(new RolePermission { RoleId = role.Id, PermissionId = p.Id, Permission = p });
         db.Roles.Add(role);
         await db.SaveChangesAsync(ct);
@@ -81,6 +81,7 @@ public static class AdminRoleEndpoints
         var permissions = await ResolvePermissionsAsync(request.Permissions, db, ct);
         role.Name = name;
         role.Description = Describe(request.Description);
+        role.NameAr = Names.Clean(request.NameAr, "nameAr", 100);
         var wanted = permissions.Select(p => p.Id).ToHashSet();
         db.RolePermissions.RemoveRange(role.Permissions.Where(p => !wanted.Contains(p.PermissionId)));
         foreach (var p in permissions.Where(p => role.Permissions.All(x => x.PermissionId != p.Id)))
@@ -129,5 +130,5 @@ public static class AdminRoleEndpoints
     public static RoleDto ToDto(Role r) => new(
         r.Id, r.Name, r.Description, r.GrantsAllPermissions, r.IsSystem,
         r.Permissions.Select(p => p.Permission.Name).OrderBy(n => n).ToList(),
-        r.Users.Count);
+        r.Users.Count, r.NameAr);
 }

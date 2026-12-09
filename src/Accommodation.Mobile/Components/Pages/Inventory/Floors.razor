@@ -4,7 +4,7 @@
 @inject IConnectivity Net
 @inject IStringLocalizer<SharedResource> L
 
-<AppBar Title="@(_building?.Name ?? L["Building"])" Subtitle="@Subtitle" ShowBack="true" BackHref="/inventory" />
+<AppBar Title="@(_building?.DisplayName ?? L["Building"])" Subtitle="@Subtitle" ShowBack="true" BackHref="/inventory" />
 
 @if (_building is not null)
 {
@@ -31,7 +31,7 @@ else
             var p = _progress.GetValueOrDefault(f.FloorId);
             <ListItem Href="@($"/inventory/floors/{f.FloorId}")">
                 <Leading><span class="avatar">@f.Number</span></Leading>
-                <Primary>@(string.IsNullOrEmpty(f.Name) ? $"{L["Floor"]} {f.Number}" : f.Name)</Primary>
+                <Primary>@(string.IsNullOrEmpty(f.DisplayName) ? $"{L["Floor"]} {f.Number}" : f.DisplayName)</Primary>
                 <Secondary>@f.TotalRooms @L["Rooms"] · @f.TotalBeds @L["Beds"]</Secondary>
                 <Trailing>
                     @if (p.total > 0 && p.counted > 0)

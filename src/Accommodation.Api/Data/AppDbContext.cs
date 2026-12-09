@@ -57,6 +57,7 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
         {
             e.Property(x => x.Code).HasMaxLength(20);
             e.Property(x => x.Name).HasMaxLength(200);
+            e.Property(x => x.NameAr).HasMaxLength(200);
             e.HasIndex(x => x.Code).IsUnique();
         });
 
@@ -64,6 +65,7 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
         {
             e.Property(x => x.Code).HasMaxLength(20);
             e.Property(x => x.Name).HasMaxLength(200);
+            e.Property(x => x.NameAr).HasMaxLength(200);
             e.HasIndex(x => x.Code).IsUnique();
             e.HasOne(x => x.Site).WithMany(x => x.Buildings).HasForeignKey(x => x.SiteId);
         });
@@ -71,6 +73,7 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
         b.Entity<Floor>(e =>
         {
             e.Property(x => x.Name).HasMaxLength(100);
+            e.Property(x => x.NameAr).HasMaxLength(100);
             e.HasIndex(x => new { x.BuildingId, x.Number }).IsUnique();
             e.HasOne(x => x.Building).WithMany(x => x.Floors).HasForeignKey(x => x.BuildingId);
         });
@@ -101,6 +104,7 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
         {
             e.Property(x => x.Code).HasMaxLength(20);
             e.Property(x => x.Name).HasMaxLength(200);
+            e.Property(x => x.NameAr).HasMaxLength(200);
             e.Property(x => x.ContactName).HasMaxLength(200);
             e.Property(x => x.ContactPhone).HasMaxLength(30);
             e.Property(x => x.ContactEmail).HasMaxLength(200);
@@ -111,6 +115,7 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
         {
             e.Property(x => x.EmployeeNumber).HasMaxLength(30);
             e.Property(x => x.FullName).HasMaxLength(200);
+            e.Property(x => x.FullNameAr).HasMaxLength(200);
             e.Property(x => x.Nationality).HasMaxLength(60);
             e.Property(x => x.NationalId).HasMaxLength(30);
             e.Property(x => x.Phone).HasMaxLength(30);
@@ -190,6 +195,7 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
             e.Property(x => x.EmployeeNumber).HasMaxLength(30);
             e.Property(x => x.Email).HasMaxLength(200);
             e.Property(x => x.FullName).HasMaxLength(200);
+            e.Property(x => x.FullNameAr).HasMaxLength(200);
             e.Property(x => x.PasswordHash).HasMaxLength(500);
             e.Property(x => x.Phone).HasMaxLength(30);
             e.Property(x => x.MfaCodeHash).HasMaxLength(64);
@@ -201,6 +207,7 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
         b.Entity<Role>(e =>
         {
             e.Property(x => x.Name).HasMaxLength(100);
+            e.Property(x => x.NameAr).HasMaxLength(100);
             e.Property(x => x.Description).HasMaxLength(500);
             e.HasIndex(x => x.Name).IsUnique();
         });

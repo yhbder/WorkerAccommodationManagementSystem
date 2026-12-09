@@ -159,11 +159,13 @@ public sealed class DbSeeder(AppDbContext db, IOptions<SeedOptions> options, IPa
         var permissions = await db.Permissions.ToDictionaryAsync(p => p.Name, ct);
         var roles = await db.Roles.ToDictionaryAsync(r => r.Name, ct);
 
-        async Task EnsureRole(string name, string description, bool all, params string[] perms)
+        async Task EnsureRole(string name, string nameAr, string description, bool all, params string[] perms)
         {
             if (roles.TryGetValue(name, out var existing))
             {
-                // System roles are kept in step with the catalog: new permissions are added, nothing is removed.
+                // System roles are kept in step with the catalog: new permissions are added, nothing is removed; an Arabic
+                // display name is filled in where the office has not entered one.
+                if (existing.IsSystem && existing.NameAr is null) { existing.NameAr = nameAr; await db.SaveChangesAsync(ct); }
                 if (!existing.IsSystem || existing.GrantsAllPermissions) return;
                 var have = await db.RolePermissions.Where(rp => rp.RoleId == existing.Id).Select(rp => rp.PermissionId).ToHashSetAsync(ct);
                 foreach (var p in perms.Distinct())
@@ -172,7 +174,7 @@ public sealed class DbSeeder(AppDbContext db, IOptions<SeedOptions> options, IPa
                 await db.SaveChangesAsync(ct);
                 return;
             }
-            var role = new Role { Id = Guid.NewGuid(), Name = name, Description = description, GrantsAllPermissions = all, IsSystem = true };
+            var role = new Role { Id = Guid.NewGuid(), Name = name, NameAr = nameAr, Description = description, GrantsAllPermissions = all, IsSystem = true };
             foreach (var p in perms.Distinct())
                 role.Permissions.Add(new RolePermission { RoleId = role.Id, PermissionId = permissions[p].Id });
             db.Roles.Add(role);
@@ -180,22 +182,22 @@ public sealed class DbSeeder(AppDbContext db, IOptions<SeedOptions> options, IPa
             await db.SaveChangesAsync(ct);
         }
 
-        await EnsureRole(AdministratorRole, "Full access to every feature and building", all: true);
-        await EnsureRole(TechnicianRole, "Field maintenance: handles requests, reads the bed inventory", false,
+        await EnsureRole(AdministratorRole, "مدير النظام", "Full access to every feature and building", all: true);
+        await EnsureRole(TechnicianRole, "فني صيانة", "Field maintenance: handles requests, reads the bed inventory", false,
             P(Features.Dashboard, PermissionAction.View),
             P(Features.Maintenance, PermissionAction.View), P(Features.Maintenance, PermissionAction.Edit),
             P(Features.Inventory, PermissionAction.View),
             P(Features.Beds, PermissionAction.View),
             P(Features.Assets, PermissionAction.View),
             P(Features.Reports, PermissionAction.View), P(Features.Reports, PermissionAction.Export));
-        await EnsureRole(InventoryClerkRole, "Counts beds room by room and reports discrepancies", false,
+        await EnsureRole(InventoryClerkRole, "موظف الجرد", "Counts beds room by room and reports discrepancies", false,
             P(Features.Dashboard, PermissionAction.View),
             P(Features.Inventory, PermissionAction.View), P(Features.Inventory, PermissionAction.Edit), P(Features.Inventory, PermissionAction.Export),
             P(Features.Beds, PermissionAction.View), P(Features.Beds, PermissionAction.Edit),
             P(Features.Workers, PermissionAction.View),
             P(Features.Maintenance, PermissionAction.View), P(Features.Maintenance, PermissionAction.Edit),
             P(Features.Reports, PermissionAction.View), P(Features.Reports, PermissionAction.Export));
-        await EnsureRole(CampManagerRole, "Runs the camp: sees everything, edits operations, exports reports", false,
+        await EnsureRole(CampManagerRole, "مدير المجمع", "Runs the camp: sees everything, edits operations, exports reports", false,
             Features.All.Where(f => f is not (Features.Users or Features.Roles or Features.Settings))
                 .SelectMany(f => new[] { P(f, PermissionAction.View), P(f, PermissionAction.Edit), P(f, PermissionAction.Export) })
                 .Append(Features.WorkersViewSensitive).ToArray());
@@ -226,6 +228,7 @@ public sealed class DbSeeder(AppDbContext db, IOptions<SeedOptions> options, IPa
                 EmployeeNumber = s.EmployeeNumber,
                 Email = s.Email,
                 FullName = string.IsNullOrWhiteSpace(s.FullName) ? s.EmployeeNumber : s.FullName,
+                FullNameAr = string.IsNullOrWhiteSpace(s.FullNameAr) ? null : s.FullNameAr.Trim(),
                 IsActive = true,
                 MfaRequired = s.MfaRequired,
                 AllBuildings = s.AllBuildings,
@@ -254,6 +257,11 @@ public sealed class DbSeeder(AppDbContext db, IOptions<SeedOptions> options, IPa
         ["Ahmed", "Mohammed", "Rashid", "Imran", "Suresh", "Kumar", "Ravi", "Arif", "Bilal", "Faisal", "Hasan", "Javed", "Kamal", "Nasir", "Omar", "Qasim", "Rafiq", "Salim", "Tariq", "Usman", "Waseem", "Yusuf", "Zahid", "Anil", "Dinesh"];
     private static readonly string[] LastNames =
         ["Khan", "Ali", "Hussain", "Rahman", "Patel", "Sharma", "Singh", "Iqbal", "Ahmad", "Malik", "Shah", "Siddiqui", "Das", "Nair", "Pillai", "Mondal", "Abbas", "Rauf", "Hameed", "Saeed"];
+    /// <summary>The same names in Arabic letters, index for index, so a demo worker gets both forms.</summary>
+    private static readonly string[] FirstNamesAr =
+        ["أحمد", "محمد", "راشد", "عمران", "سوريش", "كومار", "رافي", "عارف", "بلال", "فيصل", "حسن", "جاويد", "كمال", "ناصر", "عمر", "قاسم", "رفيق", "سليم", "طارق", "عثمان", "وسيم", "يوسف", "زاهد", "أنيل", "دينيش"];
+    private static readonly string[] LastNamesAr =
+        ["خان", "علي", "حسين", "رحمن", "باتيل", "شارما", "سينغ", "إقبال", "أحمد", "مالك", "شاه", "صديقي", "داس", "ناير", "بيلاي", "موندال", "عباس", "رؤوف", "حميد", "سعيد"];
     private static readonly string[] Nationalities = ["Indian", "Pakistani", "Bangladeshi", "Nepali", "Egyptian", "Filipino", "Sri Lankan"];
 
     private async Task SeedEstateAsync(CancellationToken ct)
@@ -262,30 +270,30 @@ public sealed class DbSeeder(AppDbContext db, IOptions<SeedOptions> options, IPa
         var now = clock.GetUtcNow();
         var today = DateOnly.FromDateTime(now.UtcDateTime);
 
-        var site = new Site { Id = Guid.NewGuid(), Code = "MAIN", Name = "CPC Main Workers' Camp", City = "Riyadh" };
+        var site = new Site { Id = Guid.NewGuid(), Code = "MAIN", Name = "CPC Main Workers' Camp", NameAr = "مجمع سكن العمال الرئيسي", City = "Riyadh" };
         db.Sites.Add(site);
 
         var employers = new[]
         {
-            new Employer { Id = Guid.NewGuid(), Code = "ALR", Name = "Al Rajhi Contracting", ContractedBeds = 40, ContractStart = today.AddMonths(-10), ContractEnd = today.AddMonths(14) },
-            new Employer { Id = Guid.NewGuid(), Code = "DLT", Name = "Delta Facilities", ContractedBeds = 24, ContractStart = today.AddMonths(-11), ContractEnd = today.AddDays(45) },
-            new Employer { Id = Guid.NewGuid(), Code = "GLF", Name = "Gulf Build Services", ContractedBeds = 16, ContractStart = today.AddMonths(-3), ContractEnd = today.AddMonths(21) }
+            new Employer { Id = Guid.NewGuid(), Code = "ALR", Name = "Al Rajhi Contracting", NameAr = "الراجحي للمقاولات", ContractedBeds = 40, ContractStart = today.AddMonths(-10), ContractEnd = today.AddMonths(14) },
+            new Employer { Id = Guid.NewGuid(), Code = "DLT", Name = "Delta Facilities", NameAr = "دلتا للمرافق", ContractedBeds = 24, ContractStart = today.AddMonths(-11), ContractEnd = today.AddDays(45) },
+            new Employer { Id = Guid.NewGuid(), Code = "GLF", Name = "Gulf Build Services", NameAr = "خدمات البناء الخليجية", ContractedBeds = 16, ContractStart = today.AddMonths(-3), ContractEnd = today.AddMonths(21) }
         };
         db.Employers.AddRange(employers);
 
         var workerSeq = 10001;
-        var buildings = new (string Code, string Name)[] { ("B1", "Al Noor Building"), ("B2", "Al Salam Building") };
+        var buildings = new (string Code, string Name, string NameAr)[] { ("B1", "Al Noor Building", "مبنى النور"), ("B2", "Al Salam Building", "مبنى السلام") };
         int[][] roomsPerFloor = [[4, 3, 3], [4, 3, 3]];   // 10 rooms per building → 20 rooms, 4 beds each → 80 beds
 
         for (var bi = 0; bi < buildings.Length; bi++)
         {
-            var building = new Building { Id = Guid.NewGuid(), SiteId = site.Id, Code = buildings[bi].Code, Name = buildings[bi].Name };
+            var building = new Building { Id = Guid.NewGuid(), SiteId = site.Id, Code = buildings[bi].Code, Name = buildings[bi].Name, NameAr = buildings[bi].NameAr };
             db.Buildings.Add(building);
 
             for (var fi = 0; fi < 3; fi++)
             {
                 var floorNo = fi + 1;
-                var floor = new Floor { Id = Guid.NewGuid(), BuildingId = building.Id, Number = floorNo, Name = fi == 0 ? "Ground floor" : $"Floor {floorNo}" };
+                var floor = new Floor { Id = Guid.NewGuid(), BuildingId = building.Id, Number = floorNo, Name = fi == 0 ? "Ground floor" : $"Floor {floorNo}", NameAr = fi == 0 ? "الطابق الأرضي" : $"الطابق {floorNo}" };
                 db.Floors.Add(floor);
 
                 for (var ri = 0; ri < roomsPerFloor[bi][fi]; ri++)
@@ -306,12 +314,15 @@ public sealed class DbSeeder(AppDbContext db, IOptions<SeedOptions> options, IPa
                         if (bed.Status == BedStatus.Occupied)
                         {
                             var employer = PickEmployer(rng, employers);
+                            var first = rng.Next(FirstNames.Length);
+                            var last = rng.Next(LastNames.Length);
                             var worker = new Worker
                             {
                                 Id = Guid.NewGuid(),
                                 EmployerId = employer.Id,
                                 EmployeeNumber = $"W{workerSeq++}",
-                                FullName = $"{FirstNames[rng.Next(FirstNames.Length)]} {LastNames[rng.Next(LastNames.Length)]}",
+                                FullName = $"{FirstNames[first]} {LastNames[last]}",
+                                FullNameAr = $"{FirstNamesAr[first]} {LastNamesAr[last]}",
                                 Nationality = Nationalities[rng.Next(Nationalities.Length)],
                                 NationalId = $"2{rng.Next(100_000_000, 999_999_999)}",
                                 Phone = $"05{rng.Next(10_000_000, 99_999_999)}",
@@ -356,12 +367,12 @@ public sealed class DbSeeder(AppDbContext db, IOptions<SeedOptions> options, IPa
         if (rooms.Count == 0) return;
 
         var assets = new List<Asset>();
-        Asset Add(string tag, string name, AssetCategory category, Room? room, Building building, string? maker, string? model, decimal cost, int warrantyYears)
+        Asset Add(string tag, string name, string? nameAr, AssetCategory category, Room? room, Building building, string? maker, string? model, decimal cost, int warrantyYears)
         {
             var bought = today.AddDays(-rng.Next(60, 5 * 365));
             var a = new Asset
             {
-                Id = Guid.NewGuid(), Tag = tag, Name = name, Category = category, BuildingId = building.Id, RoomId = room?.Id,
+                Id = Guid.NewGuid(), Tag = tag, Name = name, NameAr = nameAr, Category = category, BuildingId = building.Id, RoomId = room?.Id,
                 Manufacturer = maker, Model = model, SerialNumber = $"{(maker ?? "SN")[..2].ToUpperInvariant()}{rng.Next(100_000_000, 999_999_999)}",
                 PurchaseDate = bought, PurchaseCost = Math.Round(cost * (decimal)(0.85 + rng.NextDouble() * 0.3), 2), WarrantyEnd = bought.AddYears(warrantyYears),
                 Status = AssetStatus.InService
@@ -371,28 +382,28 @@ public sealed class DbSeeder(AppDbContext db, IOptions<SeedOptions> options, IPa
         }
 
         foreach (var room in rooms)
-            Add($"{room.Building.Code}-AC-{room.Number}", $"Split AC unit, room {room.Number}", AssetCategory.HVAC, room, room.Building,
+            Add($"{room.Building.Code}-AC-{room.Number}", $"Split AC unit, room {room.Number}", $"وحدة تكييف سبليت، غرفة {room.Number}", AssetCategory.HVAC, room, room.Building,
                 rng.Next(2) == 0 ? "Gree" : "LG", rng.Next(2) == 0 ? "GWC18" : "S4-W18", 1900m, 2);
 
         foreach (var floorRooms in rooms.GroupBy(r => r.FloorId))
         {
             var first = floorRooms.OrderBy(r => r.Number).First();
-            Add($"{first.Building.Code}-WH-F{first.Floor.Number}", $"Water heater, {first.Floor.Name.ToLowerInvariant()}", AssetCategory.Plumbing, first, first.Building, "Ariston", "PRO1 R 80", 650m, 3);
-            Add($"{first.Building.Code}-FE-F{first.Floor.Number}", $"Fire extinguisher 6 kg, {first.Floor.Name.ToLowerInvariant()}", AssetCategory.Safety, first, first.Building, "Naffco", "ABC-6", 180m, 5);
+            Add($"{first.Building.Code}-WH-F{first.Floor.Number}", $"Water heater, {first.Floor.Name.ToLowerInvariant()}", $"سخان مياه، {first.Floor.NameAr ?? first.Floor.Name}", AssetCategory.Plumbing, first, first.Building, "Ariston", "PRO1 R 80", 650m, 3);
+            Add($"{first.Building.Code}-FE-F{first.Floor.Number}", $"Fire extinguisher 6 kg, {first.Floor.Name.ToLowerInvariant()}", $"طفاية حريق 6 كجم، {first.Floor.NameAr ?? first.Floor.Name}", AssetCategory.Safety, first, first.Building, "Naffco", "ABC-6", 180m, 5);
         }
 
         foreach (var building in rooms.Select(r => r.Building).DistinctBy(b => b.Id))
         {
             var ground = rooms.First(r => r.BuildingId == building.Id);
-            Add($"{building.Code}-WM-01", "Washing machine, laundry", AssetCategory.Appliance, ground, building, "Samsung", "WA13", 1400m, 2);
-            Add($"{building.Code}-RF-01", "Refrigerator, common kitchen", AssetCategory.Appliance, ground, building, "Hitachi", "R-V540", 2100m, 2);
-            Add($"{building.Code}-DB-01", "Main distribution board", AssetCategory.Electrical, null, building, "Schneider", "Acti9", 5200m, 5);
+            Add($"{building.Code}-WM-01", "Washing machine, laundry", "غسالة ملابس، المغسلة", AssetCategory.Appliance, ground, building, "Samsung", "WA13", 1400m, 2);
+            Add($"{building.Code}-RF-01", "Refrigerator, common kitchen", "ثلاجة، المطبخ المشترك", AssetCategory.Appliance, ground, building, "Hitachi", "R-V540", 2100m, 2);
+            Add($"{building.Code}-DB-01", "Main distribution board", "لوحة التوزيع الرئيسية", AssetCategory.Electrical, null, building, "Schneider", "Acti9", 5200m, 5);
         }
 
         // One AC unit per building is out of service, and one old unit in B1 was disposed of.
         foreach (var b in assets.Where(a => a.Category == AssetCategory.HVAC).GroupBy(a => a.BuildingId))
             b.Last().Status = AssetStatus.OutOfService;
-        var disposed = Add("B1-AC-OLD1", "Window AC unit (replaced)", AssetCategory.HVAC, null, rooms[0].Building, "Carrier", "51KWA", 900m, 1);
+        var disposed = Add("B1-AC-OLD1", "Window AC unit (replaced)", "وحدة تكييف شباك (مستبدلة)", AssetCategory.HVAC, null, rooms[0].Building, "Carrier", "51KWA", 900m, 1);
         disposed.Status = AssetStatus.Disposed;
         disposed.Notes = "Replaced by the split units in 2024; scrapped.";
 
@@ -615,8 +626,8 @@ public sealed class DbSeeder(AppDbContext db, IOptions<SeedOptions> options, IPa
     {
         var buildings = await db.Buildings.OrderBy(b => b.Code).ToListAsync(ct);
         foreach (var b in buildings)
-            db.AccessGroups.Add(new AccessGroup { Id = Guid.NewGuid(), Code = $"ACC-{b.Code}", Name = $"{b.Name} doors", BuildingId = b.Id });
-        db.AccessGroups.Add(new AccessGroup { Id = Guid.NewGuid(), Code = "ACC-PLANT", Name = "Plant rooms and roof (restricted)", IsRestricted = true });
+            db.AccessGroups.Add(new AccessGroup { Id = Guid.NewGuid(), Code = $"ACC-{b.Code}", Name = $"{b.Name} doors", NameAr = b.NameAr is null ? null : $"أبواب {b.NameAr}", BuildingId = b.Id });
+        db.AccessGroups.Add(new AccessGroup { Id = Guid.NewGuid(), Code = "ACC-PLANT", Name = "Plant rooms and roof (restricted)", NameAr = "غرف المعدات والسطح (منطقة محظورة)", IsRestricted = true });
         await db.SaveChangesAsync(ct);
         log.LogInformation("Seeded {Count} access groups", buildings.Count + 1);
     }
@@ -682,7 +693,7 @@ public sealed class DbSeeder(AppDbContext db, IOptions<SeedOptions> options, IPa
         var employer = await db.Employers.OrderBy(e => e.Code).FirstAsync(ct);
         var arriving = new Worker
         {
-            Id = Guid.NewGuid(), EmployerId = employer.Id, EmployeeNumber = "W19001", FullName = "Nadeem Akhtar", Nationality = "Pakistani",
+            Id = Guid.NewGuid(), EmployerId = employer.Id, EmployeeNumber = "W19001", FullName = "Nadeem Akhtar", FullNameAr = "نديم أختر", Nationality = "Pakistani",
             NationalId = "2555019001", Phone = "0555019001", ExpectedCheckOut = DateOnly.FromDateTime(now.UtcDateTime).AddMonths(12)
         };
         db.Workers.Add(arriving);

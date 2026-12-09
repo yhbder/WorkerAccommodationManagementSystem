@@ -2,7 +2,7 @@
 @inject IStringLocalizer<SharedResource> L
 
 @* A worker's accommodation history: every reservation, check-in, transfer, check-out and move-out, newest first. *@
-<Modal Open="_open" OpenChanged="v => _open = v" Title="@(_worker is null ? L["AccommodationHistory"] : $"{L["AccommodationHistory"]} · {_worker.FullName}")" Size="modal-lg">
+<Modal Open="_open" OpenChanged="v => _open = v" Title="@(_worker is null ? L["AccommodationHistory"] : $"{L["AccommodationHistory"]} · {_worker.DisplayName}")" Size="modal-lg">
     <ChildContent>
         @if (_worker is not null)
         {

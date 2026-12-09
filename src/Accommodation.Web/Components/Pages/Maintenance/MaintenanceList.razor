@@ -32,7 +32,7 @@
             <label class="form-label small" for="mbuilding">@L["Building"]</label>
             <select id="mbuilding" class="form-select" @bind="_filter.BuildingCode" @bind:after="LoadAsync">
                 <option value="">@L["AllBuildings"]</option>
-                @foreach (var b in _buildings) { <option value="@b.Code">@b.Code · @b.Name</option> }
+                @foreach (var b in _buildings) { <option value="@b.Code">@b.Code · @b.DisplayName</option> }
             </select>
         </div>
         <div class="form-check form-switch align-self-center pt-3">

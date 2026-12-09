@@ -12,6 +12,7 @@ public static class AccessControlModel
         {
             e.Property(x => x.Code).HasMaxLength(50);
             e.Property(x => x.Name).HasMaxLength(200);
+            e.Property(x => x.NameAr).HasMaxLength(200);
             e.Property(x => x.ExternalId).HasMaxLength(100);
             e.HasIndex(x => x.Code).IsUnique();
             e.HasIndex(x => x.BuildingId);

@@ -447,20 +447,20 @@ public static class PreventiveMaintenanceEndpoints
     public static bool IsOverdue(PreventiveOccurrence o, DateTimeOffset now) => o.IsOpen && o.DueAt < now;
 
     private static PreventivePlanDto ToDto(PreventivePlan p, int open, int completed) =>
-        new(p.Id, p.Title, p.Description, p.Category, p.BuildingId, p.Building.Code, p.Building.Name,
+        new(p.Id, p.Title, p.Description, p.Category, p.BuildingId, p.Building.Code, Names.Of(p.Building.Name, p.Building.NameAr),
             p.RoomId, p.Room?.Number, p.AssetTag, p.Frequency, p.Interval, p.StartDate, p.NextDueAt,
-            p.TechnicianId, p.Technician?.FullName, p.Checklist, p.IsActive, p.CreatedAt, open, completed);
+            p.TechnicianId, Names.OrNull(p.Technician?.FullName, p.Technician?.FullNameAr), p.Checklist, p.IsActive, p.CreatedAt, open, completed);
 
     private static PreventiveOccurrenceDto ToDto(PreventiveOccurrence o, DateTimeOffset now) =>
         new(o.Id, o.PlanId, o.Plan.Title, o.Plan.Description, o.Plan.Category, o.Plan.Frequency, o.Plan.Interval,
-            o.Plan.BuildingId, o.Plan.Building.Code, o.Plan.Building.Name, o.Plan.RoomId, o.Plan.Room?.Number, o.Plan.AssetTag,
-            o.DueAt, o.Status, IsOverdue(o, now), o.TechnicianId, o.Technician?.FullName,
+            o.Plan.BuildingId, o.Plan.Building.Code, Names.Of(o.Plan.Building.Name, o.Plan.Building.NameAr), o.Plan.RoomId, o.Plan.Room?.Number, o.Plan.AssetTag,
+            o.DueAt, o.Status, IsOverdue(o, now), o.TechnicianId, Names.OrNull(o.Technician?.FullName, o.Technician?.FullNameAr),
             o.StartedAt, o.CompletedAt, o.CompletedByName, o.Notes, o.Checklist,
             o.MaintenanceRequestId, o.MaintenanceRequest?.Number,
             o.IsOpen ? null : o.Plan.NextDueAt);
 
     private static PreventiveOccurrenceListItemDto ToListItem(PreventiveOccurrence o, DateTimeOffset now) =>
         new(o.Id, o.PlanId, o.Plan.Title, o.Plan.Building.Code, o.Plan.Room?.Number, o.Plan.AssetTag, o.Plan.Category,
-            o.DueAt, o.Status, IsOverdue(o, now), o.Technician?.FullName,
+            o.DueAt, o.Status, IsOverdue(o, now), Names.OrNull(o.Technician?.FullName, o.Technician?.FullNameAr),
             o.Checklist.Count(c => c.Done), o.Checklist.Count);
 }

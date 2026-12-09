@@ -74,7 +74,7 @@ public sealed class ContractsReportBuilder(AppDbContext db, ContractService cont
         foreach (var c in items)
         {
             var cap = caps[c.EmployerId];
-            section.Rows.Add([c.Employer.Name, c.Employer.Code, c.Number, c.StartDate, c.EndDate, c.EndDate.DayNumber - today.DayNumber,
+            section.Rows.Add([Names.Of(c.Employer.Name, c.Employer.NameAr), c.Employer.Code, c.Number, c.StartDate, c.EndDate, c.EndDate.DayNumber - today.DayNumber,
                 states[c.Id], c.ContractedBeds, Basis(c), string.Join(", ", c.Buildings.Select(b => b.Building.Code).OrderBy(x => x)),
                 cap.Contracted, cap.Occupied, cap.Reserved, cap.Contracted - cap.Occupied, c.Notes]);
         }

@@ -9,7 +9,7 @@
 
 @* Create (one form) or edit a user: profile, roles, building access, activation and password live in their own cards
    so each saves on its own, mirroring the API's endpoints. *@
-<PageHeader Title="@(IsNew ? L["NewUser"] : _user?.FullName ?? L["EditUser"])" Subtitle="@(_user is null ? null : $"{_user.EmployeeNumber} · {_user.Email}")" BackHref="/admin/users">
+<PageHeader Title="@(IsNew ? L["NewUser"] : _user?.DisplayName ?? L["EditUser"])" Subtitle="@(_user is null ? null : $"{_user.EmployeeNumber} · {_user.Email}")" BackHref="/admin/users">
     <Actions>
         @if (_user is not null && _canEdit)
         {
@@ -54,9 +54,14 @@ else
                                 <ValidationMessage For="() => Profile.Email" />
                             </div>
                             <div class="col-md-6">
-                                <label class="form-label" for="name">@L["FullName"]</label>
-                                <InputText id="name" class="form-control" @bind-Value="Profile.FullName" disabled="@(!_canEdit)" />
+                                <label class="form-label" for="name">@L["FullNameEnglish"]</label>
+                                <InputText id="name" class="form-control ltr" dir="ltr" @bind-Value="Profile.FullName" disabled="@(!_canEdit)" />
                                 <ValidationMessage For="() => Profile.FullName" />
+                            </div>
+                            <div class="col-md-6">
+                                <label class="form-label" for="name-ar">@L["FullNameArabic"] <span class="text-body-secondary small">(@L["Optional"])</span></label>
+                                <InputText id="name-ar" class="form-control" dir="rtl" @bind-Value="Profile.FullNameAr" disabled="@(!_canEdit)" />
+                                <ValidationMessage For="() => Profile.FullNameAr" />
                             </div>
                             <div class="col-md-6">
                                 <label class="form-label" for="phone">@L["Phone"] <span class="text-body-secondary small">(@L["Optional"])</span></label>
@@ -124,7 +129,7 @@ else
                                 <input class="form-check-input" type="checkbox" id="@id" checked="@_selectedRoles.Contains(r.Name)" disabled="@disabled"
                                        @onchange="e => ToggleRole(r.Name, e.Value is true)" />
                                 <label class="form-check-label" for="@id">
-                                    @r.Name
+                                    @r.DisplayName
                                     @if (r.GrantsAllPermissions) { <span class="badge text-bg-danger ms-1">@L["AllPermissions"]</span> }
                                     @if (!string.IsNullOrWhiteSpace(r.Description)) { <div class="small text-body-secondary">@r.Description</div> }
                                 </label>
@@ -157,7 +162,7 @@ else
                                     <div class="form-check">
                                         <input class="form-check-input" type="checkbox" id="@id" checked="@_selectedBuildings.Contains(b.Code)" disabled="@(!_canEdit)"
                                                @onchange="e => ToggleBuilding(b.Code, e.Value is true)" />
-                                        <label class="form-check-label" for="@id"><span class="ltr fw-semibold">@b.Code</span> · @b.Name</label>
+                                        <label class="form-check-label" for="@id"><span class="ltr fw-semibold">@b.Code</span> · @b.DisplayName</label>
                                     </div>
                                 </div>
                             }
@@ -248,7 +253,7 @@ else
         _user = u;
         Profile = new ProfileModel
         {
-            EmployeeNumber = u.EmployeeNumber, Email = u.Email, FullName = u.FullName, Phone = u.Phone,
+            EmployeeNumber = u.EmployeeNumber, Email = u.Email, FullName = u.FullName, FullNameAr = u.FullNameAr, Phone = u.Phone,
             MfaRequired = u.MfaRequired, EmailNotifications = u.EmailNotifications, ValidUntil = u.ValidUntil?.LocalDateTime.Date
         };
         _selectedRoles.Clear(); foreach (var r in u.Roles) _selectedRoles.Add(r);
@@ -267,14 +272,14 @@ else
         if (IsNew)
         {
             var r = await Api.CreateUserAsync(new CreateUserRequest(Profile.EmployeeNumber.Trim(), Profile.Email.Trim(), Profile.FullName.Trim(), Profile.Phone,
-                Profile.Password ?? "", Profile.MfaRequired, _allBuildings, _selectedRoles.ToList(), _selectedBuildings.ToList(), ValidUntil));
+                Profile.Password ?? "", Profile.MfaRequired, _allBuildings, _selectedRoles.ToList(), _selectedBuildings.ToList(), ValidUntil, Bilingual.Clean(Profile.FullNameAr)));
             _busy = false;
             if (!r.Ok) { _profileError = r.Message; return; }
             Toasts.Success(L["UserCreated"]);
             Nav.NavigateTo($"/admin/users/{r.Value!.Id}");
             return;
         }
-        var u = await Api.UpdateUserAsync(Id!.Value, new UpdateUserRequest(Profile.Email.Trim(), Profile.FullName.Trim(), Profile.Phone, Profile.MfaRequired, ValidUntil, Profile.EmailNotifications));
+        var u = await Api.UpdateUserAsync(Id!.Value, new UpdateUserRequest(Profile.Email.Trim(), Profile.FullName.Trim(), Profile.Phone, Profile.MfaRequired, ValidUntil, Profile.EmailNotifications, Bilingual.Clean(Profile.FullNameAr)));
         _busy = false;
         if (!u.Ok) { _profileError = u.Message; return; }
         Apply(u.Value!);
@@ -335,6 +340,9 @@ else
         [Required(ErrorMessageResourceType = typeof(ValidationText), ErrorMessageResourceName = nameof(ValidationText.Required))]
         [MaxLength(200, ErrorMessageResourceType = typeof(ValidationText), ErrorMessageResourceName = nameof(ValidationText.MaxLength))]
         public string FullName { get; set; } = "";
+
+        [MaxLength(200, ErrorMessageResourceType = typeof(ValidationText), ErrorMessageResourceName = nameof(ValidationText.MaxLength))]
+        public string? FullNameAr { get; set; }
 
         public string? Phone { get; set; }
 

@@ -22,7 +22,7 @@
             <label class="form-label" for="building">@L["Building"]</label>
             <InputSelect id="building" class="form-select form-select-lg" Value="Model.BuildingId" ValueExpression="() => Model.BuildingId" ValueChanged="(Guid? v) => OnBuildingChanged(v)" disabled="@FromVisit">
                 <option value="">@L["SelectBuilding"]</option>
-                @foreach (var b in _buildings) { <option value="@b.BuildingId">@b.Code · @b.Name</option> }
+                @foreach (var b in _buildings) { <option value="@b.BuildingId">@b.Code · @b.DisplayName</option> }
             </InputSelect>
             <ValidationMessage For="() => Model.BuildingId" />
         </div>

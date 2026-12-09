@@ -12,6 +12,7 @@ public static class AssetsModel
         {
             e.Property(x => x.Tag).HasMaxLength(50);
             e.Property(x => x.Name).HasMaxLength(200);
+            e.Property(x => x.NameAr).HasMaxLength(200);
             e.Property(x => x.Category).HasMaxLength(30);
             e.Property(x => x.Status).HasMaxLength(30);
             e.Property(x => x.SerialNumber).HasMaxLength(100);

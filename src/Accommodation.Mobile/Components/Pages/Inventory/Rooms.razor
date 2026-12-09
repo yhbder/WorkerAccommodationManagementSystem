@@ -4,7 +4,7 @@
 @inject LookupStore Lookups
 @inject IStringLocalizer<SharedResource> L
 
-<AppBar Title="@Title" Subtitle="@_building?.Name" ShowBack="true" BackHref="@(_floor is null ? "/inventory" : $"/inventory/buildings/{_floor.BuildingId}")" />
+<AppBar Title="@Title" Subtitle="@_building?.DisplayName" ShowBack="true" BackHref="@(_floor is null ? "/inventory" : $"/inventory/buildings/{_floor.BuildingId}")" />
 
 @if (_rooms is null)
 {
