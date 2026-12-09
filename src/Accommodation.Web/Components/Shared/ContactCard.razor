@@ -1,0 +1,75 @@
+@inject IStringLocalizer<SharedResource> L
+
+@*
+    One employer contact being added or edited: full name (required), job title, mobile (Saudi pattern, stored as
+    typed), e-mail, Primary switch and an AddressCard. It has its own EditForm so it can sit outside the employer
+    form; Done validates and hands the model back, Cancel discards the edits.
+*@
+<div class="card border-primary-subtle contact-card">
+    <div class="card-header d-flex align-items-center gap-2">
+        <i class="bi bi-person-vcard" aria-hidden="true"></i>
+        <span class="fw-semibold">@(IsNew ? L["NewContact"] : L["EditContact"])</span>
+    </div>
+    <div class="card-body">
+        <EditForm Model="Model" OnValidSubmit="DoneAsync" FormName="@_formName" id="@_formName">
+            <DataAnnotationsValidator />
+            <div class="row g-3">
+                <div class="col-md-6">
+                    <label class="form-label" for="@($"{_id}-name")">@L["FullName"]</label>
+                    <InputText id="@($"{_id}-name")" class="form-control" @bind-Value="Model.FullName" />
+                    <ValidationMessage For="() => Model.FullName" />
+                </div>
+                <div class="col-md-6">
+                    <label class="form-label" for="@($"{_id}-title")">@L["JobTitle"] <span class="text-body-secondary small">(@L["Optional"])</span></label>
+                    <InputText id="@($"{_id}-title")" class="form-control" @bind-Value="Model.JobTitle" />
+                    <ValidationMessage For="() => Model.JobTitle" />
+                </div>
+                <div class="col-md-6">
+                    <label class="form-label" for="@($"{_id}-mobile")">@L["Mobile"] <span class="text-body-secondary small">(@L["Optional"])</span></label>
+                    <InputText id="@($"{_id}-mobile")" class="form-control ltr" @bind-Value="Model.Mobile" placeholder="05x xxx xxxx" />
+                    <ValidationMessage For="() => Model.Mobile" />
+                </div>
+                <div class="col-md-6">
+                    <label class="form-label" for="@($"{_id}-email")">@L["Email"] <span class="text-body-secondary small">(@L["Optional"])</span></label>
+                    <InputText id="@($"{_id}-email")" type="email" class="form-control ltr" @bind-Value="Model.Email" />
+                    <ValidationMessage For="() => Model.Email" />
+                </div>
+                <div class="col-12">
+                    <div class="form-check form-switch">
+                        <InputCheckbox id="@($"{_id}-primary")" class="form-check-input" @bind-Value="Model.IsPrimary" />
+                        <label class="form-check-label" for="@($"{_id}-primary")">@L["PrimaryContact"]</label>
+                    </div>
+                    <div class="form-text">@L["PrimaryContactHint"]</div>
+                </div>
+                <div class="col-12">
+                    <AddressCard Model="Model.Address" IdPrefix="@($"{_id}-addr")" Disabled="Disabled" />
+                </div>
+            </div>
+            @if (_error is not null) { <div class="alert alert-danger py-2 mt-3 mb-0">@_error</div> }
+        </EditForm>
+    </div>
+    <div class="card-footer d-flex justify-content-end gap-2">
+        <button type="button" class="btn btn-outline-secondary btn-sm" @onclick="() => OnCancel.InvokeAsync()" disabled="@Disabled">@L["Cancel"]</button>
+        <button type="submit" form="@_formName" class="btn btn-primary btn-sm" disabled="@Disabled"><i class="bi bi-check-lg me-1" aria-hidden="true"></i>@L["Done"]</button>
+    </div>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public ContactModel Model { get; set; } = new();
+    [Parameter] public bool IsNew { get; set; }
+    [Parameter] public bool Disabled { get; set; }
+    /// <summary>The contact passed validation; the parent puts it in its list.</summary>
+    [Parameter] public EventCallback<ContactModel> OnDone { get; set; }
+    [Parameter] public EventCallback OnCancel { get; set; }
+
+    private readonly string _id = $"contact-{Guid.NewGuid():N}";
+    private string _formName => $"{_id}-form";
+    private string? _error;
+
+    private async Task DoneAsync()
+    {
+        _error = null;
+        if (!Model.Address.IsValid) { _error = Model.Address.IsShortAddressValid ? AddressMessages.CoordinatesInvalid : AddressMessages.ShortAddressInvalid; return; }
+        await OnDone.InvokeAsync(Model);
+    }
+}

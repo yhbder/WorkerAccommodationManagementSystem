@@ -68,7 +68,20 @@ public sealed class AuditInterceptor(IHttpContextAccessor accessor, TimeProvider
         var entries = new List<AuditEntry>();
         foreach (var e in db.ChangeTracker.Entries().ToList())
         {
-            if (e.State is not (EntityState.Added or EntityState.Modified or EntityState.Deleted)) continue;
+            // Owned value objects (Address) are tracked as entries of their own; they are folded into their owner's
+            // row below, so the log reads "Building modified: address.line …" rather than "Address modified".
+            if (e.Metadata.IsOwned()) continue;
+            var ownedChanges = OwnedChanges(e);
+            if (e.State is not (EntityState.Added or EntityState.Modified or EntityState.Deleted))
+            {
+                if (ownedChanges.Count == 0) continue;
+                // Only the owned part changed: stamp the owner too, which also marks the row Modified.
+                if (e.Entity is AuditableEntity)
+                {
+                    e.Property(nameof(AuditableEntity.ModifiedOnUtc)).CurrentValue = now;
+                    e.Property(nameof(AuditableEntity.ModifiedByUserId)).CurrentValue = actorId;
+                }
+            }
 
             if (e.Entity is AuditableEntity a)
             {
@@ -85,15 +98,45 @@ public sealed class AuditInterceptor(IHttpContextAccessor accessor, TimeProvider
             }
 
             if (http is null || NotLogged.Contains(e.Entity.GetType())) continue;
-            var entry = Describe(e, now, actorId, actorName, http);
+            var entry = Describe(e, ownedChanges, now, actorId, actorName, http);
             if (entry is not null) entries.Add(entry);
         }
         if (entries.Count > 0) db.Set<AuditEntry>().AddRange(entries);
     }
 
-    private static AuditEntry? Describe(EntityEntry e, DateTime now, Guid? actorId, string? actorName, HttpContext http)
+    /// <summary>Changed values of the entry's owned references (e.g. Address), keyed "navigation.property" in camelCase.</summary>
+    private static Dictionary<string, object?> OwnedChanges(EntityEntry e)
     {
         var changes = new Dictionary<string, object?>();
+        foreach (var r in e.References)
+        {
+            if (!r.Metadata.TargetEntityType.IsOwned() || r.TargetEntry is not { } owned) continue;
+            var prefix = JsonNamingPolicy.CamelCase.ConvertName(r.Metadata.Name) + ".";
+            var state = e.State is EntityState.Added or EntityState.Deleted ? e.State : owned.State;
+            foreach (var p in owned.Properties)
+            {
+                if (p.Metadata.IsPrimaryKey() || p.Metadata.IsForeignKey()) continue;
+                var key = prefix + JsonNamingPolicy.CamelCase.ConvertName(p.Metadata.Name);
+                switch (state)
+                {
+                    case EntityState.Added when p.CurrentValue is not null:
+                        changes[key] = p.CurrentValue;
+                        break;
+                    case EntityState.Deleted when p.OriginalValue is not null:
+                        changes[key] = p.OriginalValue;
+                        break;
+                    case EntityState.Modified when p.IsModified && !Equals(p.OriginalValue, p.CurrentValue):
+                        changes[key] = new { old = p.OriginalValue, @new = p.CurrentValue };
+                        break;
+                }
+            }
+        }
+        return changes;
+    }
+
+    private static AuditEntry? Describe(EntityEntry e, Dictionary<string, object?> ownedChanges, DateTime now, Guid? actorId, string? actorName, HttpContext http)
+    {
+        var changes = new Dictionary<string, object?>(ownedChanges);
         foreach (var p in e.Properties)
         {
             if (StampProperties.Contains(p.Metadata.Name)) continue;

@@ -1,3 +1,5 @@
+using Accommodation.Contracts.Common;
+
 namespace Accommodation.Contracts.Inventory;
 
 // Estate setup: the Site → Building → Floor → Room → Bed hierarchy managed from the office, plus bed recommendations.
@@ -6,7 +8,8 @@ public sealed record SiteDetailDto(Guid Id, string Code, string Name, string? Ci
 
 public sealed record SaveSiteRequest(string Code, string Name, string? City);
 
-public sealed record SaveBuildingRequest(Guid SiteId, string Code, string Name, bool IsActive = true);
+/// <summary>Address null leaves the stored address unchanged; an empty <see cref="AddressDto"/> clears it.</summary>
+public sealed record SaveBuildingRequest(Guid SiteId, string Code, string Name, bool IsActive = true, AddressDto? Address = null);
 
 public sealed record SaveFloorRequest(int Number, string? Name);
 

@@ -19,6 +19,7 @@ var builder = WebApplication.CreateBuilder(args);
 builder.Services.AddOptions<ApiOptions>().BindConfiguration(ApiOptions.Section)
     .Validate(o => Uri.TryCreate(o.BaseUrl, UriKind.Absolute, out _), "Api:BaseUrl must be an absolute URL.").ValidateOnStart();
 builder.Services.AddOptions<WebSessionOptions>().BindConfiguration(WebSessionOptions.Section);
+builder.Services.AddOptions<GoogleMapsOptions>().BindConfiguration(GoogleMapsOptions.Section);   // key from user secrets / GoogleMaps__ApiKey, never the repo
 builder.Services.AddSingleton(TimeProvider.System);
 
 // --- Data protection: the key ring that protects the auth cookie and antiforgery tokens ------------

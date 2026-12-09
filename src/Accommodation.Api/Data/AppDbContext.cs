@@ -11,6 +11,7 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
     public DbSet<Room> Rooms => Set<Room>();
     public DbSet<Bed> Beds => Set<Bed>();
     public DbSet<Employer> Employers => Set<Employer>();
+    public DbSet<EmployerContact> EmployerContacts => Set<EmployerContact>();
     public DbSet<Worker> Workers => Set<Worker>();
     public DbSet<MaintenanceRequest> MaintenanceRequests => Set<MaintenanceRequest>();
     public DbSet<MaintenanceEvent> MaintenanceEvents => Set<MaintenanceEvent>();
@@ -258,5 +259,6 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
         b.ConfigureNotifications();
         b.ConfigureAccessControl();
         b.ConfigureClientLogs();
+        b.ConfigureAddressesAndContacts();
     }
 }

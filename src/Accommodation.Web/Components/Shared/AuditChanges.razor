@@ -26,7 +26,7 @@
     [Parameter] public string Mode { get; set; } = "both";
 
     public static readonly string[] Actions = ["Login", "LoginFailed", "MfaChallenged", "MfaFailed", "Logout", "Created", "Modified", "Deleted", "RolesChanged", "BuildingAccessChanged"];
-    public static readonly string[] EntityTypes = ["AppUser", "Role", "Worker", "Employer", "Building", "Floor", "Room", "Bed", "MaintenanceRequest", "Attachment", "InventoryReport", "InventoryReportLine", "PreventivePlan", "PreventiveOccurrence", "Site", "Permission"];
+    public static readonly string[] EntityTypes = ["AppUser", "Role", "Worker", "Employer", "EmployerContact", "Building", "Floor", "Room", "Bed", "MaintenanceRequest", "Attachment", "InventoryReport", "InventoryReportLine", "PreventivePlan", "PreventiveOccurrence", "Site", "Permission"];
 
     public string Label(string action) { var s = L[$"Audit.{action}"]; return s.ResourceNotFound ? action : s.Value; }
     public string EntityLabel(string type) { var s = L[$"Entity.{type}"]; return s.ResourceNotFound ? type : s.Value; }

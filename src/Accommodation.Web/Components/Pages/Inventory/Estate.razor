@@ -74,6 +74,7 @@ else
                         <div class="flex-grow-1 min-w-0">
                             <div class="h5 mb-0"><span class="ltr">@s.Building.Code</span> · @s.Building.Name @if (!_selected.IsActive) { <span class="badge text-bg-secondary ms-1">@L["Inactive"]</span> }</div>
                             <div class="small text-body-secondary">@s.Building.SiteName · @s.Floors.Count @L["Floors"] · @s.Rooms.Count @L["Rooms"] · @s.Beds.Count @L["Beds"] · @s.Building.OccupiedBeds @L["Occupied"]</div>
+                            @if (s.Building.Address is { IsEmpty: false }) { <div class="small text-body-secondary mt-1"><i class="bi bi-geo-alt me-1" aria-hidden="true"></i><AddressText Address="s.Building.Address" Small="true" /></div> }
                         </div>
                         <button type="button" class="btn btn-outline-primary" @onclick="() => OpenBuilding(_selected)"><i class="bi bi-pencil me-1" aria-hidden="true"></i>@L["Edit"]</button>
                         <button type="button" class="btn btn-outline-primary" @onclick="() => OpenFloor(null)"><i class="bi bi-layers me-1" aria-hidden="true"></i>@L["NewFloor"]</button>
@@ -149,7 +150,7 @@ else
     </div>
 }
 
-<Modal Open="_open" OpenChanged="v => _open = v" Title="@_title">
+<Modal Open="_open" OpenChanged="v => _open = v" Title="@_title" Size="@(_kind == Kind.Building ? "modal-lg" : "")">
     <ChildContent>
         <EditForm Model="Form" OnValidSubmit="SaveAsync" FormName="estate" id="estate-form">
             <DataAnnotationsValidator />
@@ -167,6 +168,7 @@ else
                         <div class="col-md-6"><label class="form-label" for="f-code">@L["Code"]</label><InputText id="f-code" class="form-control ltr" @bind-Value="Form.Code" disabled="@(!_allBuildings)" /><ValidationMessage For="() => Form.Code" /></div>
                         <div class="col-md-9"><label class="form-label" for="f-name">@L["Name"]</label><InputText id="f-name" class="form-control" @bind-Value="Form.Name" /><ValidationMessage For="() => Form.Name" /></div>
                         <div class="col-md-3 d-flex align-items-end"><div class="form-check form-switch"><InputCheckbox id="f-active" class="form-check-input" @bind-Value="Form.IsActive" /><label class="form-check-label" for="f-active">@L["Active"]</label></div></div>
+                        <div class="col-12"><AddressCard Model="Form.Address" IdPrefix="f-addr" Disabled="_busy" /></div>
                         break;
                     case Kind.Floor:
                         <div class="col-md-4"><label class="form-label" for="f-no">@L["FloorNumber"]</label><InputNumber id="f-no" class="form-control ltr" @bind-Value="Form.Number" /></div>
@@ -283,7 +285,7 @@ else
 
     private void OpenBuilding(EstateBuildingDto? b)
     {
-        Form = new FormModel { SiteId = b?.Building.SiteId ?? _sites.FirstOrDefault()?.Id, Code = b?.Building.Code ?? "", Name = b?.Building.Name ?? "", IsActive = b?.IsActive ?? true };
+        Form = new FormModel { SiteId = b?.Building.SiteId ?? _sites.FirstOrDefault()?.Id, Code = b?.Building.Code ?? "", Name = b?.Building.Name ?? "", IsActive = b?.IsActive ?? true, Address = AddressModel.From(b?.Building.Address) };
         Open(Kind.Building, b is null ? L["NewBuilding"] : L["EditBuilding"], b?.Building.Id);
     }
 
@@ -327,6 +329,7 @@ else
         _error = null;
         if (_kind is Kind.Site or Kind.Building or Kind.Room or Kind.Bed && string.IsNullOrWhiteSpace(Form.Code)) { _error = ValidationText.Required; return; }
         if (_kind is Kind.Site or Kind.Building && string.IsNullOrWhiteSpace(Form.Name)) { _error = ValidationText.Required; return; }
+        if (_kind is Kind.Building && !Form.Address.IsValid) { _error = Form.Address.IsShortAddressValid ? AddressMessages.CoordinatesInvalid : AddressMessages.ShortAddressInvalid; return; }
         _busy = true;
         ApiResult<Unit>? outcome = null;
         string? message = null;
@@ -340,7 +343,7 @@ else
             }
             case Kind.Building:
             {
-                var req = new SaveBuildingRequest(Form.SiteId ?? Guid.Empty, Form.Code.Trim(), Form.Name.Trim(), Form.IsActive);
+                var req = new SaveBuildingRequest(Form.SiteId ?? Guid.Empty, Form.Code.Trim(), Form.Name.Trim(), Form.IsActive, Form.Address.ToDto());
                 var r = _editId is null ? await Api.CreateBuildingAsync(req) : await Api.UpdateBuildingAsync(_editId.Value, req);
                 if (r.Ok && _editId is null) _selectedId = r.Value!.Building.Id;
                 outcome = r.AsUnit(); break;
@@ -438,6 +441,8 @@ else
         public string Name { get; set; } = "";
         public string? City { get; set; }
         public bool IsActive { get; set; } = true;
+        /// <summary>Building only: where it is (AddressCard).</summary>
+        public AddressModel Address { get; set; } = new();
         public int Number { get; set; }
         public RoomType RoomType { get; set; } = RoomType.Standard;
         [Range(1, 50)] public int Capacity { get; set; } = 4;

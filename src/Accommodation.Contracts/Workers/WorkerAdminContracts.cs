@@ -1,3 +1,5 @@
+using Accommodation.Contracts.Common;
+
 namespace Accommodation.Contracts.Workers;
 
 public sealed record EmployerDto(
@@ -10,7 +12,16 @@ public sealed record EmployerDto(
     int ActiveWorkers,
     string? ContactName = null,
     string? ContactPhone = null,
-    string? ContactEmail = null);
+    string? ContactEmail = null,
+    /// <summary>The employer's own address (head office); omitted by older servers.</summary>
+    AddressDto? Address = null,
+    /// <summary>The employer's contact people, the primary one flagged; omitted by older servers.</summary>
+    IReadOnlyList<Accommodation.Contracts.Employers.EmployerContactDto>? Contacts = null)
+{
+    /// <summary>The contact flagged primary; the legacy ContactName/Phone/Email columns mirror it.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public Accommodation.Contracts.Employers.EmployerContactDto? PrimaryContact => Contacts?.FirstOrDefault(c => c.IsPrimary);
+}
 
 /// <summary>Create or update a worker's master data. NationalId is stored as sent; the API masks it on the way out.</summary>
 public sealed record SaveWorkerRequest(

@@ -906,4 +906,32 @@
   <data name="Dataset.Maintenance.Hint" xml:space="preserve"><value>The corrective backlog still open at cutover. Each row becomes a request numbered MR-yyyy-nnnn; a row that repeats an open request for the same room and description is skipped.</value></data>
   <data name="Login.AccountLocked" xml:space="preserve"><value>Too many wrong passwords: the account is locked for a short while. Try again later or ask your administrator to reset the password.</value></data>
   <data name="Login.TooManyAttempts" xml:space="preserve"><value>Too many attempts from this connection. Wait a minute and try again.</value></data>
+  <data name="Address" xml:space="preserve"><value>Address</value></data>
+  <data name="AddressLine" xml:space="preserve"><value>Address (as shown on Google Maps)</value></data>
+  <data name="AddressCardHint" xml:space="preserve"><value>Pick a place from the search, click the map or drag the pin; the address and the coordinates are saved with the record. The Short Address is typed separately.</value></data>
+  <data name="SearchPlace" xml:space="preserve"><value>Search for a place or address</value></data>
+  <data name="ShortAddress" xml:space="preserve"><value>Short Address (National Address)</value></data>
+  <data name="ShortAddressHint" xml:space="preserve"><value>4 letters and 4 digits, e.g. RRRD2929</value></data>
+  <data name="Latitude" xml:space="preserve"><value>Latitude</value></data>
+  <data name="Longitude" xml:space="preserve"><value>Longitude</value></data>
+  <data name="OpenInGoogleMaps" xml:space="preserve"><value>Open in Google Maps</value></data>
+  <data name="ClearLocation" xml:space="preserve"><value>Clear address</value></data>
+  <data name="GoogleMapsNotConfigured" xml:space="preserve"><value>Google Maps is not configured on this server (GoogleMaps:ApiKey). Type the address and the coordinates by hand; the Short Address and the map link still work.</value></data>
+  <data name="MapPinHint" xml:space="preserve"><value>Drag the pin to the exact entrance</value></data>
+  <data name="MapUnavailable" xml:space="preserve"><value>The map could not be loaded; enter the address by hand</value></data>
+  <data name="Contacts" xml:space="preserve"><value>Contacts</value></data>
+  <data name="NewContact" xml:space="preserve"><value>New contact</value></data>
+  <data name="EditContact" xml:space="preserve"><value>Edit contact</value></data>
+  <data name="NoContactsHint" xml:space="preserve"><value>No contacts yet. Add the people the camp deals with at this employer; one of them is the primary contact.</value></data>
+  <data name="JobTitle" xml:space="preserve"><value>Job title</value></data>
+  <data name="Mobile" xml:space="preserve"><value>Mobile</value></data>
+  <data name="Primary" xml:space="preserve"><value>Primary</value></data>
+  <data name="PrimaryContact" xml:space="preserve"><value>Primary contact</value></data>
+  <data name="PrimaryContactHint" xml:space="preserve"><value>One contact is primary: its name, mobile and e-mail are the employer's contact details on reports and in the contract-expiry e-mails. Choosing another clears the previous one.</value></data>
+  <data name="SetAsPrimary" xml:space="preserve"><value>Set as primary contact</value></data>
+  <data name="RemoveContact" xml:space="preserve"><value>Remove contact</value></data>
+  <data name="Done" xml:space="preserve"><value>Done</value></data>
+  <data name="FinishContactFirst" xml:space="preserve"><value>Finish or cancel the contact being edited before saving.</value></data>
+  <data name="OtherContacts" xml:space="preserve"><value>+{0} more</value></data>
+  <data name="Entity.EmployerContact" xml:space="preserve"><value>Employer contact</value></data>
 </root>

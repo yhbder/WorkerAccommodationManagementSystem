@@ -127,6 +127,7 @@ public static class EstateEndpoints
         var site = await db.Sites.FirstOrDefaultAsync(s => s.Id == r.SiteId, ct) ?? throw ApiProblemException.Validation(nameof(r.SiteId), "Site not found.");
         if (await db.Buildings.AnyAsync(b => b.Code == code, ct)) throw ApiProblemException.Conflict("Building code already in use");
         var building = new Building { Id = Guid.NewGuid(), SiteId = site.Id, Code = code, Name = name, IsActive = r.IsActive };
+        AddressValidation.Apply(building.Address, r.Address);
         db.Buildings.Add(building);
         await db.SaveChangesAsync(ct);
         return Results.Created($"/api/buildings/{building.Id}", await EstateBuildingAsync(building.Id, db, ct));
@@ -140,6 +141,7 @@ public static class EstateEndpoints
         if (!await db.Sites.AnyAsync(s => s.Id == r.SiteId, ct)) throw ApiProblemException.Validation(nameof(r.SiteId), "Site not found.");
         if (await db.Buildings.AnyAsync(b => b.Code == code && b.Id != id, ct)) throw ApiProblemException.Conflict("Building code already in use");
         building.SiteId = r.SiteId; building.Code = code; building.Name = name; building.IsActive = r.IsActive;
+        AddressValidation.Apply(building.Address, r.Address);
         await db.SaveChangesAsync(ct);
         return Results.Ok(await EstateBuildingAsync(id, db, ct));
     }

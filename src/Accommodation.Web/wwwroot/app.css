@@ -154,3 +154,8 @@ td.ltr, th.ltr { display: table-cell; }
     .qr-label { break-inside: avoid; }
     .qr-label .card { border: 1px dashed #999; }
 }
+
+/* ---- address card (Components/Shared/AddressCard.razor) -------------------- */
+.address-card legend { font-size: .95rem; }
+.address-search gmp-place-autocomplete { display: block; width: 100%; }
+.address-map { background: var(--bs-tertiary-bg); }

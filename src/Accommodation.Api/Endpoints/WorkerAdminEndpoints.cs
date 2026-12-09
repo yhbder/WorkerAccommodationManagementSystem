@@ -37,9 +37,7 @@ public static class WorkerAdminEndpoints
     }
 
     private static async Task<IResult> EmployersAsync(AppDbContext db, CancellationToken ct) =>
-        Results.Ok(await db.Employers.AsNoTracking().OrderBy(e => e.Name)
-            .Select(e => new EmployerDto(e.Id, e.Code, e.Name, e.ContractedBeds, e.ContractStart, e.ContractEnd, e.Workers.Count(w => w.IsActive), e.ContactName, e.ContactPhone, e.ContactEmail))
-            .ToListAsync(ct));
+        Results.Ok(await db.Employers.AsNoTracking().OrderBy(e => e.Name).ToEmployerDtos().ToListAsync(ct));
 
     private static async Task<IResult> CreateAsync(SaveWorkerRequest request, HttpContext http, AppDbContext db, CancellationToken ct)
     {

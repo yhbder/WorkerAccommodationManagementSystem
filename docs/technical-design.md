@@ -255,8 +255,10 @@ erDiagram
 | Area | Table | Entity file | Notes |
 |---|---|---|---|
 | Accommodation | `Sites`, `Buildings`, `Floors`, `Rooms`, `Beds` | `Entities/Facility.cs` | Unique codes per level; `Rooms.QrToken` unique (printed QR); `Beds.WorkerId` filtered unique index guarantees one bed per worker at the database. Room state is derived from its beds. Maintained through `api/estate` (section 3): a room never holds more beds than its `Capacity`, and a bed or room with an occupant, a reservation or any history cannot be deleted. |
-| Workers and employers | `Employers`, `Workers` | `Entities/Facility.cs` | `Workers.EmployeeNumber` unique. `Workers.NationalIdExpiry` (date, optional), `Category` (`WorkerCategory`) and `Shift` (`WorkShift`) feed the identity-expiry sweep and bed recommendations. `Employers` carries contacts (`ContactName`, `ContactPhone`, `ContactEmail`) and a cached contract summary (`ContractedBeds`, `ContractStart`, `ContractEnd`) refreshed by `ContractService`. |
 | Contracts | `EmployerContracts`, `ContractBuilding` | `Entities/Movements.cs` | Contract number unique; buildings allocation is informational, occupancy is counted per employer estate-wide. |
+| Workers and employers | `Employers`, `Workers` | `Entities/Facility.cs` | `Workers.EmployeeNumber` unique. `Workers.NationalIdExpiry` (date, optional), `Category` (`WorkerCategory`) and `Shift` (`WorkShift`) feed the identity-expiry sweep and bed recommendations. `Employers` carries the legacy contact columns (`ContactName`, `ContactPhone`, `ContactEmail`, kept in step with the primary row of `EmployerContacts`) and a cached contract summary (`ContractedBeds`, `ContractStart`, `ContractEnd`) refreshed by `ContractService`. |
+| Addresses | columns on `Buildings`, `Employers`, `EmployerContacts` | `Entities/Facility.cs` (`Address`, model `Data/AddressModel.cs`) | Owned value object shared by the three tables, mapped to `AddressLine` (Google formatted address, 500), `ShortAddress` (Saudi National Address Short Address, 4 letters + 4 digits, typed by hand and never derived from the map), `Latitude`, `Longitude`, `PlaceId`. Always materialised (required owned type), every field optional. `Infrastructure/AddressValidation.cs` validates and copies it; the audit interceptor folds its changes into the owner's entry as `address.line`, `address.shortAddress`, … |
+| Employer contacts | `EmployerContacts` | `Entities/Facility.cs` (model `Data/AddressModel.cs`) | People at an employer: `FullName`, `JobTitle`, `Mobile` (stored as typed; Saudi mobile or international + form accepted), `Email`, an `Address`, `IsPrimary`. Index on `EmployerId`; filtered unique index `IX_EmployerContacts_EmployerId_Primary` (`WHERE IsPrimary = 1`) guarantees one primary per employer. Cascade-deleted with the employer. Migration `AddAddressesAndEmployerContacts`. |
 | Movements | `Movements`, `SystemSettings` | `Entities/Movements.cs` | Append-only history; a wrong movement is corrected by a new one. `SystemSettings` is one row (approval switches, reservation expiry hours, over-contract policy, contract warning days, identity expiry warning days — `NationalIdExpiryWarningDays`, default 30 — access-control mode). |
 | Maintenance | `MaintenanceRequests`, `MaintenanceEvents`, `Attachments` | `Entities/Maintenance.cs` | Events are the status trail. Attachments are linked by `EntityType`/`EntityId` (requests, inventory lines, worker documents). Worker documents (`EntityType = WorkerDocument`) are written under the private sibling of the attachments root (`AttachmentStorage.PrivateRootFullPath`, `<RootPath>-private`), which the static-file middleware never serves. |
 | Assets | `Assets` | `Entities/Assets.cs` | Unique `Tag`; `UnderMaintenance` set automatically while a request is open. |
@@ -319,8 +321,8 @@ counts) are refused with 409.
 | GET / POST *idem* | `api/estate/sites` | `Inventory.View` / `Inventory.Edit` | Sites with their buildings; create |
 | PUT / DELETE | `api/estate/sites/{id}` | `Inventory.Edit` / `Inventory.Delete` | Update; delete (only when empty) |
 | GET | `api/estate/buildings` | `Inventory.View` | Every building in scope, inactive ones included; optional `siteId` |
-| POST *idem* | `api/estate/buildings` | `Inventory.Edit` | Create a building |
-| PUT / DELETE | `api/estate/buildings/{id}` | `Inventory.Edit` / `Inventory.Delete` | Update; a building with rooms or history is deactivated instead of deleted |
+| POST *idem* | `api/estate/buildings` | `Inventory.Edit` | Create a building; optional `Address` (`AddressDto`: formatted line, Short Address, latitude/longitude, place id) validated by `AddressValidation` (Short Address `^[A-Z]{4}[0-9]{4}$`, coordinates in range and in pairs) |
+| PUT / DELETE | `api/estate/buildings/{id}` | `Inventory.Edit` / `Inventory.Delete` | Update (an omitted `Address` keeps the stored one, an empty one clears it); a building with rooms or history is deactivated instead of deleted |
 | POST *idem* | `api/estate/buildings/{id}/floors` | `Inventory.Edit` | Add a floor |
 | PUT / DELETE | `api/estate/floors/{id}` | `Inventory.Edit` / `Inventory.Delete` | Update / delete a floor |
 | POST *idem* | `api/estate/buildings/{id}/rooms` | `Inventory.Edit` | Add a room (number, type, capacity, floor) |
@@ -334,8 +336,8 @@ counts) are refused with 409.
 
 | Method | Route | Permission | Purpose |
 |---|---|---|---|
-| GET | `api/employers` | `Workers.View` | Employers with contracted beds, head count and contact person |
-| POST *idem* / PUT | `api/employers`, `api/employers/{id}` | `Contracts.Edit` | Create / update an employer (code, name, `ContactName`, `ContactPhone`, `ContactEmail`) |
+| GET | `api/employers` | `Workers.View` | Employers with contracted beds, head count, the legacy contact person, `Address` and `Contacts` (primary first; `EmployerDto.PrimaryContact`) |
+| POST *idem* / PUT | `api/employers`, `api/employers/{id}` | `Contracts.Edit` | Create / update an employer: code, name, `Address`, and `Contacts` (`SaveEmployerContactRequest`: `Id` null for a new one, full name required, job title, mobile, e-mail, `Address`, `IsPrimary`). `Contacts` null leaves them unchanged; a list is reconciled by id (update / add / remove the rest); at most one `IsPrimary` (400 otherwise), none flagged makes the first listed primary; a change of primary is saved in two steps so the filtered unique index is never violated. The legacy `ContactName`/`ContactPhone`/`ContactEmail` mirror the primary contact when there is one (the three request values are then ignored, so reports and the contract-expiry e-mails keep working), otherwise they are stored as sent |
 | POST *idem* | `api/workers` | `Workers.Edit` | Create a worker (no bed yet); employee number must be unique; `Category`, `Shift`, `NationalIdExpiry` optional |
 | PUT | `api/workers/{id}` | `Workers.Edit` | Update master data |
 | POST *idem* | `api/workers/{id}/bed` | `Workers.Edit` | Assign or release a bed (recorded as a movement) |
@@ -471,14 +473,25 @@ assignment, assets, open maintenance requests. See section 8.
 
 Navigation: `Components/Layout/NavMenu.razor` (each entry wrapped in `AuthorizeView Policy="Feature.View"`).
 
+Address and contacts: `Components/Shared/AddressCard.razor` (bound to `Helpers/AddressModel.cs`) renders a Google Places
+search box and a map with a draggable pin through `wwwroot/js/address-map.js` (loads the Maps JavaScript API once with
+the key from `GoogleMaps:ApiKey`, `Services/Ui/GoogleMapsOptions.cs`; without a key the card says so and the fields
+are typed by hand), plus the Short Address, latitude and longitude fields and the "Open in Google Maps" link
+(`https://www.google.com/maps/search/?api=1&query=lat,lng`). `Components/Shared/ContactCard.razor` (bound to
+`Helpers/ContactModel`) edits one employer contact (full name required, job title, mobile with the Saudi pattern,
+e-mail, Primary switch, nested AddressCard); `EmployerEditor.razor` keeps the contacts in memory, lets one be primary
+(choosing another clears the rest) and saves them with the employer in one request. `Components/Shared/AddressText.razor`
+is the read-only rendering (line, Short Address badge, maps link). The audit log labels the new entity through the
+`Entity.EmployerContact` resource key.
+
 | Route | Page file | Permission | Content |
 |---|---|---|---|
 | `/login`, `/forgot-password`, `/reset-password` | `Account/Login.razor`, `Account/ForgotPassword.razor`, `Account/ResetPassword.razor` | anonymous | Sign-in with the e-mailed MFA code (`LoginLayout`); request a reset link; set a new password from the link's token |
 | `/` | `Home.razor` | signed in | Dashboard: 12 indicators, per-building occupancy; site, building and employer selectors |
 | `/profile`, `/notifications` | `Account/Profile.razor`, `Account/Notifications.razor` | signed in | Profile and e-mail switch; inbox (bell in `Shared/NotificationBell.razor`) |
 | `/inventory` | `Inventory/Buildings.razor` | `Inventory.View` | Buildings with bed counts |
-| `/inventory/estate` | `Inventory/Estate.razor` | `Inventory.Edit` | Estate setup: sites, buildings, floors, rooms (type, capacity) and beds; bulk bed creation; deactivate / delete with the history guards |
-| `/inventory/{id}` | `Inventory/BuildingDetail.razor` | `Inventory.View` | Colour-coded bed map (five states), inventory counts list |
+| `/inventory/estate` | `Inventory/Estate.razor` | `Inventory.Edit` | Estate setup: sites, buildings, floors, rooms (type, capacity) and beds; the building editor carries `Shared/AddressCard.razor` (Places search, draggable pin, Short Address, coordinates); bulk bed creation; deactivate / delete with the history guards |
+| `/inventory/{id}` | `Inventory/BuildingDetail.razor` | `Inventory.View` | Colour-coded bed map (five states), address card with Short Address and "Open in Google Maps" (`Shared/AddressText.razor`), inventory counts list |
 | `/inventory/{id}/qr-labels` | `Inventory/QrLabels.razor` | `Inventory.View` | Printable room QR labels |
 | `/inventory/reports/{id}` | `Inventory/InventoryReportDetail.razor` | `Inventory.View` (resolve needs `Inventory.Edit`) | Count detail, per-line Confirm / Dismiss / Raise maintenance |
 | `/maintenance`, `/maintenance/{id}`, `/maintenance/new` | `Maintenance/MaintenanceList.razor`, `MaintenanceDetail.razor`, `NewMaintenance.razor` | `Maintenance.View` / `Maintenance.Edit` (new) | Corrective requests, status workflow, photos, technician assignment |
@@ -488,7 +501,7 @@ Navigation: `Components/Layout/NavMenu.razor` (each entry wrapped in `AuthorizeV
 | `/workers` | `Workers/Workers.razor` (+ `WorkerEditor.razor`, `WorkerHistory.razor`, `WorkerDocuments.razor` dialogs) | `Workers.View` (documents need `Workers.ViewSensitive`, upload `Workers.Edit`) | Master data incl. category, shift and ID expiry; lookup by name, number, ID digits or bed code; bed assignment via `Shared/BedSelector.razor` (recommended beds listed first); accommodation history; identity documents |
 | `/workers/import` | `Workers/WorkerImport.razor` (hosts `Shared/ImportPanel.razor`) | `Workers.Edit` | Excel worker import with dry run |
 | `/movements` | `Movements/Movements.razor` (+ `MovementDialog.razor`, `BulkMovementDialog.razor`, `MovementDetail.razor`) | `Movements.View` | Approval queue, requests, bulk check-in/transfer, detail |
-| `/contracts` | `Contracts/Contracts.razor` (+ `ContractEditor.razor`, `EmployerEditor.razor`) | `Contracts.View` | Employers with contact person, contracts, expiring contracts with affected workers |
+| `/contracts` | `Contracts/Contracts.razor` (+ `ContractEditor.razor`, `EmployerEditor.razor`) | `Contracts.View` | Employers with contact person (primary contact with badge, maps link), contracts, expiring contracts with affected workers |
 | `/access-control`, `/access-control/groups` | `AccessControl/AccessCommands.razor`, `AccessGroups.razor` | `AccessControl.View` | Command log with retry / complete / cancel; door groups |
 | `/reports` | `Reports/Reports.razor` (+ `ReportParameterFields.razor`, `ReportSchedules.razor`, `ReportScheduleEditor.razor`) | `Reports.View` | Run PDF/XLSX/CSV; scheduled deliveries |
 | `/admin/users`, `/admin/users/new`, `/admin/users/{id}` | `Admin/Users.razor`, `Admin/UserEdit.razor` | `Users.View` | Users, roles, building access, suspension, validity, per-user audit |

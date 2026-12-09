@@ -906,4 +906,32 @@
   <data name="Dataset.Maintenance.Hint" xml:space="preserve"><value>طلبات الصيانة التصحيحية المفتوحة عند الانتقال. يصبح كل صف طلباً برقم MR-yyyy-nnnn؛ ويُتخطى الصف الذي يكرر طلباً مفتوحاً لنفس الغرفة والوصف.</value></data>
   <data name="Login.AccountLocked" xml:space="preserve"><value>كلمات مرور خاطئة كثيرة: الحساب مقفل لفترة قصيرة. حاول لاحقاً أو اطلب من المسؤول إعادة تعيين كلمة المرور.</value></data>
   <data name="Login.TooManyAttempts" xml:space="preserve"><value>محاولات كثيرة من هذا الاتصال. انتظر دقيقة ثم حاول مجدداً.</value></data>
+  <data name="Address" xml:space="preserve"><value>العنوان</value></data>
+  <data name="AddressLine" xml:space="preserve"><value>العنوان (كما يظهر في خرائط Google)</value></data>
+  <data name="AddressCardHint" xml:space="preserve"><value>اختر مكانًا من البحث أو انقر على الخريطة أو اسحب الدبوس؛ يُحفظ العنوان والإحداثيات مع السجل. يُكتب العنوان المختصر على حدة.</value></data>
+  <data name="SearchPlace" xml:space="preserve"><value>ابحث عن مكان أو عنوان</value></data>
+  <data name="ShortAddress" xml:space="preserve"><value>العنوان المختصر (العنوان الوطني)</value></data>
+  <data name="ShortAddressHint" xml:space="preserve"><value>4 أحرف و4 أرقام، مثل RRRD2929</value></data>
+  <data name="Latitude" xml:space="preserve"><value>خط العرض</value></data>
+  <data name="Longitude" xml:space="preserve"><value>خط الطول</value></data>
+  <data name="OpenInGoogleMaps" xml:space="preserve"><value>فتح في خرائط Google</value></data>
+  <data name="ClearLocation" xml:space="preserve"><value>مسح العنوان</value></data>
+  <data name="GoogleMapsNotConfigured" xml:space="preserve"><value>خرائط Google غير مُفعّلة على هذا الخادم (GoogleMaps:ApiKey). اكتب العنوان والإحداثيات يدويًا؛ يعمل العنوان المختصر ورابط الخريطة كالمعتاد.</value></data>
+  <data name="MapPinHint" xml:space="preserve"><value>اسحب الدبوس إلى المدخل بالضبط</value></data>
+  <data name="MapUnavailable" xml:space="preserve"><value>تعذر تحميل الخريطة؛ أدخل العنوان يدويًا</value></data>
+  <data name="Contacts" xml:space="preserve"><value>جهات الاتصال</value></data>
+  <data name="NewContact" xml:space="preserve"><value>جهة اتصال جديدة</value></data>
+  <data name="EditContact" xml:space="preserve"><value>تعديل جهة الاتصال</value></data>
+  <data name="NoContactsHint" xml:space="preserve"><value>لا توجد جهات اتصال بعد. أضف الأشخاص الذين يتعامل معهم السكن لدى هذا صاحب العمل؛ أحدهم جهة الاتصال الرئيسية.</value></data>
+  <data name="JobTitle" xml:space="preserve"><value>المسمى الوظيفي</value></data>
+  <data name="Mobile" xml:space="preserve"><value>الجوال</value></data>
+  <data name="Primary" xml:space="preserve"><value>رئيسي</value></data>
+  <data name="PrimaryContact" xml:space="preserve"><value>جهة الاتصال الرئيسية</value></data>
+  <data name="PrimaryContactHint" xml:space="preserve"><value>جهة اتصال واحدة رئيسية: اسمها وجوالها وبريدها هي بيانات التواصل مع صاحب العمل في التقارير ورسائل انتهاء العقود. اختيار أخرى يلغي السابقة.</value></data>
+  <data name="SetAsPrimary" xml:space="preserve"><value>تعيين كجهة اتصال رئيسية</value></data>
+  <data name="RemoveContact" xml:space="preserve"><value>إزالة جهة الاتصال</value></data>
+  <data name="Done" xml:space="preserve"><value>تم</value></data>
+  <data name="FinishContactFirst" xml:space="preserve"><value>أكمل جهة الاتصال الجاري تعديلها أو ألغِها قبل الحفظ.</value></data>
+  <data name="OtherContacts" xml:space="preserve"><value>+{0} أخرى</value></data>
+  <data name="Entity.EmployerContact" xml:space="preserve"><value>جهة اتصال صاحب العمل</value></data>
 </root>

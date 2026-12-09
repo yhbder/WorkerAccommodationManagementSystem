@@ -16,7 +16,7 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261208093801_AddClientLogs";
+    public override string LastMigrationId => "20261208210102_AddAddressesAndEmployerContacts";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -724,6 +724,59 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                     .IsUnique();
 
                 b.ToTable("Employers");
+            });
+
+        modelBuilder.Entity("Accommodation.Api.Data.Entities.EmployerContact", b =>
+            {
+                b.Property<Guid>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uniqueidentifier");
+
+                b.Property<Guid?>("CreatedByUserId")
+                    .HasColumnType("uniqueidentifier");
+
+                b.Property<DateTime>("CreatedOnUtc")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("datetime2")
+                    .HasDefaultValueSql("SYSUTCDATETIME()");
+
+                b.Property<string>("Email")
+                    .HasMaxLength(200)
+                    .HasColumnType("nvarchar(200)");
+
+                b.Property<Guid>("EmployerId")
+                    .HasColumnType("uniqueidentifier");
+
+                b.Property<string>("FullName")
+                    .IsRequired()
+                    .HasMaxLength(200)
+                    .HasColumnType("nvarchar(200)");
+
+                b.Property<bool>("IsPrimary")
+                    .HasColumnType("bit");
+
+                b.Property<string>("JobTitle")
+                    .HasMaxLength(100)
+                    .HasColumnType("nvarchar(100)");
+
+                b.Property<string>("Mobile")
+                    .HasMaxLength(30)
+                    .HasColumnType("nvarchar(30)");
+
+                b.Property<Guid?>("ModifiedByUserId")
+                    .HasColumnType("uniqueidentifier");
+
+                b.Property<DateTime?>("ModifiedOnUtc")
+                    .HasColumnType("datetime2");
+
+                b.HasKey("Id");
+
+                b.HasIndex("EmployerId")
+                    .IsUnique()
+                    .HasDatabaseName("IX_EmployerContacts_EmployerId_Primary")
+                    .HasFilter("[IsPrimary] = 1");
+
+                b.ToTable("EmployerContacts");
             });
 
         modelBuilder.Entity("Accommodation.Api.Data.Entities.EmployerContract", b =>
@@ -2198,6 +2251,45 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                     .OnDelete(DeleteBehavior.Cascade)
                     .IsRequired();
 
+                b.OwnsOne("Accommodation.Api.Data.Entities.Address", "Address", b1 =>
+                    {
+                        b1.Property<Guid>("BuildingId")
+                            .HasColumnType("uniqueidentifier");
+
+                        b1.Property<double?>("Latitude")
+                            .HasColumnType("float")
+                            .HasColumnName("Latitude");
+
+                        b1.Property<string>("Line")
+                            .HasMaxLength(500)
+                            .HasColumnType("nvarchar(500)")
+                            .HasColumnName("AddressLine");
+
+                        b1.Property<double?>("Longitude")
+                            .HasColumnType("float")
+                            .HasColumnName("Longitude");
+
+                        b1.Property<string>("PlaceId")
+                            .HasMaxLength(200)
+                            .HasColumnType("nvarchar(200)")
+                            .HasColumnName("PlaceId");
+
+                        b1.Property<string>("ShortAddress")
+                            .HasMaxLength(8)
+                            .HasColumnType("nvarchar(8)")
+                            .HasColumnName("ShortAddress");
+
+                        b1.HasKey("BuildingId");
+
+                        b1.ToTable("Buildings");
+
+                        b1.WithOwner()
+                            .HasForeignKey("BuildingId");
+                    });
+
+                b.Navigation("Address")
+                    .IsRequired();
+
                 b.Navigation("Site");
             });
 
@@ -2218,6 +2310,98 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                 b.Navigation("Building");
 
                 b.Navigation("Contract");
+            });
+
+        modelBuilder.Entity("Accommodation.Api.Data.Entities.Employer", b =>
+            {
+                b.OwnsOne("Accommodation.Api.Data.Entities.Address", "Address", b1 =>
+                    {
+                        b1.Property<Guid>("EmployerId")
+                            .HasColumnType("uniqueidentifier");
+
+                        b1.Property<double?>("Latitude")
+                            .HasColumnType("float")
+                            .HasColumnName("Latitude");
+
+                        b1.Property<string>("Line")
+                            .HasMaxLength(500)
+                            .HasColumnType("nvarchar(500)")
+                            .HasColumnName("AddressLine");
+
+                        b1.Property<double?>("Longitude")
+                            .HasColumnType("float")
+                            .HasColumnName("Longitude");
+
+                        b1.Property<string>("PlaceId")
+                            .HasMaxLength(200)
+                            .HasColumnType("nvarchar(200)")
+                            .HasColumnName("PlaceId");
+
+                        b1.Property<string>("ShortAddress")
+                            .HasMaxLength(8)
+                            .HasColumnType("nvarchar(8)")
+                            .HasColumnName("ShortAddress");
+
+                        b1.HasKey("EmployerId");
+
+                        b1.ToTable("Employers");
+
+                        b1.WithOwner()
+                            .HasForeignKey("EmployerId");
+                    });
+
+                b.Navigation("Address")
+                    .IsRequired();
+            });
+
+        modelBuilder.Entity("Accommodation.Api.Data.Entities.EmployerContact", b =>
+            {
+                b.HasOne("Accommodation.Api.Data.Entities.Employer", "Employer")
+                    .WithMany("Contacts")
+                    .HasForeignKey("EmployerId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+
+                b.OwnsOne("Accommodation.Api.Data.Entities.Address", "Address", b1 =>
+                    {
+                        b1.Property<Guid>("EmployerContactId")
+                            .HasColumnType("uniqueidentifier");
+
+                        b1.Property<double?>("Latitude")
+                            .HasColumnType("float")
+                            .HasColumnName("Latitude");
+
+                        b1.Property<string>("Line")
+                            .HasMaxLength(500)
+                            .HasColumnType("nvarchar(500)")
+                            .HasColumnName("AddressLine");
+
+                        b1.Property<double?>("Longitude")
+                            .HasColumnType("float")
+                            .HasColumnName("Longitude");
+
+                        b1.Property<string>("PlaceId")
+                            .HasMaxLength(200)
+                            .HasColumnType("nvarchar(200)")
+                            .HasColumnName("PlaceId");
+
+                        b1.Property<string>("ShortAddress")
+                            .HasMaxLength(8)
+                            .HasColumnType("nvarchar(8)")
+                            .HasColumnName("ShortAddress");
+
+                        b1.HasKey("EmployerContactId");
+
+                        b1.ToTable("EmployerContacts");
+
+                        b1.WithOwner()
+                            .HasForeignKey("EmployerContactId");
+                    });
+
+                b.Navigation("Address")
+                    .IsRequired();
+
+                b.Navigation("Employer");
             });
 
         modelBuilder.Entity("Accommodation.Api.Data.Entities.EmployerContract", b =>
@@ -2546,12 +2730,15 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
 
         modelBuilder.Entity("Accommodation.Api.Data.Entities.Employer", b =>
             {
+                b.Navigation("Contacts");
+
                 b.Navigation("Workers");
             });
 
         modelBuilder.Entity("Accommodation.Api.Data.Entities.EmployerContract", b =>
             {
                 b.Navigation("Buildings");
+
             });
 
         modelBuilder.Entity("Accommodation.Api.Data.Entities.Floor", b =>

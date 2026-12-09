@@ -19,6 +19,8 @@ public sealed class Building : AuditableEntity
     public string Code { get; set; } = "";
     public string Name { get; set; } = "";
     public bool IsActive { get; set; } = true;
+    /// <summary>Where the building is; owned, always present (fields null until the office records it).</summary>
+    public Address Address { get; set; } = new();
     public List<Floor> Floors { get; set; } = [];
     public List<Room> Rooms { get; set; } = [];
 }
@@ -74,10 +76,50 @@ public sealed class Employer : AuditableEntity
     public int ContractedBeds { get; set; }
     public DateOnly? ContractStart { get; set; }
     public DateOnly? ContractEnd { get; set; }
+    /// <summary>Legacy contact columns, kept for reports and the contract-expiry e-mails; mirror the primary <see cref="Contacts"/> entry when there is one.</summary>
     public string? ContactName { get; set; }
     public string? ContactPhone { get; set; }
     public string? ContactEmail { get; set; }
+    /// <summary>The employer's own (head office) address.</summary>
+    public Address Address { get; set; } = new();
+    public List<EmployerContact> Contacts { get; set; } = [];
     public List<Worker> Workers { get; set; } = [];
+}
+
+/// <summary>
+/// A person at an employer. Exactly one contact per employer is primary (a filtered unique index guarantees it);
+/// the employer's legacy ContactName/Phone/Email follow the primary contact.
+/// </summary>
+public sealed class EmployerContact : AuditableEntity
+{
+    public Guid Id { get; set; }
+    public Guid EmployerId { get; set; }
+    public Employer Employer { get; set; } = null!;
+    public string FullName { get; set; } = "";
+    public string? JobTitle { get; set; }
+    /// <summary>Stored as typed (Saudi mobile or international + form accepted).</summary>
+    public string? Mobile { get; set; }
+    public string? Email { get; set; }
+    public Address Address { get; set; } = new();
+    public bool IsPrimary { get; set; }
+}
+
+/// <summary>
+/// Owned value object shared by buildings, employers and employer contacts: the address as Google Maps displays it,
+/// the pin coordinates, the Google place id, and the Saudi National Address Short Address, which is typed by hand and
+/// never derived from the map. Columns: AddressLine, ShortAddress, Latitude, Longitude, PlaceId.
+/// </summary>
+public sealed class Address
+{
+    /// <summary>Google's formatted address, or whatever the office typed when Maps is not configured.</summary>
+    public string? Line { get; set; }
+    /// <summary>4 letters + 4 digits, upper case (e.g. RRRD2929).</summary>
+    public string? ShortAddress { get; set; }
+    public double? Latitude { get; set; }
+    public double? Longitude { get; set; }
+    public string? PlaceId { get; set; }
+
+    public bool IsEmpty => Line is null && ShortAddress is null && Latitude is null && Longitude is null && PlaceId is null;
 }
 
 public sealed class Worker : AuditableEntity

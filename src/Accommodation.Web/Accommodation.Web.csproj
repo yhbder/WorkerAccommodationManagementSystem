@@ -9,6 +9,8 @@
     <!-- English + Arabic satellite assemblies; Arabic/Hijri formatting needs full globalization -->
     <SatelliteResourceLanguages>en;ar</SatelliteResourceLanguages>
     <InvariantGlobalization>false</InvariantGlobalization>
+    <!-- Development-only settings such as GoogleMaps:ApiKey (never in the repo) -->
+    <UserSecretsId>accommodation-web-dev</UserSecretsId>
   </PropertyGroup>
 
   <ItemGroup>

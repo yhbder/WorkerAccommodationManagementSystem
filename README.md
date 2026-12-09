@@ -248,6 +248,16 @@ The app listens on `https://localhost:7301` and calls the API at `Api:BaseUrl`
 `Microsoft.Web.LibraryManager.Build` package on build (not committed). Sign in with a seeded account;
 administrators get the MFA step (any 6-digit code in this phase).
 
+**Google Maps (optional).** The address card on the Building and Employer forms loads the Maps JavaScript
+API with a browser key from `GoogleMaps:ApiKey`. The repo keeps the key empty; for development put it in the
+web project's user secrets (id `accommodation-web-dev`), on a server set `GoogleMaps__ApiKey`. Enable the
+Maps JavaScript API, Places API and Geocoding API on the key and restrict it to the office app's HTTP
+referrers. Without a key the card says so and the address, Short Address and coordinates are typed by hand.
+
+```bash
+dotnet user-secrets set GoogleMaps:ApiKey "<browser key>" --project src/Accommodation.Web
+```
+
 ### How sign-in works
 
 The login page is interactive and posts to `api/auth/login` / `api/auth/mfa`. The returned access and
@@ -313,6 +323,7 @@ edit the host names and paths. Set `ASPNETCORE_ENVIRONMENT=Production` on both s
 | API | `Database__MigrateOnStartup` | `true` (default) applies pending migrations at startup. Set `false` when several API instances start together or schema changes ship separately (`dotnet ef migrations script`); the API then refuses to start while migrations are pending. |
 | Web | `Api__BaseUrl` | The API's public HTTPS address with a trailing slash. Server to server; the browser never calls the API. |
 | Web | `DataProtection__KeysPath` | Folder for the data-protection key ring that protects the auth cookie. Required when more than one web node runs; otherwise cookies from one node are invalid on another. Restrict the folder to the app's account. |
+| Web | `GoogleMaps__ApiKey` | Optional. Google Maps browser key for the address card (Places search, map pin) on the Building and Employer forms; restricted to the site's referrers. Empty: the card works with manual entry. |
 | Both | `ASPNETCORE_FORWARDEDHEADERS_ENABLED=true` | Only when a reverse proxy (Nginx, YARP, a load balancer) terminates TLS in front of Kestrel. Restores the client IP recorded in the audit trail and the HTTPS scheme. IIS in-process hosting does not need it. |
 | Both | `AllowedHosts` | Host names the site answers to; set in `appsettings.Production.json`. |
 

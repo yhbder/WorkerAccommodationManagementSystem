@@ -15,7 +15,9 @@ public sealed record BuildingDto(
     int OccupiedBeds,
     int AvailableBeds,
     int BedsUnderMaintenance,
-    int OutOfServiceBeds);
+    int OutOfServiceBeds,
+    /// <summary>Where the building is (Google formatted address, Short Address, pin); omitted by older servers.</summary>
+    AddressDto? Address = null);
 
 public sealed record FloorDto(Guid Id, Guid BuildingId, int Number, string Name, int TotalRooms, int TotalBeds, int OccupiedBeds);
 

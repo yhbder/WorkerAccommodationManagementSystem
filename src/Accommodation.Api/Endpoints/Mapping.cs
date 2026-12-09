@@ -2,6 +2,7 @@ using Accommodation.Api.Data.Entities;
 using Accommodation.Api.Infrastructure;
 using Accommodation.Contracts;
 using Accommodation.Contracts.Common;
+using Accommodation.Contracts.Employers;
 using Accommodation.Contracts.Inventory;
 using Accommodation.Contracts.Maintenance;
 using Accommodation.Contracts.Workers;
@@ -19,7 +20,18 @@ public static class Mapping
             b.Rooms.SelectMany(r => r.Beds).Count(x => x.Status == BedStatus.Occupied),
             b.Rooms.SelectMany(r => r.Beds).Count(x => x.Status == BedStatus.Available),
             b.Rooms.SelectMany(r => r.Beds).Count(x => x.Status == BedStatus.UnderMaintenance),
-            b.Rooms.SelectMany(r => r.Beds).Count(x => x.Status == BedStatus.OutOfService)));
+            b.Rooms.SelectMany(r => r.Beds).Count(x => x.Status == BedStatus.OutOfService),
+            new AddressDto(b.Address.Line, b.Address.ShortAddress, b.Address.Latitude, b.Address.Longitude, b.Address.PlaceId)));
+
+    /// <summary>An employer with its contract summary, head count, address and contacts (primary first), translated by EF.</summary>
+    public static IQueryable<EmployerDto> ToEmployerDtos(this IQueryable<Employer> employers) =>
+        employers.Select(e => new EmployerDto(e.Id, e.Code, e.Name, e.ContractedBeds, e.ContractStart, e.ContractEnd, e.Workers.Count(w => w.IsActive),
+            e.ContactName, e.ContactPhone, e.ContactEmail,
+            new AddressDto(e.Address.Line, e.Address.ShortAddress, e.Address.Latitude, e.Address.Longitude, e.Address.PlaceId),
+            e.Contacts.OrderByDescending(c => c.IsPrimary).ThenBy(c => c.FullName)
+                .Select(c => new EmployerContactDto(c.Id, c.FullName, c.JobTitle, c.Mobile, c.Email,
+                    new AddressDto(c.Address.Line, c.Address.ShortAddress, c.Address.Latitude, c.Address.Longitude, c.Address.PlaceId), c.IsPrimary))
+                .ToList()));
 
     /// <summary>Room state derived from its beds (the room has no state of its own).</summary>
     public static BedStatus RoomStatus(IReadOnlyCollection<Bed> beds)

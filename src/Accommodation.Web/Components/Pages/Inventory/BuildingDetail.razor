@@ -28,6 +28,18 @@ else if (!_result.Ok)
 else
 {
     var s = _snapshot!;
+    @if (s.Building.Address is { IsEmpty: false } address)
+    {
+        <div class="card mb-3">
+            <div class="card-body py-2 d-flex flex-wrap align-items-center gap-2">
+                <span class="kpi-icon bg-primary-subtle text-primary"><i class="bi bi-geo-alt" aria-hidden="true"></i></span>
+                <div class="flex-grow-1 min-w-0">
+                    <div class="small text-body-secondary">@L["Address"]</div>
+                    <AddressText Address="address" />
+                </div>
+            </div>
+        </div>
+    }
     <div class="row g-3 mb-3">
         @foreach (var status in Enum.GetValues<BedStatus>())
         {

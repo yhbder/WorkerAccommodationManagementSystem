@@ -54,7 +54,40 @@ public sealed record SaveContractRequest(
     string? Notes,
     bool IsActive);
 
-public sealed record SaveEmployerRequest(string Code, string Name, string? ContactName = null, string? ContactPhone = null, string? ContactEmail = null);
+/// <summary>One person at an employer. Exactly one contact per employer is primary; the API clears the previous primary when another is chosen.</summary>
+public sealed record EmployerContactDto(
+    Guid Id,
+    string FullName,
+    string? JobTitle,
+    string? Mobile,
+    string? Email,
+    AddressDto Address,
+    bool IsPrimary);
+
+/// <summary>A contact as the editor sends it: Id null for a new one; a contact missing from the list is removed.</summary>
+public sealed record SaveEmployerContactRequest(
+    Guid? Id,
+    string FullName,
+    string? JobTitle = null,
+    string? Mobile = null,
+    string? Email = null,
+    AddressDto? Address = null,
+    bool IsPrimary = false);
+
+/// <summary>
+/// Creates or updates an employer. <see cref="Address"/> null leaves the stored address unchanged (an empty address clears it).
+/// <see cref="Contacts"/> null leaves the contacts unchanged; a list replaces them (match by Id, add the ones without, remove
+/// the rest). When the employer has contacts, the legacy ContactName/ContactPhone/ContactEmail columns follow the primary
+/// contact and the three values sent here are ignored; without contacts they are stored as sent.
+/// </summary>
+public sealed record SaveEmployerRequest(
+    string Code,
+    string Name,
+    string? ContactName = null,
+    string? ContactPhone = null,
+    string? ContactEmail = null,
+    AddressDto? Address = null,
+    IReadOnlyList<SaveEmployerContactRequest>? Contacts = null);
 
 public sealed class ContractFilter
 {

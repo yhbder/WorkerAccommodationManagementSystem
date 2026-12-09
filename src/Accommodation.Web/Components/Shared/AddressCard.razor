@@ -1,0 +1,140 @@
+@using Microsoft.Extensions.Options
+@implements IAsyncDisposable
+@inject IJSRuntime JS
+@inject IOptions<GoogleMapsOptions> Maps
+@inject IStringLocalizer<SharedResource> L
+
+@*
+    Reusable address block for buildings, employers and employer contacts. With a Google Maps key configured it shows a
+    Places search box and a map with a draggable pin; picking a place or dragging the pin fills the formatted address,
+    the coordinates and the place id. Without a key it says so and the fields are typed by hand. The Saudi National
+    Address Short Address is its own field, validated as 4 letters + 4 digits and never overwritten by the map.
+    The owner keeps the AddressModel and sends Model.ToDto() with its save request.
+*@
+<fieldset class="address-card border rounded p-3" disabled="@Disabled">
+    <legend class="float-none w-auto fs-6 fw-semibold px-2 mb-2"><i class="bi bi-geo-alt me-1" aria-hidden="true"></i>@(Title ?? L["Address"])</legend>
+
+    @if (Maps.Value.IsConfigured)
+    {
+        <div class="mb-2">
+            <label class="form-label small" for="@($"{IdPrefix}-search-input")">@L["SearchPlace"]</label>
+            <div id="@($"{IdPrefix}-search")" class="address-search" dir="auto"></div>
+            <div class="form-text">@L["AddressCardHint"]</div>
+        </div>
+        <div id="@($"{IdPrefix}-map")" class="address-map rounded border mb-2" style="height: 260px;" role="application" aria-label="@L["MapPinHint"]"></div>
+        @if (_mapError is not null) { <div class="alert alert-warning py-2 small">@_mapError</div> }
+    }
+    else
+    {
+        <div class="alert alert-info py-2 small mb-3"><i class="bi bi-info-circle me-1" aria-hidden="true"></i>@L["GoogleMapsNotConfigured"]</div>
+    }
+
+    <div class="row g-2">
+        <div class="col-12">
+            <label class="form-label small" for="@($"{IdPrefix}-line")">@L["AddressLine"] <span class="text-body-secondary">(@L["Optional"])</span></label>
+            <textarea id="@($"{IdPrefix}-line")" class="form-control @(Model.IsLineValid ? "" : "is-invalid")" rows="2" dir="auto" maxlength="500" @bind="Model.Line" @bind:after="NotifyAsync"></textarea>
+        </div>
+        <div class="col-md-4">
+            <label class="form-label small" for="@($"{IdPrefix}-short")">@L["ShortAddress"] <span class="text-body-secondary">(@L["Optional"])</span></label>
+            <input id="@($"{IdPrefix}-short")" class="form-control ltr text-uppercase @(Model.IsShortAddressValid ? "" : "is-invalid")" maxlength="8" placeholder="RRRD2929" autocomplete="off"
+                   @bind="Model.ShortAddress" @bind:after="NotifyAsync" />
+            @if (!Model.IsShortAddressValid) { <div class="invalid-feedback">@AddressMessages.ShortAddressInvalid</div> }
+            else { <div class="form-text">@L["ShortAddressHint"]</div> }
+        </div>
+        <div class="col-md-4">
+            <label class="form-label small" for="@($"{IdPrefix}-lat")">@L["Latitude"]</label>
+            <input id="@($"{IdPrefix}-lat")" type="number" step="any" min="-90" max="90" class="form-control ltr @(Model.AreCoordinatesValid ? "" : "is-invalid")" @bind="Model.Latitude" @bind:culture="CultureInfo.InvariantCulture" @bind:after="CoordinatesTypedAsync" />
+        </div>
+        <div class="col-md-4">
+            <label class="form-label small" for="@($"{IdPrefix}-lng")">@L["Longitude"]</label>
+            <input id="@($"{IdPrefix}-lng")" type="number" step="any" min="-180" max="180" class="form-control ltr @(Model.AreCoordinatesValid ? "" : "is-invalid")" @bind="Model.Longitude" @bind:culture="CultureInfo.InvariantCulture" @bind:after="CoordinatesTypedAsync" />
+            @if (!Model.AreCoordinatesValid) { <div class="invalid-feedback d-block">@AddressMessages.CoordinatesInvalid</div> }
+        </div>
+        <div class="col-12 d-flex flex-wrap align-items-center gap-2">
+            @if (Model.MapsUrl is { } url)
+            {
+                <a class="btn btn-sm btn-outline-secondary" href="@url" target="_blank" rel="noopener"><i class="bi bi-box-arrow-up-right me-1" aria-hidden="true"></i>@L["OpenInGoogleMaps"]</a>
+            }
+            @if (!Model.IsEmpty)
+            {
+                <button type="button" class="btn btn-sm btn-link text-danger" @onclick="ClearAsync" disabled="@Disabled">@L["ClearLocation"]</button>
+            }
+            @if (!string.IsNullOrEmpty(Model.PlaceId)) { <span class="small text-body-secondary ltr text-truncate" title="Google place id">@Model.PlaceId</span> }
+        </div>
+    </div>
+</fieldset>
+
+@code {
+    /// <summary>The address being edited; owned by the parent form.</summary>
+    [Parameter, EditorRequired] public AddressModel Model { get; set; } = new();
+    /// <summary>Prefix for element ids, unique within the page (two cards can be open at once).</summary>
+    [Parameter] public string IdPrefix { get; set; } = $"addr-{Guid.NewGuid():N}";
+    [Parameter] public string? Title { get; set; }
+    [Parameter] public bool Disabled { get; set; }
+    /// <summary>Raised after the map or the user changed any field.</summary>
+    [Parameter] public EventCallback Changed { get; set; }
+
+    private DotNetObjectReference<AddressCard>? _ref;
+    private bool _mapReady;
+    private string? _mapError;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender || !Maps.Value.IsConfigured) return;
+        _ref = DotNetObjectReference.Create(this);
+        try
+        {
+            var o = Maps.Value;
+            await JS.InvokeVoidAsync("addressMap.init", $"{IdPrefix}-map", $"{IdPrefix}-search", new
+            {
+                key = o.ApiKey, mapId = o.MapId, region = o.Region, language = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName,
+                lat = Model.Latitude, lng = Model.Longitude, defaultLat = o.DefaultLatitude, defaultLng = o.DefaultLongitude, pinTitle = L["MapPinHint"].Value
+            }, _ref);
+            _mapReady = true;
+        }
+        catch (JSException ex)
+        {
+            _mapError = $"{L["MapUnavailable"]} ({ex.Message})";
+            StateHasChanged();
+        }
+    }
+
+    /// <summary>Called from address-map.js after a search pick, a map click or a pin drag.</summary>
+    [JSInvokable]
+    public async Task OnLocationChanged(double lat, double lng, string? formatted, string? placeId)
+    {
+        Model.Latitude = Math.Round(lat, 6);
+        Model.Longitude = Math.Round(lng, 6);
+        if (formatted is not null) Model.Line = formatted;
+        Model.PlaceId = placeId;
+        StateHasChanged();
+        await Changed.InvokeAsync();
+    }
+
+    private async Task CoordinatesTypedAsync()
+    {
+        if (_mapReady && Model.AreCoordinatesValid)
+            await JS.InvokeVoidAsync("addressMap.setPosition", $"{IdPrefix}-map", Model.Latitude, Model.Longitude);
+        await NotifyAsync();
+    }
+
+    private async Task ClearAsync()
+    {
+        Model.Clear();
+        if (_mapReady) await JS.InvokeVoidAsync("addressMap.setPosition", $"{IdPrefix}-map", null, null);
+        await NotifyAsync();
+    }
+
+    private Task NotifyAsync() => Changed.InvokeAsync();
+
+    public async ValueTask DisposeAsync()
+    {
+        if (_mapReady)
+        {
+            try { await JS.InvokeVoidAsync("addressMap.dispose", $"{IdPrefix}-map"); }
+            catch (JSDisconnectedException) { }
+            catch (InvalidOperationException) { }
+        }
+        _ref?.Dispose();
+    }
+}

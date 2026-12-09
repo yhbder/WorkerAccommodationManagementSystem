@@ -198,24 +198,29 @@ public static class ContractEndpoints
         var (code, name) = Validate(request);
         if (await db.Employers.AnyAsync(e => e.Code == code, ct)) throw ApiProblemException.Conflict("Employer code already in use");
         var employer = new Employer { Id = Guid.NewGuid(), Code = code, Name = name };
-        ApplyContacts(employer, request);
+        AddressValidation.Apply(employer.Address, request.Address);
         db.Employers.Add(employer);
-        await db.SaveChangesAsync(ct);
-        return Results.Created($"/api/employers/{employer.Id}", new EmployerDto(employer.Id, employer.Code, employer.Name, 0, null, null, 0, employer.ContactName, employer.ContactPhone, employer.ContactEmail));
+        await SaveEmployerAsync(employer, request, db, ct);
+        return Results.Created($"/api/employers/{employer.Id}", await EmployerDtoAsync(employer.Id, db, ct));
     }
 
     private static async Task<IResult> UpdateEmployerAsync(Guid id, SaveEmployerRequest request, AppDbContext db, CancellationToken ct)
     {
-        var employer = await db.Employers.FirstOrDefaultAsync(e => e.Id == id, ct);
+        var employer = await db.Employers.Include(e => e.Contacts).FirstOrDefaultAsync(e => e.Id == id, ct);
         if (employer is null) return Results.Problem(title: "Employer not found", statusCode: 404);
         var (code, name) = Validate(request);
         if (await db.Employers.AnyAsync(e => e.Code == code && e.Id != id, ct)) throw ApiProblemException.Conflict("Employer code already in use");
         employer.Code = code;
         employer.Name = name;
-        ApplyContacts(employer, request);
-        await db.SaveChangesAsync(ct);
-        var active = await db.Workers.CountAsync(w => w.EmployerId == id && w.IsActive, ct);
-        return Results.Ok(new EmployerDto(employer.Id, employer.Code, employer.Name, employer.ContractedBeds, employer.ContractStart, employer.ContractEnd, active, employer.ContactName, employer.ContactPhone, employer.ContactEmail));
+        AddressValidation.Apply(employer.Address, request.Address);
+        await SaveEmployerAsync(employer, request, db, ct);
+        return Results.Ok(await EmployerDtoAsync(employer.Id, db, ct));
+    }
+
+    private static async Task<EmployerDto> EmployerDtoAsync(Guid id, AppDbContext db, CancellationToken ct)
+    {
+        db.ChangeTracker.Clear();
+        return await db.Employers.AsNoTracking().Where(e => e.Id == id).ToEmployerDtos().FirstAsync(ct);
     }
 
     private static (string Code, string Name) Validate(SaveEmployerRequest r)
@@ -231,10 +236,88 @@ public static class ContractEndpoints
         return (code, name);
     }
 
-    private static void ApplyContacts(Employer e, SaveEmployerRequest r)
+    /// <summary>
+    /// Reconciles the contacts when the request carries a list, then keeps the legacy ContactName/Phone/Email columns in
+    /// step with the primary contact (or with the request when the employer has no contacts) and saves. A change of
+    /// primary is saved in two steps so the filtered unique index never sees two primaries at once.
+    /// </summary>
+    private static async Task SaveEmployerAsync(Employer e, SaveEmployerRequest r, AppDbContext db, CancellationToken ct)
     {
-        e.ContactName = string.IsNullOrWhiteSpace(r.ContactName) ? null : r.ContactName.Trim();
-        e.ContactPhone = string.IsNullOrWhiteSpace(r.ContactPhone) ? null : r.ContactPhone.Trim();
-        e.ContactEmail = string.IsNullOrWhiteSpace(r.ContactEmail) ? null : r.ContactEmail.Trim();
+        var previousPrimary = e.Contacts.FirstOrDefault(c => c.IsPrimary)?.Id;
+        var newPrimary = r.Contacts is null ? previousPrimary : ApplyContacts(e, r.Contacts, db);
+
+        if (e.Contacts.Count > 0 && newPrimary is null) newPrimary = e.Contacts[0].Id;   // someone must be primary
+        var primaryChanged = newPrimary != previousPrimary;
+        foreach (var c in e.Contacts) c.IsPrimary = !primaryChanged && c.Id == newPrimary;   // step one: nobody new is primary yet
+
+        var primary = e.Contacts.FirstOrDefault(c => c.Id == newPrimary);
+        if (primary is not null)
+        {
+            e.ContactName = primary.FullName;
+            e.ContactPhone = primary.Mobile;
+            e.ContactEmail = primary.Email;
+        }
+        else
+        {
+            e.ContactName = string.IsNullOrWhiteSpace(r.ContactName) ? null : r.ContactName.Trim();
+            e.ContactPhone = string.IsNullOrWhiteSpace(r.ContactPhone) ? null : r.ContactPhone.Trim();
+            e.ContactEmail = string.IsNullOrWhiteSpace(r.ContactEmail) ? null : r.ContactEmail.Trim();
+        }
+        await db.SaveChangesAsync(ct);
+
+        if (primaryChanged && primary is not null)
+        {
+            primary.IsPrimary = true;   // step two: the old primary is already cleared in the database
+            await db.SaveChangesAsync(ct);
+        }
+    }
+
+    /// <summary>Validates the list, updates matched contacts, adds the new ones, removes the rest; returns the id of the primary (the first listed when none is flagged).</summary>
+    private static Guid? ApplyContacts(Employer e, IReadOnlyList<SaveEmployerContactRequest> contacts, AppDbContext db)
+    {
+        if (contacts.Count > 50) throw ApiProblemException.Validation("Contacts", "An employer can have at most 50 contacts.");
+        if (contacts.Count(c => c.IsPrimary) > 1) throw ApiProblemException.Validation("Contacts", "Only one contact can be the primary contact.");
+        var ids = contacts.Where(c => c.Id is not null).Select(c => c.Id!.Value).ToList();
+        if (ids.Distinct().Count() != ids.Count) throw ApiProblemException.Validation("Contacts", "A contact appears twice.");
+        if (ids.Any(id => e.Contacts.All(c => c.Id != id))) throw ApiProblemException.Validation("Contacts", "One or more contacts do not belong to this employer.");
+
+        Guid? primaryId = null, firstId = null;
+        for (var i = 0; i < contacts.Count; i++)
+        {
+            var r = contacts[i];
+            var field = $"Contacts[{i}]";
+            var name = r.FullName?.Trim() ?? "";
+            if (name.Length is 0 or > 200) throw ApiProblemException.Validation($"{field}.FullName", "The contact's full name is required (at most 200 characters).");
+            var title = string.IsNullOrWhiteSpace(r.JobTitle) ? null : r.JobTitle.Trim();
+            if (title is { Length: > 100 }) throw ApiProblemException.Validation($"{field}.JobTitle", "The job title must be at most 100 characters.");
+            var mobile = string.IsNullOrWhiteSpace(r.Mobile) ? null : r.Mobile.Trim();
+            if (mobile is { Length: > AddressRules.MobileMaxLength } || !AddressRules.IsValidMobile(mobile))
+                throw ApiProblemException.Validation($"{field}.Mobile", "Enter a Saudi mobile number (05x xxx xxxx or +966 5x xxx xxxx) or an international number starting with +.");
+            var email = string.IsNullOrWhiteSpace(r.Email) ? null : r.Email.Trim();
+            if (email is { Length: > 200 } || (email is not null && !System.Net.Mail.MailAddress.TryCreate(email, out _)))
+                throw ApiProblemException.Validation($"{field}.Email", "Enter a valid e-mail address of at most 200 characters.");
+
+            var contact = r.Id is { } id ? e.Contacts.First(c => c.Id == id) : null;
+            if (contact is null)
+            {
+                contact = new EmployerContact { Id = Guid.NewGuid(), EmployerId = e.Id };
+                e.Contacts.Add(contact);
+                db.EmployerContacts.Add(contact);
+            }
+            contact.FullName = name;
+            contact.JobTitle = title;
+            contact.Mobile = mobile;
+            contact.Email = email;
+            AddressValidation.Apply(contact.Address, r.Address ?? AddressDto.Empty, $"{field}.Address");
+            if (r.IsPrimary) primaryId = contact.Id;
+            firstId ??= contact.Id;
+        }
+
+        var keep = contacts.Where(c => c.Id is not null).Select(c => c.Id!.Value).ToHashSet();
+        var added = e.Contacts.Where(c => db.Entry(c).State == EntityState.Added).Select(c => c.Id);
+        keep.UnionWith(added);
+        var removed = e.Contacts.Where(c => !keep.Contains(c.Id)).ToList();
+        foreach (var c in removed) { e.Contacts.Remove(c); db.EmployerContacts.Remove(c); }
+        return primaryId ?? firstId;   // nobody flagged: the first contact in the list is primary
     }
 }

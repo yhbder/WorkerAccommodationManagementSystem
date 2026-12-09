@@ -1,0 +1,32 @@
+@inject IStringLocalizer<SharedResource> L
+
+@*
+    Read-only rendering of a saved address: the formatted line, the Short Address as a badge and the
+    "Open in Google Maps" link when coordinates exist. Renders nothing (or Empty) for an empty address.
+*@
+@if (Address is null || Address.IsEmpty)
+{
+    @if (Empty is not null) { <span class="text-body-secondary">@Empty</span> }
+}
+else
+{
+    <span class="address-text d-inline-flex flex-wrap align-items-center gap-2">
+        @if (!string.IsNullOrWhiteSpace(Address.Line)) { <span dir="auto">@Address.Line</span> }
+        @if (!string.IsNullOrWhiteSpace(Address.ShortAddress)) { <span class="badge text-bg-light border ltr" title="@L["ShortAddress"]">@Address.ShortAddress</span> }
+        @if (Address.MapsUrl is { } url)
+        {
+            <a class="@(Small ? "small" : "") text-nowrap" href="@url" target="_blank" rel="noopener" title="@L["OpenInGoogleMaps"]">
+                <i class="bi bi-geo-alt-fill me-1" aria-hidden="true"></i>@(IconOnly ? "" : L["OpenInGoogleMaps"])
+            </a>
+        }
+    </span>
+}
+
+@code {
+    [Parameter] public AddressDto? Address { get; set; }
+    /// <summary>Text shown when there is no address (null renders nothing).</summary>
+    [Parameter] public string? Empty { get; set; }
+    [Parameter] public bool Small { get; set; }
+    /// <summary>Only the pin icon for the maps link (tables).</summary>
+    [Parameter] public bool IconOnly { get; set; }
+}

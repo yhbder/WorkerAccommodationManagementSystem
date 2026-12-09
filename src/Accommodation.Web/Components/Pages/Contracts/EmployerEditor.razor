@@ -2,8 +2,13 @@
 @inject ToastService Toasts
 @inject IStringLocalizer<SharedResource> L
 
-@* Create or rename an employer (contracting company). Contracted beds and dates come from its contracts. *@
-<Modal Open="_open" OpenChanged="v => _open = v" Title="@(_id is null ? L["NewEmployer"] : L["EditEmployer"])">
+@*
+    Create or edit an employer (contracting company): code, name, head-office address (AddressCard) and its contact
+    people (ContactCard). Contacts are edited in memory and saved with the employer in one request; exactly one is
+    primary, and choosing another clears the previous one here and in the API. Contracted beds and dates come from its
+    contracts. The legacy contact name/phone/e-mail follow the primary contact on the server.
+*@
+<Modal Open="_open" OpenChanged="v => _open = v" Title="@(_id is null ? L["NewEmployer"] : L["EditEmployer"])" Size="modal-xl">
     <ChildContent>
         <EditForm EditContext="_ctx" OnValidSubmit="SaveAsync" FormName="employer" id="employer-form">
             <DataAnnotationsValidator />
@@ -18,22 +23,66 @@
                     <InputText id="e-name" class="form-control" @bind-Value="Model.Name" />
                     <ValidationMessage For="() => Model.Name" />
                 </div>
-                <div class="col-md-4">
-                    <label class="form-label" for="e-cname">@L["ContactName"] <span class="text-body-secondary small">(@L["Optional"])</span></label>
-                    <InputText id="e-cname" class="form-control" @bind-Value="Model.ContactName" />
-                </div>
-                <div class="col-md-4">
-                    <label class="form-label" for="e-cphone">@L["ContactPhone"] <span class="text-body-secondary small">(@L["Optional"])</span></label>
-                    <InputText id="e-cphone" class="form-control ltr" @bind-Value="Model.ContactPhone" />
-                </div>
-                <div class="col-md-4">
-                    <label class="form-label" for="e-cemail">@L["ContactEmail"] <span class="text-body-secondary small">(@L["Optional"])</span></label>
-                    <InputText id="e-cemail" class="form-control ltr" @bind-Value="Model.ContactEmail" />
-                    <ValidationMessage For="() => Model.ContactEmail" />
+                <div class="col-12">
+                    <AddressCard Model="Model.Address" IdPrefix="e-addr" Disabled="_busy" />
                 </div>
             </div>
-            @if (_error is not null) { <div class="alert alert-danger py-2 mt-3 mb-0">@_error</div> }
         </EditForm>
+
+        <h3 class="h6 fw-semibold mt-4 d-flex align-items-center gap-2">
+            <i class="bi bi-people" aria-hidden="true"></i>@L["Contacts"]
+            <span class="badge text-bg-secondary ltr">@_contacts.Count</span>
+            @if (_editing is null)
+            {
+                <button type="button" class="btn btn-sm btn-outline-primary ms-auto" @onclick="AddContact" disabled="@_busy"><i class="bi bi-person-plus me-1" aria-hidden="true"></i>@L["NewContact"]</button>
+            }
+        </h3>
+        <p class="small text-body-secondary">@L["PrimaryContactHint"]</p>
+
+        @if (_contacts.Count == 0 && _editing is null)
+        {
+            <div class="text-body-secondary small border rounded p-3">@L["NoContactsHint"]</div>
+        }
+        else if (_contacts.Count > 0)
+        {
+            <div class="list-group mb-3">
+                @foreach (var c in _contacts)
+                {
+                    <div class="list-group-item d-flex flex-wrap align-items-center gap-2 @(ReferenceEquals(c, _editingSource) ? "list-group-item-primary" : "")">
+                        <div class="flex-grow-1 min-w-0">
+                            <div class="fw-semibold d-flex align-items-center gap-2" dir="auto">
+                                @c.FullName
+                                @if (c.IsPrimary) { <span class="badge text-bg-primary"><i class="bi bi-star-fill me-1" aria-hidden="true"></i>@L["Primary"]</span> }
+                            </div>
+                            <div class="small text-body-secondary">
+                                @if (!string.IsNullOrWhiteSpace(c.JobTitle)) { <span dir="auto">@c.JobTitle</span> }
+                                @if (!string.IsNullOrWhiteSpace(c.Mobile)) { <span class="ms-2"><i class="bi bi-phone me-1" aria-hidden="true"></i><span class="ltr">@c.Mobile</span></span> }
+                                @if (!string.IsNullOrWhiteSpace(c.Email)) { <span class="ms-2"><i class="bi bi-envelope me-1" aria-hidden="true"></i><span class="ltr">@c.Email</span></span> }
+                            </div>
+                            @if (!c.Address.IsEmpty)
+                            {
+                                <div class="small text-body-secondary"><i class="bi bi-geo-alt me-1" aria-hidden="true"></i><AddressText Address="c.Address.ToDto()" Small="true" IconOnly="true" /></div>
+                            }
+                        </div>
+                        <div class="btn-group btn-group-sm">
+                            @if (!c.IsPrimary)
+                            {
+                                <button type="button" class="btn btn-outline-secondary" @onclick="() => SetPrimary(c)" title="@L["SetAsPrimary"]" disabled="@(_busy || _editing is not null)"><i class="bi bi-star" aria-hidden="true"></i></button>
+                            }
+                            <button type="button" class="btn btn-outline-primary" @onclick="() => EditContact(c)" title="@L["Edit"]" disabled="@(_busy || _editing is not null)"><i class="bi bi-pencil" aria-hidden="true"></i></button>
+                            <button type="button" class="btn btn-outline-danger" @onclick="() => RemoveContact(c)" title="@L["RemoveContact"]" disabled="@(_busy || _editing is not null)"><i class="bi bi-trash" aria-hidden="true"></i></button>
+                        </div>
+                    </div>
+                }
+            </div>
+        }
+
+        @if (_editing is not null)
+        {
+            <ContactCard Model="_editing" IsNew="_editingSource is null" Disabled="_busy" OnDone="ContactDone" OnCancel="CancelContact" />
+        }
+
+        @if (_error is not null) { <div class="alert alert-danger py-2 mt-3 mb-0">@_error</div> }
     </ChildContent>
     <Footer>
         <button type="button" class="btn btn-outline-secondary" @onclick="() => _open = false">@L["Cancel"]</button>
@@ -52,21 +101,66 @@
     private string? _error;
     private EmployerModel Model { get; set; } = new();
     private EditContext _ctx = new(new EmployerModel());
+    private List<ContactModel> _contacts = [];
+    /// <summary>A copy of the contact being edited (or a new one); applied to the list on Done, dropped on Cancel.</summary>
+    private ContactModel? _editing;
+    private ContactModel? _editingSource;
 
     public void Open(EmployerDto? employer)
     {
         _id = employer?.Id;
         _error = null;
-        Model = employer is null ? new EmployerModel() : new EmployerModel { Code = employer.Code, Name = employer.Name, ContactName = employer.ContactName, ContactPhone = employer.ContactPhone, ContactEmail = employer.ContactEmail };
+        _editing = null; _editingSource = null;
+        Model = employer is null ? new EmployerModel() : new EmployerModel { Code = employer.Code, Name = employer.Name, Address = AddressModel.From(employer.Address) };
+        _contacts = (employer?.Contacts ?? []).Select(ContactModel.From).ToList();
         _ctx = new EditContext(Model);
         _open = true;
         StateHasChanged();
     }
 
+    // ---- contacts (in memory until Save) -----------------------------------------------------------
+    private void AddContact()
+    {
+        _editingSource = null;
+        _editing = new ContactModel { IsPrimary = _contacts.Count == 0 };   // the first contact is primary by default
+    }
+
+    private void EditContact(ContactModel c)
+    {
+        _editingSource = c;
+        _editing = c.Clone();
+    }
+
+    private void ContactDone(ContactModel done)
+    {
+        if (done.IsPrimary) foreach (var other in _contacts) other.IsPrimary = false;   // one primary: choosing one clears the rest
+        if (_editingSource is { } source) _contacts[_contacts.IndexOf(source)] = done;
+        else _contacts.Add(done);
+        if (_contacts.Count > 0 && _contacts.All(c => !c.IsPrimary)) _contacts[0].IsPrimary = true;
+        _editing = null; _editingSource = null;
+    }
+
+    private void CancelContact() { _editing = null; _editingSource = null; }
+
+    private void SetPrimary(ContactModel c)
+    {
+        foreach (var other in _contacts) other.IsPrimary = ReferenceEquals(other, c);
+    }
+
+    private void RemoveContact(ContactModel c)
+    {
+        _contacts.Remove(c);
+        if (_contacts.Count > 0 && _contacts.All(x => !x.IsPrimary)) _contacts[0].IsPrimary = true;
+    }
+
+    // ---- save --------------------------------------------------------------------------------------
     private async Task SaveAsync()
     {
-        _busy = true; _error = null;
-        var request = new SaveEmployerRequest(Model.Code.Trim(), Model.Name.Trim(), Model.ContactName, Model.ContactPhone, Model.ContactEmail);
+        _error = null;
+        if (_editing is not null) { _error = L["FinishContactFirst"]; return; }
+        if (!Model.Address.IsValid) { _error = Model.Address.IsShortAddressValid ? AddressMessages.CoordinatesInvalid : AddressMessages.ShortAddressInvalid; return; }
+        _busy = true;
+        var request = new SaveEmployerRequest(Model.Code.Trim(), Model.Name.Trim(), Address: Model.Address.ToDto(), Contacts: _contacts.Select(c => c.ToRequest()).ToList());
         var r = _id is null ? await Api.CreateEmployerAsync(request) : await Api.UpdateEmployerAsync(_id.Value, request);
         _busy = false;
         if (!r.Ok) { _error = r.Message; return; }
@@ -85,11 +179,6 @@
         [MaxLength(200, ErrorMessageResourceType = typeof(ValidationText), ErrorMessageResourceName = nameof(ValidationText.MaxLength))]
         public string Name { get; set; } = "";
 
-        [MaxLength(200, ErrorMessageResourceType = typeof(ValidationText), ErrorMessageResourceName = nameof(ValidationText.MaxLength))]
-        public string? ContactName { get; set; }
-        [MaxLength(30, ErrorMessageResourceType = typeof(ValidationText), ErrorMessageResourceName = nameof(ValidationText.MaxLength))]
-        public string? ContactPhone { get; set; }
-        [EmailAddress(ErrorMessageResourceType = typeof(ValidationText), ErrorMessageResourceName = nameof(ValidationText.Email))]
-        public string? ContactEmail { get; set; }
+        public AddressModel Address { get; set; } = new();
     }
 }
