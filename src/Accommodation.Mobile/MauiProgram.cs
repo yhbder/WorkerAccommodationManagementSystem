@@ -90,6 +90,7 @@ public static class MauiProgram
         builder.Services.AddSingleton<JsonCache>();
         builder.Services.AddSingleton<MaintenanceStore>();
         builder.Services.AddSingleton<LookupStore>();          // office-managed lists (categories, room types), cached for offline names
+        builder.Services.AddSingleton<GoogleMapsKeys>();      // the Google Maps key the office stores under Settings, read from the API and cached
         builder.Services.AddSingleton<PreventiveStore>();
 
         // --- UI / device services ---------------------------------------------

@@ -384,4 +384,10 @@
   <data name="E.BedBackTo" xml:space="preserve"><value>السرير {0} عاد إلى {1}</value></data>
   <data name="E.AssetUnderMaintenance" xml:space="preserve"><value>الأصل {0} أصبح تحت الصيانة</value></data>
   <data name="E.AssetBackInService" xml:space="preserve"><value>الأصل {0} عاد إلى الخدمة</value></data>
+  <data name="Location" xml:space="preserve"><value>الموقع</value></data>
+  <data name="ShortAddress" xml:space="preserve"><value>العنوان المختصر</value></data>
+  <data name="OpenInGoogleMaps" xml:space="preserve"><value>فتح في خرائط Google</value></data>
+  <data name="MapNeedsConnection" xml:space="preserve"><value>تحتاج الخريطة إلى اتصال بالشبكة. العنوان وزر خرائط Google يعملان بدون اتصال.</value></data>
+  <data name="MapNotConfigured" xml:space="preserve"><value>لم يُدخل مفتاح خرائط Google على الخادم (الإعدادات › خرائط Google في تطبيق المكتب). يمكن فتح العنوان في خرائط Google.</value></data>
+  <data name="MapFailed" xml:space="preserve"><value>تعذر تحميل الخريطة. تحقق من مفتاح خرائط Google على الخادم ومن الاتصال.</value></data>
 </root>

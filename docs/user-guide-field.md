@@ -174,6 +174,12 @@ data** — "This building has not been opened while online yet. Connect to the n
    counted, otherwise the room's state.
 3. Press a room to count it (needs Inventory Edit; technicians use Scan or Maintenance instead).
 
+When the office has entered the building's address, a **Location** row sits above the floors. Press it: a sheet shows
+the pin on Google Maps, the address and the Short Address, and **Open in Google Maps** hands the place to the Google
+Maps app for directions. The map needs a connection and the Google Maps key the office enters under **Settings ›
+Google Maps** in the office app (the field app fetches it from the server; nothing is typed on the device). Without
+the key, or offline, the sheet says so and the address and the button still work.
+
 ![Floors of a building](images/guide/field-07-inventory-floors.png)
 
 ![Rooms of a floor](images/guide/field-08-inventory-rooms.png)
@@ -518,3 +524,4 @@ employee numbers, bed codes, room numbers, request numbers (`MR-2026-0001`) and 
 |---|---|
 | 8 December 2026 | First version, written from the field-app pages in `src/Accommodation.Mobile`, `docs/uat-runbook.md` (1.2, T09–T14, B15) and the running Windows build (Development server, demo estate, administrator account, English UI, light theme except the sign-in and offline screens). Screenshots in `docs/images/guide/field-*.png`. |
 | 8 December 2026 | Where the app and the runbook or earlier notes differ, this guide follows the app: (1) the typed-code link reads **Type the code instead**; (2) there is no separate "download building" action: a building is saved on the device when it is opened online. Two app texts were corrected while writing it: the second sign-in step said "from your authenticator app" although the code is e-mailed, and "Room not found" asked for a download that does not exist. |
+| 9 December 2026 | Building **Location** row on the floors page (§5.2): map pin, address, Short Address and Open in Google Maps; the Google Maps key comes from the server's Settings, not from the app. |

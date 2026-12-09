@@ -6,6 +6,11 @@
 
 <AppBar Title="@(_building?.Name ?? L["Building"])" Subtitle="@Subtitle" ShowBack="true" BackHref="/inventory" />
 
+@if (_building is not null)
+{
+    <BuildingLocation Building="_building" />
+}
+
 @if (_floors is null)
 {
     <Skeleton />

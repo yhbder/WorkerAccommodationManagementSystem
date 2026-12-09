@@ -495,7 +495,7 @@ Reports (`src/Accommodation.Api/Reports/Builders/`): `occupancy`, `workers` (`Wo
 | GET | `api/admin/permissions` | `Roles.View` | Permission catalogue |
 | GET / POST *idem* / PUT / DELETE | `api/admin/roles[/{id}]` | View / Edit / Edit / Delete | Custom roles; system roles keep their name, Administrator is read-only |
 | GET / PUT | `api/settings` | `Settings.View` / `Settings.Edit` | Approval switches, reservation expiry, over-contract policy, contract warning days, identity expiry warning days (1–365), access-control mode, `GoogleMapsApiKey` (browser key for the address card; on PUT null keeps the stored key, "" clears it, a value with whitespace or over 200 characters is 400; masked as `***` in the audit log) |
-| GET | `api/settings/maps` | any signed-in user | `GoogleMapsSettingsDto(ApiKey)`: the stored Google Maps key for the address card, null when none is stored (the web then falls back to its `GoogleMaps:ApiKey` configuration) |
+| GET | `api/settings/maps` | any signed-in user | `GoogleMapsSettingsDto(ApiKey)`: the stored Google Maps key for the address card, null when none is stored (the web then falls back to its `GoogleMaps:ApiKey` configuration); the field app reads it too, for the building Location sheet |
 
 ### Import (`Endpoints/ImportEndpoints.cs`)
 
@@ -577,7 +577,7 @@ Shell: bottom tabs on phones, rail on tablets, sidebar on desktop (`Components/L
 | `/login`, `/forgot-password` | `Account/Login.razor`, `Account/ForgotPassword.razor` | anonymous | Sign-in, MFA, tokens in SecureStorage |
 | `/` | `Home.razor` | signed in | KPIs, assigned work, sync state |
 | `/inventory` | `Inventory/Buildings.razor` | `Inventory.View` | Buildings in scope (cached in SQLite) |
-| `/inventory/buildings/{BuildingId}` | `Inventory/Floors.razor` | `Inventory.View` | Floors |
+| `/inventory/buildings/{BuildingId}` | `Inventory/Floors.razor` | `Inventory.View` | Floors; a **Location** row (`Shared/BuildingLocation.razor`) when the office entered an address: a bottom sheet with the pin on Google Maps (`wwwroot/js/maps-view.js`, key from `GET api/settings/maps` through `Services/Data/GoogleMapsKeys.cs`, JSON-cached and re-read every 15 minutes), the address, the Short Address and **Open in Google Maps** (`Launcher`); the address columns live on `CachedBuilding` |
 | `/inventory/floors/{FloorId}` | `Inventory/Rooms.razor` | `Inventory.View` | Rooms with derived state |
 | `/inventory/rooms/{RoomId}` | `Inventory/RoomInventory.razor` | `Inventory.Edit` | Room-by-room count: observed state, worker found, note, photos; queued for sync |
 | `/maintenance`, `/maintenance/{Id}`, `/maintenance/new` | `Maintenance/MaintenanceList.razor`, `MaintenanceDetail.razor`, `NewMaintenance.razor` | `Maintenance.View` / `Maintenance.Edit` | "Assigned to me" list, status changes, camera photos |

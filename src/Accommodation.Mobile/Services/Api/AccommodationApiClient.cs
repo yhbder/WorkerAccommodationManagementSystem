@@ -6,6 +6,7 @@ using Accommodation.Contracts.Inventory;
 using Accommodation.Contracts.Maintenance;
 using Accommodation.Contracts.Reports;
 using Accommodation.Contracts.Setup;
+using Accommodation.Contracts.Settings;
 
 namespace Accommodation.Mobile.Services.Api;
 
@@ -27,6 +28,11 @@ public sealed class AccommodationApiClient(HttpClient http, ApiEnvironmentServic
         http.GetFromJsonAsync<DashboardSummaryDto>(
             $"api/dashboard/summary{(buildingCode is null ? "" : $"?buildingCode={Uri.EscapeDataString(buildingCode)}")}",
             ApiJson.Options, ct);
+
+    // ---- Settings --------------------------------------------------------------
+    /// <summary>The Google Maps browser key the office entered under Settings (ApiKey null when none is stored).</summary>
+    public Task<GoogleMapsSettingsDto?> GetGoogleMapsSettingsAsync(CancellationToken ct = default) =>
+        http.GetFromJsonAsync<GoogleMapsSettingsDto>("api/settings/maps", ApiJson.Options, ct);
 
     // ---- Inventory --------------------------------------------------------------
     public async Task<List<BuildingDto>> GetMyBuildingsAsync(CancellationToken ct = default) =>

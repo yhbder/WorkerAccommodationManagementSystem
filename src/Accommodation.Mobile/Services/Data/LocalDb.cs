@@ -18,6 +18,10 @@ public class CachedBuilding
     public int OccupiedBeds { get; set; }
     public int AvailableBeds { get; set; }
     public int BedsUnderMaintenance { get; set; }
+    public string? AddressLine { get; set; }           // where the building is, as the office entered it (null = no address)
+    public string? ShortAddress { get; set; }          // Saudi National Address code, e.g. RRRD2929
+    public double? Latitude { get; set; }
+    public double? Longitude { get; set; }
     public DateTime? ListedAtUtc { get; set; }         // last live refresh of the buildings list
     public DateTime? SnapshotAtUtc { get; set; }       // server time of the last live load of floors/rooms/beds (null = never)
 }

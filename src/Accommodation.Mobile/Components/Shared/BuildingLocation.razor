@@ -1,0 +1,115 @@
+@inject GoogleMapsKeys Maps
+@inject IConnectivity Net
+@inject IJSRuntime JS
+@inject IStringLocalizer<SharedResource> L
+@implements IAsyncDisposable
+
+@* Where a building is: a row under the app bar that opens a sheet with the pin on Google Maps, the address and the
+   Short Address, and a button that hands the place to the Google Maps app. The map uses the key the office entered
+   under Settings › Google Maps in the web app (GoogleMapsKeys reads it from the API); without a key, or offline, the
+   sheet still shows the address and the button. Nothing renders when the office has not entered an address. *@
+@if (HasAddress)
+{
+    <div class="list">
+        <ListItem OnClick="OpenAsync">
+            <Leading><span class="avatar"><i class="bi bi-geo-alt"></i></span></Leading>
+            <Primary>@L["Location"]</Primary>
+            <Secondary>@(Line ?? Building.ShortAddress)</Secondary>
+        </ListItem>
+    </div>
+
+    <BottomSheet Open="_open" OpenChanged="OnOpenChangedAsync" Title="@L["Location"]">
+        @switch (_map)
+        {
+            case MapState.Loading:
+                <div class="building-map d-flex align-items-center justify-content-center"><div class="spinner-border text-primary" role="status"></div></div>
+                break;
+            case MapState.Ready:
+                <div id="@MapId" class="building-map"></div>
+                break;
+            case MapState.Offline:
+                <div class="alert alert-secondary small"><i class="bi bi-cloud-slash me-1"></i> @L["MapNeedsConnection"]</div>
+                break;
+            case MapState.NoKey:
+                <div class="alert alert-secondary small"><i class="bi bi-map me-1"></i> @L["MapNotConfigured"]</div>
+                break;
+            case MapState.Failed:
+                <div class="alert alert-secondary small"><i class="bi bi-exclamation-triangle me-1"></i> @L["MapFailed"]</div>
+                break;
+        }
+        @if (Line is not null)
+        {
+            <p class="mb-1">@Line</p>
+        }
+        @if (!string.IsNullOrEmpty(Building.ShortAddress))
+        {
+            <p class="small text-secondary mb-3"><span class="ltr">@Building.ShortAddress</span> · @L["ShortAddress"]</p>
+        }
+        <button type="button" class="btn btn-primary w-100" @onclick="OpenInGoogleMapsAsync">
+            <i class="bi bi-box-arrow-up-right me-1"></i> @L["OpenInGoogleMaps"]
+        </button>
+    </BottomSheet>
+}
+
+@code {
+    [Parameter, EditorRequired] public CachedBuilding Building { get; set; } = default!;
+
+    private enum MapState { None, Loading, Ready, Offline, NoKey, Failed }
+
+    private bool _open;
+    private MapState _map;
+    private bool _mapShown;
+    private string? _key;
+
+    private string MapId => $"building-map-{Building.BuildingId:N}";
+    private string? Line => string.IsNullOrWhiteSpace(Building.AddressLine) ? null : Building.AddressLine;
+    private bool HasPin => Building.Latitude is not null && Building.Longitude is not null;
+    private bool HasAddress => Line is not null || !string.IsNullOrEmpty(Building.ShortAddress) || HasPin;
+
+    private async Task OpenAsync()
+    {
+        _open = true;
+        _mapShown = false;
+        if (!HasPin) { _map = MapState.None; return; }
+        if (Net.NetworkAccess != NetworkAccess.Internet) { _map = MapState.Offline; return; }
+        _map = MapState.Loading;
+        _key = await Maps.GetKeyAsync();
+        _map = _key is null ? MapState.NoKey : MapState.Ready;
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!_open || _map != MapState.Ready || _mapShown) return;
+        _mapShown = true;
+        try
+        {
+            await JS.InvokeVoidAsync("mapsView.show", MapId, _key, Building.Latitude, Building.Longitude,
+                CultureInfo.CurrentUICulture.TwoLetterISOLanguageName);
+        }
+        catch (JSException) { _map = MapState.Failed; StateHasChanged(); }
+        catch (JSDisconnectedException) { }
+    }
+
+    private async Task OnOpenChangedAsync(bool open)
+    {
+        _open = open;
+        if (!open) await DisposeMapAsync();
+    }
+
+    private async Task OpenInGoogleMapsAsync()
+    {
+        var url = HasPin
+            ? AddressRules.MapsUrl(Building.Latitude!.Value, Building.Longitude!.Value)
+            : "https://www.google.com/maps/search/?api=1&query=" + Uri.EscapeDataString(Line ?? Building.ShortAddress ?? "");
+        try { await Launcher.Default.OpenAsync(url); } catch { /* no handler for the scheme: nothing else to do */ }
+    }
+
+    private async Task DisposeMapAsync()
+    {
+        if (!_mapShown) return;
+        _mapShown = false;
+        try { await JS.InvokeVoidAsync("mapsView.dispose", MapId); } catch { }
+    }
+
+    public ValueTask DisposeAsync() => new(DisposeMapAsync());
+}

@@ -63,6 +63,7 @@ public sealed class InventoryStore(LocalDb db, AccommodationApiClient api, SyncQ
                         BuildingId = b.Id, Code = b.Code, Name = b.Name, SiteName = b.SiteName,
                         TotalRooms = b.TotalRooms, TotalBeds = b.TotalBeds, OccupiedBeds = b.OccupiedBeds,
                         AvailableBeds = b.AvailableBeds, BedsUnderMaintenance = b.BedsUnderMaintenance,
+                        AddressLine = b.Address?.Display, ShortAddress = b.Address?.ShortAddress, Latitude = b.Address?.Latitude, Longitude = b.Address?.Longitude,
                         ListedAtUtc = now, SnapshotAtUtc = cur?.SnapshotAtUtc
                     });
                 }
@@ -166,6 +167,7 @@ public sealed class InventoryStore(LocalDb db, AccommodationApiClient api, SyncQ
                 BuildingId = b.Id, Code = b.Code, Name = b.Name, SiteName = b.SiteName,
                 TotalRooms = b.TotalRooms, TotalBeds = b.TotalBeds, OccupiedBeds = b.OccupiedBeds,
                 AvailableBeds = b.AvailableBeds, BedsUnderMaintenance = b.BedsUnderMaintenance,
+                AddressLine = b.Address?.Display, ShortAddress = b.Address?.ShortAddress, Latitude = b.Address?.Latitude, Longitude = b.Address?.Longitude,
                 ListedAtUtc = listedAt, SnapshotAtUtc = snap.SnapshotAt.UtcDateTime
             });
         });

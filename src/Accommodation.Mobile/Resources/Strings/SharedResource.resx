@@ -384,4 +384,10 @@
   <data name="E.BedBackTo" xml:space="preserve"><value>Bed {0} back to {1}</value></data>
   <data name="E.AssetUnderMaintenance" xml:space="preserve"><value>Asset {0} set to under maintenance</value></data>
   <data name="E.AssetBackInService" xml:space="preserve"><value>Asset {0} back in service</value></data>
+  <data name="Location" xml:space="preserve"><value>Location</value></data>
+  <data name="ShortAddress" xml:space="preserve"><value>Short Address</value></data>
+  <data name="OpenInGoogleMaps" xml:space="preserve"><value>Open in Google Maps</value></data>
+  <data name="MapNeedsConnection" xml:space="preserve"><value>The map needs a network connection. The address and the Google Maps button still work.</value></data>
+  <data name="MapNotConfigured" xml:space="preserve"><value>No Google Maps key is set on the server (Settings › Google Maps in the office app). The address can still be opened in Google Maps.</value></data>
+  <data name="MapFailed" xml:space="preserve"><value>The map could not be loaded. Check the Google Maps key on the server and the connection.</value></data>
 </root>

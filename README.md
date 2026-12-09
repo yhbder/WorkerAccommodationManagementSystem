@@ -265,7 +265,9 @@ administrators get the MFA step (any 6-digit code in this phase).
 **Google Maps (optional).** The address card on the Building, Employer and Contact person forms loads the Maps
 JavaScript API with a browser key when the office clicks **Pick on map**. An administrator enters the key under
 **Settings › Google Maps** in the office app (stored in `SystemSettings`, masked in the audit log, served to signed-in
-users by `GET api/settings/maps`). When no key is stored, the web app falls back to `GoogleMaps:ApiKey` from its
+users by `GET api/settings/maps`). The field app reads the same key through that endpoint (nothing is built into the
+package) and shows the building's pin under **Location** on the floors page, so the key also needs the field app's
+WebView origin among its HTTP referrers (`https://0.0.0.0/*` on Android, `https://0.0.0.1/*` on Windows). When no key is stored, the web app falls back to `GoogleMaps:ApiKey` from its
 configuration: the repo keeps that empty; for development put it in the web project's user secrets (id
 `accommodation-web-dev`), on a server set `GoogleMaps__ApiKey`. Enable the Maps JavaScript API, Places API and
 Geocoding API on the key and restrict it to the office app's HTTP referrers. Without a key the **Pick on map** button is disabled with a hint and the National Address parts, Short Address and
