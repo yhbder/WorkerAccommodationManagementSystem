@@ -31,6 +31,9 @@
     <AuthorizeView Policy="Reports.View">
         <NavLink class="nav-link" href="/reports"><i class="bi bi-file-earmark-bar-graph"></i><span>@L["Reports"]</span></NavLink>
     </AuthorizeView>
+    <AuthorizeView Policy="Inquiries.View">
+        <NavLink class="nav-link" href="/inquiries"><i class="bi bi-search"></i><span>@L["Inquiries"]</span></NavLink>
+    </AuthorizeView>
 </nav>
 
 <AuthorizeView Policy="Setup.View">

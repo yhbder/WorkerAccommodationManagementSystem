@@ -23,7 +23,7 @@ Never write a password into an e-mail, a ticket, a screenshot or this guide. Ref
 1. [Signing in, language, Hijri dates and notifications](#1-signing-in-language-hijri-dates-and-notifications)
    - 1.1 Sign in · 1.2 Forgotten password · 1.3 Language and theme · 1.4 Hijri dates · 1.5 Notifications and e-mail copies · 1.6 What you see depends on your role · 1.7 Sign out
 2. [Camp Manager](#2-camp-manager)
-   - 2.1 Read the dashboard · 2.2 Buildings and the bed map · 2.3 Check a worker in (single movement) · 2.4 Transfer, check out, move out, reserve · 2.5 Approve or reject a movement · 2.6 Bulk check-in and transfer · 2.7 Contracts and the over-contract policy · 2.8 Maintenance requests and assignment · 2.9 Preventive plans and visits · 2.10 Inventory counts and discrepancy resolution · 2.11 Access-control commands · 2.12 Reports and schedules · 2.13 Notifications you will receive · 2.14 Setup lists · 2.15 Editing the apps' texts (Localization)
+   - 2.1 Read the dashboard · 2.2 Buildings and the bed map · 2.3 Check a worker in (single movement) · 2.4 Transfer, check out, move out, reserve · 2.5 Approve or reject a movement · 2.6 Bulk check-in and transfer · 2.7 Contracts and the over-contract policy · 2.8 Maintenance requests and assignment · 2.9 Preventive plans and visits · 2.10 Inventory counts and discrepancy resolution · 2.11 Access-control commands · 2.12 Reports and schedules · 2.13 Notifications you will receive · 2.14 Setup lists · 2.15 Editing the apps' texts (Localization) · 2.16 Inquiries
 3. [Inventory Clerk](#3-inventory-clerk)
    - 3.1 Find a worker · 3.2 Identity (ID / Iqama) expiry · 3.3 Worker documents · 3.4 Reports
 4. [Technician on the web](#4-technician-on-the-web)
@@ -687,6 +687,62 @@ text**.
 
 ---
 
+### 2.16 Inquiries: worker data with bed end date, movement history
+
+**When:** you need a list of workers with the bed each one holds and when that bed assignment is due to end, or the
+full movement history of one worker, a few workers or a whole group (an employer, a nationality, everyone whose
+ID / Iqama expires in a period), on screen or as a PDF / Excel file.
+
+**Where:** **Inquiries [الاستعلامات]** in the sidebar (`/inquiries`), two tabs: **Worker data with bed end date
+[بيانات العمال وتاريخ انتهاء السرير]** and **Worker movement history [سجل حركات العمال]**.
+
+Worker, employer, site, building and floor names appear in the language you are using whenever an Arabic name was
+entered in Setup or on the record, otherwise in English; a PDF or Excel file follows the language of the app at the
+moment you export it.
+
+*Filters (both forms)*
+
+1. **Employer** and **Nationality** (the Setup lists), **ID / Iqama expiry** with an operator: **> after**,
+   **< before**, **= on**, **<= on or before**, **>= on or after**, **!= not on**, **Between** (two dates, both ends
+   included). A worker without an expiry date is listed only under **Any date** and **!= not on**.
+2. **Search** matches the employee number or the name. On the movement history, **Selected workers** lets you pick one
+   or several workers by name or number (chips); leave it empty for every worker the other filters match.
+3. **Apply** runs the query on the server; **Clear** removes every filter. The same filters feed the grid, the PDF and
+   the Excel file, so what you export is what you see.
+
+*Worker data with bed end date*
+
+One row per active worker: employee number, name, nationality, ID / Iqama (masked without **View sensitive data**) and
+its expiry (red **Expired** / amber **ID: n d** badges), employer, category and shift, the current bed as
+**site › building › floor › room › bed**, **Bed since** (the executed check-in or transfer into that bed), **Bed end
+date** and **Contract end** with the contract number.
+
+The **Bed end date** is the worker's **Expected check-out**: a bed assignment is not a separate record, the bed points
+at the worker and the worker row carries its dates, so the planned end of the assignment is that date. **Contract end**
+is the end of the employer contract covering the bed: the contract by specific rooms that holds the room, else the
+employer's contract in force with the latest end date. Users limited to some buildings see the workers housed in
+those buildings only; whole-estate users also see workers without a bed (**No bed**).
+
+*Worker movement history*
+
+Grouped by worker (number, name, employer, nationality, ID expiry, number of movements), oldest first: movement number,
+type, status, **From**, **To**, **Start** (when it was executed; when it was requested while it still waits), **End**
+(when the worker later left the bed that movement gave; **current** while they still hold it), **Recorded by** and the
+reason. A page holds whole workers; the footer reads "Showing n of m workers (k movements in all)".
+
+*Export*
+
+**Export PDF** / **Export Excel** (permission **Inquiries › Export**) download the filtered rows: a title block with
+the company, the form name, the filters in words and the generation time, a table with the header repeated on every
+page, a totals row, "Page x of y" footers. Under the Arabic UI the file is in Arabic with right-to-left columns; the
+Excel sheets are right-to-left too. The texts come from Setup › Localization, so a renamed label shows in the file as
+well.
+
+**Permissions:** **Inquiries › View** for the forms, **Inquiries › Export** for the files (Camp Manager and Inventory
+Clerk have both; the Technician has neither). **View sensitive data** unmasks the ID / Iqama as elsewhere.
+
+---
+
 ## 3. Inventory Clerk
 
 The Inventory Clerk counts beds in the field (field app), keeps the bed inventory right, reads the worker list for the
@@ -750,7 +806,7 @@ A file over the limit is refused: "… is larger than 10 MB."
 `/reports` ([2.12](#212-reports-and-schedules)). Useful ones for the clerk: **Bed occupancy** (per building and floor),
 **Inventory discrepancies** (counts in a period with their lines; switch **Unresolved discrepancies only**), **Worker
 roster** (with **Building**, **Employer code**, **Workers without a bed only**; national IDs masked for the clerk),
-**Expected check-outs**. All are limited to the clerk's buildings.
+**Expected check-outs**. All are limited to the clerk's buildings. The two **Inquiries** forms ([2.16](#216-inquiries-worker-data-with-bed-end-date-movement-history)) are also available to the clerk: worker data with bed end date and the movement history, with the employer / nationality / ID-expiry filters and PDF / Excel export, limited to the clerk's buildings.
 
 ---
 
@@ -1019,6 +1075,7 @@ building**, **New floor** — each with an English and an optional Arabic name �
 | 8 December 2026 | First version, written from `docs/uat-runbook.md` (version 1.0) and checked against the running office app (demo estate, English UI, light theme); 40 screenshots in `docs/images/guide/`. |
 | 8 December 2026 | Contracts by rooms (section 2.7): a contract is by beds, by a number of rooms (rooms × beds per room) or by specific rooms, which are the employer's alone while the contract runs; the movement dialog and the recommended beds follow it. |
 | 9 December 2026 | Localization (2.15): every text of the office and field apps is editable in English and Arabic under Setup › System setup › Localization, without a redeploy. |
+| 9 December 2026 | Inquiries (2.16): two worker inquiry forms, worker data with bed end date and worker movement history, filtered by employer, nationality and ID / Iqama expiry with an operator (>, <, =, <=, >=, !=, Between), exported to PDF and Excel in English or Arabic with a company title block, filter summary, totals and page numbers. |
 | 8 December 2026 | Setup section (2.14): nationalities, worker categories, room types, maintenance request categories, asset manufacturers and models are lists the office manages (add, rename, translate, reorder, retire); employers get their own Setup screen. |
 | 9 December 2026 | Address card and employer contacts (2.14): buildings and employers carry a Google Maps address (search, draggable pin, Open in Google Maps) and a separate Saudi Short Address; an employer has several contacts with exactly one Primary, whose name, mobile and e-mail become the employer's contact details. |
 | 9 December 2026 | Names in English and Arabic (1.3): sites, buildings, floors, employers, workers, assets, access groups, roles and users carry an English and an Arabic name; forms show both fields, lists, pickers, reports and the field app show the name of the current language and fall back to the other; the import templates take the Arabic names in optional columns. |

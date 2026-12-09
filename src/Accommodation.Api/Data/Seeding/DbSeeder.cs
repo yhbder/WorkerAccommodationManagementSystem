@@ -196,7 +196,8 @@ public sealed class DbSeeder(AppDbContext db, IOptions<SeedOptions> options, IPa
             P(Features.Beds, PermissionAction.View), P(Features.Beds, PermissionAction.Edit),
             P(Features.Workers, PermissionAction.View),
             P(Features.Maintenance, PermissionAction.View), P(Features.Maintenance, PermissionAction.Edit),
-            P(Features.Reports, PermissionAction.View), P(Features.Reports, PermissionAction.Export));
+            P(Features.Reports, PermissionAction.View), P(Features.Reports, PermissionAction.Export),
+            P(Features.Inquiries, PermissionAction.View), P(Features.Inquiries, PermissionAction.Export));
         await EnsureRole(CampManagerRole, "مدير المجمع", "Runs the camp: sees everything, edits operations, exports reports", false,
             Features.All.Where(f => f is not (Features.Users or Features.Roles or Features.Settings))
                 .SelectMany(f => new[] { P(f, PermissionAction.View), P(f, PermissionAction.Edit), P(f, PermissionAction.Export) })

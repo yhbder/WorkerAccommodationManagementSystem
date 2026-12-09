@@ -7,6 +7,7 @@ using Accommodation.Contracts.Common;
 using Accommodation.Contracts.Dashboard;
 using Accommodation.Contracts.Employers;
 using Accommodation.Contracts.Import;
+using Accommodation.Contracts.Inquiries;
 using Accommodation.Contracts.Inventory;
 using Accommodation.Contracts.Maintenance;
 using Accommodation.Contracts.Movements;
@@ -306,6 +307,17 @@ public sealed class AccommodationApiClient(HttpClient http)
 
     public Task<ApiResult<PublicIssueReceiptDto>> ReportPublicIssueAsync(string token, PublicIssueRequest request, CancellationToken ct = default) =>
         SendAsync<PublicIssueRequest, PublicIssueReceiptDto>(HttpMethod.Post, $"api/public/rooms/{Uri.EscapeDataString(token)}/issues", request, null, ct);
+
+    // ---- Inquiries (worker data with bed end date, movement history): paged JSON for the grid, files for export ----
+    public Task<ApiResult<PagedResult<WorkerBedInquiryRowDto>>> GetWorkerBedInquiryAsync(WorkerInquiryFilter filter, CancellationToken ct = default) =>
+        GetResultAsync<PagedResult<WorkerBedInquiryRowDto>>($"api/inquiries/worker-beds?{filter.ToQuery()}", ct);
+
+    public Task<ApiResult<WorkerMovementInquiryResultDto>> GetWorkerMovementInquiryAsync(WorkerInquiryFilter filter, CancellationToken ct = default) =>
+        GetResultAsync<WorkerMovementInquiryResultDto>($"api/inquiries/worker-movements?{filter.ToQuery()}", ct);
+
+    /// <summary><paramref name="inquiry"/> is "worker-beds" or "worker-movements"; the file carries the same filters as the grid and headings in filter.Lang.</summary>
+    public Task<ApiResult<ReportFile>> ExportInquiryAsync(string inquiry, string format, WorkerInquiryFilter filter, CancellationToken ct = default) =>
+        DownloadFileAsync($"api/inquiries/{inquiry}/export?format={Uri.EscapeDataString(format)}&{filter.ToQuery(paged: false)}", $"{inquiry}-{DateTime.Now:yyyyMMdd-HHmm}.{format}", ct);
 
     // ---- Reports (produced by the API; the browser only downloads) ----------------------------------
     public async Task<List<ReportDefinitionDto>> GetReportDefinitionsAsync(CancellationToken ct = default) =>

@@ -175,6 +175,7 @@ builder.Services.AddSingleton<IReportRenderer, CsvRenderer>();
 builder.Services.AddOptions<SeedOptions>().BindConfiguration(SeedOptions.Section);
 builder.Services.AddScoped<DbSeeder>();
 builder.Services.AddScoped<LocalizationSeeder>();
+builder.Services.AddScoped<ReportTexts>();   // the inquiry exports print the office app's texts in the user's language
 builder.Services.AddHostedService<PreventiveMaintenanceScheduler>();   // hourly: materialise missing preventive occurrences
 builder.Services.AddScoped<ContractService>();
 builder.Services.AddScoped<LookupService>();
@@ -297,6 +298,7 @@ app.MapPreventiveMaintenance();
 app.MapAttachments();
 app.MapDashboard();
 app.MapReports();
+app.MapInquiries();
 app.MapReportSchedules();
 app.MapNotifications();
 app.MapAccessControl();

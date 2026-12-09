@@ -2,7 +2,7 @@ using ClosedXML.Excel;
 
 namespace Accommodation.Api.Reports.Renderers;
 
-/// <summary>One worksheet per section plus a Summary sheet; typed cells so Excel can sort and sum.</summary>
+/// <summary>One worksheet per section plus a Summary sheet; typed cells so Excel can sort and sum. A right-to-left document gets right-to-left sheets.</summary>
 public sealed class XlsxRenderer : IReportRenderer
 {
     public ReportFormat Format => ReportFormat.Xlsx;
@@ -13,15 +13,25 @@ public sealed class XlsxRenderer : IReportRenderer
     {
         using var wb = new XLWorkbook();
 
-        var summary = wb.AddWorksheet("Summary");
-        summary.Cell(1, 1).Value = doc.Title;
-        summary.Cell(1, 1).Style.Font.SetBold().Font.SetFontSize(14);
-        if (doc.Subtitle is not null) summary.Cell(2, 1).Value = doc.Subtitle;
-        summary.Cell(3, 1).Value = "Generated";
-        summary.Cell(3, 2).Value = doc.GeneratedAt.UtcDateTime;
-        summary.Cell(3, 2).Style.DateFormat.Format = "yyyy-mm-dd hh:mm";
-        summary.Cell(3, 3).Value = doc.GeneratedBy;
-        var row = 5;
+        var used = new HashSet<string>();
+        var summary = wb.AddWorksheet(SheetName(doc.Labels.Summary, used));
+        summary.RightToLeft = doc.RightToLeft;
+        var row = 1;
+        if (doc.Company is not null)
+        {
+            summary.Cell(row, 1).Value = doc.Company;
+            summary.Cell(row, 1).Style.Font.SetBold().Font.SetFontSize(11).Font.SetFontColor(XLColor.FromHtml("#1F4E79"));
+            row++;
+        }
+        summary.Cell(row, 1).Value = doc.Title;
+        summary.Cell(row, 1).Style.Font.SetBold().Font.SetFontSize(14);
+        row++;
+        if (doc.Subtitle is not null) summary.Cell(row++, 1).Value = doc.Subtitle;
+        summary.Cell(row, 1).Value = doc.Labels.Generated;
+        summary.Cell(row, 2).Value = doc.GeneratedAt.UtcDateTime;
+        summary.Cell(row, 2).Style.DateFormat.Format = "yyyy-mm-dd hh:mm";
+        summary.Cell(row, 3).Value = doc.GeneratedBy;
+        row += 2;
         foreach (var f in doc.Facts)
         {
             summary.Cell(row, 1).Value = f.Key;
@@ -31,10 +41,10 @@ public sealed class XlsxRenderer : IReportRenderer
         }
         summary.Columns().AdjustToContents();
 
-        var used = new HashSet<string> { "Summary" };
         foreach (var s in doc.Sections)
         {
             var ws = wb.AddWorksheet(SheetName(s.Title, used));
+            ws.RightToLeft = doc.RightToLeft;
             for (var c = 0; c < s.Columns.Count; c++)
             {
                 var cell = ws.Cell(1, c + 1);
@@ -92,6 +102,7 @@ public sealed class XlsxRenderer : IReportRenderer
     private static string SheetName(string title, HashSet<string> used)
     {
         var name = new string(title.Where(ch => !@"[]:*?/\".Contains(ch)).ToArray());
+        if (name.Length == 0) name = "Sheet";
         if (name.Length > 31) name = name[..31];
         var candidate = name;
         for (var i = 2; !used.Add(candidate); i++) candidate = $"{name[..Math.Min(name.Length, 28)]} {i}";

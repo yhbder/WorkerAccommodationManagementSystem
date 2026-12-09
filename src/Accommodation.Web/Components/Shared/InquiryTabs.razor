@@ -1,0 +1,7 @@
+@inject IStringLocalizer<SharedResource> L
+
+@* Pill navigation shared by the worker inquiry forms. *@
+<ul class="nav nav-pills mb-3 gap-1">
+    <li class="nav-item"><NavLink class="nav-link" href="/inquiries/worker-beds" Match="NavLinkMatch.All"><i class="bi bi-person-vcard me-1" aria-hidden="true"></i>@L["Inquiry.WorkerBeds"]</NavLink></li>
+    <li class="nav-item"><NavLink class="nav-link" href="/inquiries/worker-movements" Match="NavLinkMatch.All"><i class="bi bi-clock-history me-1" aria-hidden="true"></i>@L["Inquiry.WorkerMovements"]</NavLink></li>
+</ul>

@@ -1103,6 +1103,53 @@
   <data name="GoogleMapsSettingsHint" xml:space="preserve"><value>تستخدم بطاقة العنوان في نماذج المبنى وجهة العمل وجهة الاتصال خرائط Google للبحث عن المكان ودبوس الخريطة وموقع الجهاز. بدون مفتاح يُكتب العنوان يدويًا.</value></data>
   <data name="GoogleMapsApiKey" xml:space="preserve"><value>مفتاح واجهة خرائط Google</value></data>
   <data name="GoogleMapsApiKeyHint" xml:space="preserve"><value>مفتاح متصفح من Google Cloud مع تفعيل Maps JavaScript API وPlaces API وGeocoding API، ومقيّد بعنوان هذا الموقع. اتركه فارغًا لاستخدام المفتاح المضبوط على الخادم إن وُجد.</value></data>
+  <data name="Inquiries" xml:space="preserve"><value>الاستعلامات</value></data>
+  <data name="InquiriesHint" xml:space="preserve"><value>نماذج استعلام العمال مع تصدير PDF وExcel؛ تنطبق عوامل التصفية على الجدول والملفات معًا.</value></data>
+  <data name="Feature.Inquiries" xml:space="preserve"><value>الاستعلامات</value></data>
+  <data name="Inquiry.WorkerBeds" xml:space="preserve"><value>بيانات العمال وتاريخ انتهاء السرير</value></data>
+  <data name="Inquiry.WorkerBeds.Hint" xml:space="preserve"><value>صف لكل عامل: الهوية وجهة العمل وانتهاء الهوية / الإقامة والسرير الحالي والنهاية المخططة لإشغاله.</value></data>
+  <data name="Inquiry.WorkerMovements" xml:space="preserve"><value>سجل حركات العمال</value></data>
+  <data name="Inquiry.WorkerMovements.Hint" xml:space="preserve"><value>كل حجز وتسجيل دخول ونقل وخروج ومغادرة لكل عامل، الأقدم أولًا.</value></data>
+  <data name="Inquiry.BedStart" xml:space="preserve"><value>في السرير منذ</value></data>
+  <data name="Inquiry.BedEndDate" xml:space="preserve"><value>تاريخ انتهاء السرير</value></data>
+  <data name="Inquiry.BedEndDateHint" xml:space="preserve"><value>تاريخ انتهاء السرير هو المغادرة المتوقعة للعامل، أي النهاية المخططة لإشغال السرير الحالي؛ ونهاية العقد هي نهاية عقد جهة العمل الذي يغطي السرير.</value></data>
+  <data name="Inquiry.ContractEnd" xml:space="preserve"><value>نهاية العقد</value></data>
+  <data name="Inquiry.Start" xml:space="preserve"><value>البداية</value></data>
+  <data name="Inquiry.End" xml:space="preserve"><value>النهاية</value></data>
+  <data name="Inquiry.Current" xml:space="preserve"><value>حالي</value></data>
+  <data name="Inquiry.MovementNumber" xml:space="preserve"><value>رقم الحركة</value></data>
+  <data name="RecordedBy" xml:space="preserve"><value>سجّلها</value></data>
+  <data name="Inquiry.AnyDate" xml:space="preserve"><value>أي تاريخ</value></data>
+  <data name="DateOperator.GreaterThan" xml:space="preserve"><value>&gt;  بعد</value></data>
+  <data name="DateOperator.LessThan" xml:space="preserve"><value>&lt;  قبل</value></data>
+  <data name="DateOperator.Equal" xml:space="preserve"><value>=  في</value></data>
+  <data name="DateOperator.LessOrEqual" xml:space="preserve"><value>&lt;=  في أو قبل</value></data>
+  <data name="DateOperator.GreaterOrEqual" xml:space="preserve"><value>&gt;=  في أو بعد</value></data>
+  <data name="DateOperator.NotEqual" xml:space="preserve"><value>!=  ليس في</value></data>
+  <data name="DateOperator.Between" xml:space="preserve"><value>بين</value></data>
+  <data name="Inquiry.WithBed" xml:space="preserve"><value>لديهم سرير</value></data>
+  <data name="Inquiry.WithoutBed" xml:space="preserve"><value>بدون سرير</value></data>
+  <data name="Inquiry.Shown" xml:space="preserve"><value>ظاهرة</value></data>
+  <data name="Inquiry.Masked" xml:space="preserve"><value>مخفية</value></data>
+  <data name="Inquiry.AllWorkersInScope" xml:space="preserve"><value>كل العمال في نطاقك</value></data>
+  <data name="Inquiry.SelectedWorkers" xml:space="preserve"><value>العمال المحددون</value></data>
+  <data name="Inquiry.AddWorker" xml:space="preserve"><value>أضف عاملًا بالاسم أو الرقم…</value></data>
+  <data name="Inquiry.AddWorkerHint" xml:space="preserve"><value>اتركه فارغًا لكل العمال المطابقين لعوامل التصفية، أو اختر عاملًا واحدًا أو أكثر.</value></data>
+  <data name="Inquiry.WorkersShown" xml:space="preserve"><value>عرض {0} من {1} عاملًا ({2} حركة إجمالًا)</value></data>
+  <data name="Inquiry.WorkersN" xml:space="preserve"><value>{0} عامل</value></data>
+  <data name="Inquiry.MovementsN" xml:space="preserve"><value>{0} حركة</value></data>
+  <data name="Inquiry.NoRows" xml:space="preserve"><value>لا يوجد عامل يطابق عوامل التصفية</value></data>
+  <data name="Inquiry.NoRowsHint" xml:space="preserve"><value>وسّع عوامل التصفية أو امسحها.</value></data>
+  <data name="Inquiry.ExpiryDateRequired" xml:space="preserve"><value>اختر التاريخ الذي يُقارن به انتهاء الهوية / الإقامة.</value></data>
+  <data name="Inquiry.ExpiryToRequired" xml:space="preserve"><value>يحتاج «بين» إلى تاريخ ثانٍ في التاريخ الأول أو بعده.</value></data>
+  <data name="ExportPdf" xml:space="preserve"><value>تصدير PDF</value></data>
+  <data name="ExportExcel" xml:space="preserve"><value>تصدير Excel</value></data>
+  <data name="CompanyName" xml:space="preserve"><value>شركة CPC القابضة</value></data>
+  <data name="Report.Generated" xml:space="preserve"><value>تاريخ الإنشاء</value></data>
+  <data name="Report.By" xml:space="preserve"><value>بواسطة</value></data>
+  <data name="Report.Page" xml:space="preserve"><value>صفحة</value></data>
+  <data name="Report.Of" xml:space="preserve"><value>من</value></data>
+  <data name="Report.NoRows" xml:space="preserve"><value>لا توجد صفوف.</value></data>
   <data name="NameEnglish" xml:space="preserve"><value>الاسم (بالإنجليزية)</value></data>
   <data name="NameArabic" xml:space="preserve"><value>الاسم (بالعربية)</value></data>
   <data name="FullNameEnglish" xml:space="preserve"><value>الاسم الكامل (بالإنجليزية)</value></data>

@@ -1,0 +1,8 @@
+@page "/inquiries"
+@attribute [Authorize(Policy = "Inquiries.View")]
+@inject NavigationManager Nav
+
+@* The sidebar entry; the first inquiry form is the landing page. *@
+@code {
+    protected override void OnInitialized() => Nav.NavigateTo("/inquiries/worker-beds", replace: true);
+}

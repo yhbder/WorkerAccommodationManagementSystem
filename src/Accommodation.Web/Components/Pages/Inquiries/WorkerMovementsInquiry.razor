@@ -1,0 +1,137 @@
+@page "/inquiries/worker-movements"
+@attribute [Authorize(Policy = "Inquiries.View")]
+@inject AccommodationApiClient Api
+@inject LookupCatalog Catalog
+@inject ToastService Toasts
+@inject IJSRuntime JS
+@inject IStringLocalizer<SharedResource> L
+
+@* Movement history per worker, oldest first; a page holds whole workers. The API filters, pages and exports the same query. *@
+<PageHeader Title="@L["Inquiries"]" Subtitle="@L["InquiriesHint"]" />
+<InquiryTabs />
+
+<InquiryFilters @ref="_filters" Filter="_filter" Employers="_employers" ShowWorkerPicker="true" Busy="_loading" Exporting="_exporting" OnApply="LoadAsync" OnExport="ExportAsync" />
+
+@if (_result is null)
+{
+    <Loading />
+}
+else if (!_result.Ok)
+{
+    <ApiError Status="_result.Status" Message="@_result.Message" OnRetry="LoadAsync" />
+}
+else if (_result.Value!.TotalWorkers == 0)
+{
+    <EmptyState Icon="bi-clock-history" Title="@L["Inquiry.NoRows"]" Text="@L["Inquiry.NoRowsHint"]" />
+}
+else
+{
+    var page = _result.Value!;
+    var workers = page.Items.GroupBy(r => r.WorkerId).ToList();
+    <div class="card table-card">
+        <div class="table-responsive">
+            <table class="table table-hover table-sm align-middle mb-0">
+                <thead>
+                    <tr>
+                        <th>@L["Inquiry.MovementNumber"]</th>
+                        <th>@L["Type"]</th>
+                        <th>@L["Status"]</th>
+                        <th>@L["From"]</th>
+                        <th>@L["To"]</th>
+                        <th>@L["Inquiry.Start"]</th>
+                        <th>@L["Inquiry.End"]</th>
+                        <th>@L["RecordedBy"]</th>
+                        <th>@L["Reason"]</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var group in workers)
+                    {
+                        var w = group.First();
+                        <tr class="table-light">
+                            <th colspan="9" class="fw-semibold">
+                                <i class="bi bi-person me-1 text-body-secondary" aria-hidden="true"></i><span class="ltr">@w.EmployeeNumber</span> · @w.FullName
+                                <span class="text-body-secondary fw-normal small ms-2">@w.EmployerName · @Catalog.Name(LookupKind.Nationality, w.Nationality)
+                                    @if (w.NationalIdExpiry is { } exp) { <text>· @L["NationalIdExpiry"]: <DateText Date="exp" /></text> }
+                                    · @string.Format(L["Inquiry.MovementsN"], group.Count())</span>
+                            </th>
+                        </tr>
+                        @foreach (var m in group)
+                        {
+                            <tr>
+                                <td class="ltr text-nowrap">@m.MovementNumber</td>
+                                <td class="text-nowrap"><i class="bi @StatusCss.Icon(m.Type) me-1 text-body-secondary" aria-hidden="true"></i>@L[$"MovementType.{m.Type}"]</td>
+                                <td><StatusBadge Movement="m.Status" Small="true" /></td>
+                                <td class="ltr text-nowrap">@(m.FromLocation ?? "—")</td>
+                                <td class="ltr text-nowrap">@(m.ToLocation ?? "—")</td>
+                                <td class="text-nowrap"><DateText Offset="m.Start" Format="g" /></td>
+                                <td class="text-nowrap">
+                                    @if (m.End is { } end) { <DateText Offset="end" Format="g" /> }
+                                    else if (m.ToLocation is not null && m.Status == MovementStatus.Executed) { <span class="badge text-bg-success-subtle text-success border">@L["Inquiry.Current"]</span> }
+                                    else { <span class="text-body-secondary">—</span> }
+                                </td>
+                                <td class="text-nowrap">@m.RecordedBy</td>
+                                <td class="small text-body-secondary">@m.Reason</td>
+                            </tr>
+                        }
+                    }
+                </tbody>
+            </table>
+        </div>
+        <div class="paginator">
+            <span>@string.Format(L["Inquiry.WorkersShown"], workers.Count, page.TotalWorkers, page.TotalMovements)</span>
+            <div class="d-flex gap-1">
+                <button type="button" @onclick="() => PageAsync(-1)" disabled="@(_filter.Skip == 0)" aria-label="@L["Back"]"><i class="bi bi-chevron-left flip-rtl"></i></button>
+                <button type="button" @onclick="() => PageAsync(1)" disabled="@(_filter.Skip + _filter.Take >= page.TotalWorkers)" aria-label="@L["Open"]"><i class="bi bi-chevron-right flip-rtl"></i></button>
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    private readonly WorkerInquiryFilter _filter = new() { Take = 20 };
+    private ApiResult<WorkerMovementInquiryResultDto>? _result;
+    private List<EmployerDto> _employers = [];
+    private InquiryFilters? _filters;
+    private bool _loading, _exporting;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await Catalog.EnsureLoadedAsync();
+        _employers = await Api.GetEmployersAsync();
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        _filter.Skip = 0;
+        await FetchAsync();
+    }
+
+    private async Task PageAsync(int direction)
+    {
+        _filter.Skip = Math.Max(0, _filter.Skip + direction * _filter.Take);
+        await FetchAsync();
+    }
+
+    private async Task FetchAsync()
+    {
+        _loading = true;
+        _result = await Api.GetWorkerMovementInquiryAsync(_filter);
+        _loading = false;
+    }
+
+    private async Task ExportAsync(string format)
+    {
+        if (_filters is not null && !_filters.Validate()) return;
+        _exporting = true;
+        _filter.Lang = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName;
+        var r = await Api.ExportInquiryAsync("worker-movements", format, _filter);
+        _exporting = false;
+        if (!r.Ok) { Toasts.Error(r.Message ?? L["ReportFailed"]); return; }
+        using var stream = new MemoryStream(r.Value!.Bytes);
+        using var streamRef = new DotNetStreamReference(stream);
+        await JS.InvokeVoidAsync("app.downloadFromStream", r.Value.FileName, r.Value.ContentType, streamRef);
+        Toasts.Success(string.Format(L["ReportReady"], r.Value.FileName));
+    }
+}

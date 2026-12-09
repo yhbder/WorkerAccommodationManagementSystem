@@ -1103,6 +1103,53 @@
   <data name="GoogleMapsSettingsHint" xml:space="preserve"><value>The address card on the Building, Employer and Contact person forms uses Google Maps for the place search, the map pin and the device location. Without a key the address is typed by hand.</value></data>
   <data name="GoogleMapsApiKey" xml:space="preserve"><value>Google Maps API key</value></data>
   <data name="GoogleMapsApiKeyHint" xml:space="preserve"><value>A browser key from Google Cloud with the Maps JavaScript API, Places API and Geocoding API enabled, restricted to this site's address. Leave empty to use the key configured on the server, if any.</value></data>
+  <data name="Inquiries" xml:space="preserve"><value>Inquiries</value></data>
+  <data name="InquiriesHint" xml:space="preserve"><value>Worker inquiry forms with PDF and Excel export; the filters apply to the grid and to the files alike.</value></data>
+  <data name="Feature.Inquiries" xml:space="preserve"><value>Inquiries</value></data>
+  <data name="Inquiry.WorkerBeds" xml:space="preserve"><value>Worker data with bed end date</value></data>
+  <data name="Inquiry.WorkerBeds.Hint" xml:space="preserve"><value>One row per worker: identity, employer, ID / Iqama expiry, the current bed and the planned end of its assignment.</value></data>
+  <data name="Inquiry.WorkerMovements" xml:space="preserve"><value>Worker movement history</value></data>
+  <data name="Inquiry.WorkerMovements.Hint" xml:space="preserve"><value>Every reservation, check-in, transfer, check-out and move-out of each worker, oldest first.</value></data>
+  <data name="Inquiry.BedStart" xml:space="preserve"><value>Bed since</value></data>
+  <data name="Inquiry.BedEndDate" xml:space="preserve"><value>Bed end date</value></data>
+  <data name="Inquiry.BedEndDateHint" xml:space="preserve"><value>The bed end date is the worker's expected check-out, the planned end of the current bed assignment; the contract end is the end of the employer contract covering the bed.</value></data>
+  <data name="Inquiry.ContractEnd" xml:space="preserve"><value>Contract end</value></data>
+  <data name="Inquiry.Start" xml:space="preserve"><value>Start</value></data>
+  <data name="Inquiry.End" xml:space="preserve"><value>End</value></data>
+  <data name="Inquiry.Current" xml:space="preserve"><value>current</value></data>
+  <data name="Inquiry.MovementNumber" xml:space="preserve"><value>Movement no.</value></data>
+  <data name="RecordedBy" xml:space="preserve"><value>Recorded by</value></data>
+  <data name="Inquiry.AnyDate" xml:space="preserve"><value>Any date</value></data>
+  <data name="DateOperator.GreaterThan" xml:space="preserve"><value>&gt;  after</value></data>
+  <data name="DateOperator.LessThan" xml:space="preserve"><value>&lt;  before</value></data>
+  <data name="DateOperator.Equal" xml:space="preserve"><value>=  on</value></data>
+  <data name="DateOperator.LessOrEqual" xml:space="preserve"><value>&lt;=  on or before</value></data>
+  <data name="DateOperator.GreaterOrEqual" xml:space="preserve"><value>&gt;=  on or after</value></data>
+  <data name="DateOperator.NotEqual" xml:space="preserve"><value>!=  not on</value></data>
+  <data name="DateOperator.Between" xml:space="preserve"><value>Between</value></data>
+  <data name="Inquiry.WithBed" xml:space="preserve"><value>With a bed</value></data>
+  <data name="Inquiry.WithoutBed" xml:space="preserve"><value>Without a bed</value></data>
+  <data name="Inquiry.Shown" xml:space="preserve"><value>shown</value></data>
+  <data name="Inquiry.Masked" xml:space="preserve"><value>masked</value></data>
+  <data name="Inquiry.AllWorkersInScope" xml:space="preserve"><value>All workers in your scope</value></data>
+  <data name="Inquiry.SelectedWorkers" xml:space="preserve"><value>Selected workers</value></data>
+  <data name="Inquiry.AddWorker" xml:space="preserve"><value>Add a worker by name or number…</value></data>
+  <data name="Inquiry.AddWorkerHint" xml:space="preserve"><value>Leave empty for every worker that matches the filters, or pick one or several workers.</value></data>
+  <data name="Inquiry.WorkersShown" xml:space="preserve"><value>Showing {0} of {1} workers ({2} movements in all)</value></data>
+  <data name="Inquiry.WorkersN" xml:space="preserve"><value>{0} workers</value></data>
+  <data name="Inquiry.MovementsN" xml:space="preserve"><value>{0} movements</value></data>
+  <data name="Inquiry.NoRows" xml:space="preserve"><value>No worker matches the filters</value></data>
+  <data name="Inquiry.NoRowsHint" xml:space="preserve"><value>Widen the filters or clear them.</value></data>
+  <data name="Inquiry.ExpiryDateRequired" xml:space="preserve"><value>Choose the date to compare the ID / Iqama expiry with.</value></data>
+  <data name="Inquiry.ExpiryToRequired" xml:space="preserve"><value>Between needs a second date on or after the first.</value></data>
+  <data name="ExportPdf" xml:space="preserve"><value>Export PDF</value></data>
+  <data name="ExportExcel" xml:space="preserve"><value>Export Excel</value></data>
+  <data name="CompanyName" xml:space="preserve"><value>CPC Holding</value></data>
+  <data name="Report.Generated" xml:space="preserve"><value>Generated</value></data>
+  <data name="Report.By" xml:space="preserve"><value>by</value></data>
+  <data name="Report.Page" xml:space="preserve"><value>Page</value></data>
+  <data name="Report.Of" xml:space="preserve"><value>of</value></data>
+  <data name="Report.NoRows" xml:space="preserve"><value>No rows.</value></data>
   <data name="NameEnglish" xml:space="preserve"><value>Name (English)</value></data>
   <data name="NameArabic" xml:space="preserve"><value>Name (Arabic)</value></data>
   <data name="FullNameEnglish" xml:space="preserve"><value>Full name (English)</value></data>

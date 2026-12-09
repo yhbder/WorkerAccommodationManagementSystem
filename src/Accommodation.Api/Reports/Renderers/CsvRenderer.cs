@@ -12,8 +12,9 @@ public sealed class CsvRenderer : IReportRenderer
     public byte[] Render(ReportDocument doc)
     {
         var sb = new StringBuilder();
+        if (doc.Company is not null) sb.AppendLine(Escape(doc.Company));
         sb.AppendLine(Escape(doc.Title) + (doc.Subtitle is null ? "" : "," + Escape(doc.Subtitle)));
-        sb.AppendLine($"Generated,{doc.GeneratedAt:yyyy-MM-dd HH:mm} UTC,{Escape(doc.GeneratedBy)}");
+        sb.AppendLine($"{Escape(doc.Labels.Generated)},{doc.GeneratedAt:yyyy-MM-dd HH:mm} UTC,{Escape(doc.GeneratedBy)}");
         foreach (var f in doc.Facts) sb.AppendLine($"{Escape(f.Key)},{Escape(f.Value)}");
 
         foreach (var s in doc.Sections)

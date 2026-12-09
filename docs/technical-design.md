@@ -465,6 +465,37 @@ Reports (`src/Accommodation.Api/Reports/Builders/`): `occupancy`, `workers` (`Wo
 `preventive-maintenance` (`Maintenance.View`), `inventory-discrepancies` (`Inventory.View`), `assets`
 (`Assets.View`), `access-control-daily` (`AccessControl.View`).
 
+### Inquiries (`Endpoints/InquiryEndpoints.cs`; DTOs in `src/Accommodation.Contracts/Inquiries/InquiryContracts.cs`)
+
+The two worker inquiry forms of the office app. One query per form serves the paged grid and the file export, so the
+rows are the same; every filter is applied in SQL (`InquiryEndpoints.Apply`): `employerId`, `nationality` (a Setup
+code), `search` (employee number or name), `workerIds` (repeatable, movement history), and the ID / Iqama expiry as
+`expiryOp` (`DateOperator`: `GreaterThan`, `LessThan`, `Equal`, `LessOrEqual`, `GreaterOrEqual`, `NotEqual`, `Between`)
+with `expiryDate` and, for Between, `expiryTo` (both ends included; `NotEqual` also matches workers without an expiry
+date; a missing date or a reversed Between is a 400 naming the field). Building scope as on `GET api/workers`: a scoped
+user sees the workers housed in their buildings and the movements touching them; whole-estate users also see unhoused
+workers. National ID is masked without `Workers.ViewSensitive`.
+
+| Method | Route | Permission | Purpose |
+|---|---|---|---|
+| GET | `api/inquiries/worker-beds?…&skip=&take=` | `Inquiries.View` | `PagedResult<WorkerBedInquiryRowDto>`: identity, employer, ID expiry, phone, category, shift, current bed (site › building › floor › room › bed), `BedStart` (the executed check-in / transfer into the bed, else `CheckedInAt`), `BedEndDate` (= `Worker.ExpectedCheckOut`, the planned end of the assignment: beds point at workers, there is no assignment row), `ContractNumber` / `ContractEnd` (the employer's contract by specific rooms holding the room, else its contract in force with the latest end) |
+| GET | `api/inquiries/worker-beds/export?format=pdf\|xlsx\|csv&lang=en\|ar&…` | `Inquiries.Export` | The same rows as a file |
+| GET | `api/inquiries/worker-movements?…&skip=&take=` | `Inquiries.View` | `WorkerMovementInquiryResultDto`: paged **by worker** (a page holds whole histories), oldest movement first; `Start` = executed (else requested) time, `End` = execution time of the later movement that took the worker out of the bed this one gave (a reservation ends with the next executed movement), `RecordedBy` = executed-by, else decided-by, else requested-by |
+| GET | `api/inquiries/worker-movements/export?format=&lang=&…` | `Inquiries.Export` | The history as a file |
+
+Exports reuse the report pipeline (`Reports/ReportModel.cs` + `Renderers/`): `ReportDocument` gained `Company`,
+`RightToLeft` and `ReportLabels` (the renderer's own words: generated, by, page, of, no rows, summary). The PDF prints a
+company header with the generation stamp, the title, the filter summary as subtitle, a facts strip, the table with a
+repeating header and a bold totals row, and "Page x of y" footers; under `lang=ar` the columns run right to left and
+paragraphs are right-aligned (Arabic shaping as before through `ArabicShaper`). The XLSX gets right-to-left sheets and
+the company on the Summary sheet; the CSV a company line. `Infrastructure/ReportTexts.cs` supplies the texts: it reads
+the office app's resource keys from `LocalizationResources` (so Setup › Localization edits reach the files), falls back to
+the embedded .resx, and resolves nationality / category codes to their English or Arabic Setup names. Worker, employer, site, building and
+floor names are resolved inside the EF projections the way the rest of the API does it (`Names.Of`): the Arabic name when
+the request culture (Accept-Language) or the export `lang` is Arabic and one was entered, else the English name. The permission
+feature `Inquiries` (`Features.cs`) is seeded like the others; Camp Manager gets View / Edit / Export through the
+catalogue rule, Inventory Clerk View + Export (`DbSeeder.SeedRolesAsync`), Technician nothing.
+
 ### Notifications (`Endpoints/NotificationEndpoints.cs`)
 
 | Method | Route | Permission | Purpose |
@@ -557,6 +588,7 @@ and saves them with the employer in one request. `Components/Shared/AddressText.
 | `/contracts` | `Contracts/Contracts.razor` (+ `ContractEditor.razor`, `EmployerEditor.razor`) | `Contracts.View` | Employers with contact person (primary contact with badge, maps link), contracts, expiring contracts with affected workers |
 | `/access-control`, `/access-control/groups` | `AccessControl/AccessCommands.razor`, `AccessGroups.razor` | `AccessControl.View` | Command log with retry / complete / cancel; door groups |
 | `/reports` | `Reports/Reports.razor` (+ `ReportParameterFields.razor`, `ReportSchedules.razor`, `ReportScheduleEditor.razor`) | `Reports.View` | Run PDF/XLSX/CSV; scheduled deliveries |
+| `/inquiries`, `/inquiries/worker-beds`, `/inquiries/worker-movements` | `Inquiries/InquiriesHome.razor` (redirect), `Inquiries/WorkerBedsInquiry.razor`, `Inquiries/WorkerMovementsInquiry.razor` (+ `Inquiries/InquiryFilters.razor`, `Shared/InquiryTabs.razor`) | `Inquiries.View` (export `Inquiries.Export`) | Worker data with bed end date (QuickGrid, 50 per page) and worker movement history (grouped by worker, 20 workers per page); shared filter bar: employer, nationality, ID / Iqama expiry with operator and one or two dates, search, worker picker (chips); Export PDF / Excel in the UI language |
 | `/setup` | `Setup/SetupHome.razor` | `Setup.View` | Cards for the four sections (`Helpers/SetupSections.cs`): Workers setup (Nationalities, Employers, Worker categories), Accommodation setup (Room types), Maintenance setup (Maintenance request categories), Asset setup (Asset manufacturers, Asset models) |
 | `/setup/nationalities`, `/setup/worker-categories`, `/setup/room-types`, `/setup/maintenance-categories`, `/setup/asset-manufacturers`, `/setup/asset-models` | `Setup/LookupList.razor` (+ `Shared/SetupTabs.razor`) | `Setup.View` (save `Setup.Edit`, delete `Setup.Delete`) | One reference list: search, show retired, manufacturer filter for models; code (locked after creation), name, Arabic name, sort order, in-use count, built-in / retired badges; modal editor; delete only when unused and not built-in. Dropdowns elsewhere read the lists through `Services/Ui/LookupCatalog.cs` (`Name(kind, code)` picks the Arabic name under `ar`) |
 | `/setup/employers` | `Setup/SetupEmployers.razor` (reuses `Contracts/EmployerEditor.razor`) | `Setup.View` (save `Contracts.Edit`) | Employers with contacts (primary contact column with name, title, mobile, e-mail and **Primary** badge; address column with Short Address and maps link), contract summary and active workers; link to `/contracts?employerId=` |
@@ -611,6 +643,7 @@ effective permission set is the union. Building scope is per user (`AllBuildings
 | Movements | * | View, Edit, Export | — | — |
 | Contracts | * | View, Edit, Export | — | — |
 | Reports | * | View, Export | View, Export | View, Export |
+| Inquiries | * | View, Edit, Export | — | View, Export |
 | AccessControl | * | View, Edit, Export | — | — |
 | Setup | * | View, Edit, Export | — (reads the lists and texts) | — (reads the lists and texts) |
 | Users | * | — | — | — |

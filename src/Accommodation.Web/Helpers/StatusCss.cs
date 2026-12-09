@@ -185,6 +185,7 @@ public static class StatusCss
         Features.Roles => "bi-shield-lock",
         Features.Settings => "bi-gear",
         Features.AccessControl => "bi-shield-check",
+        Features.Inquiries => "bi-search",
         _ => "bi-circle"
     };
 }

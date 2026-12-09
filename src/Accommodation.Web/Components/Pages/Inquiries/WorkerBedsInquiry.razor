@@ -1,0 +1,124 @@
+@page "/inquiries/worker-beds"
+@attribute [Authorize(Policy = "Inquiries.View")]
+@inject AccommodationApiClient Api
+@inject LookupCatalog Catalog
+@inject ToastService Toasts
+@inject IJSRuntime JS
+@inject AuthenticationStateProvider AuthState
+@inject IStringLocalizer<SharedResource> L
+
+@* Worker data with the end date of the current bed; the API filters, pages and exports the same query. *@
+<PageHeader Title="@L["Inquiries"]" Subtitle="@L["InquiriesHint"]" />
+<InquiryTabs />
+
+<InquiryFilters @ref="_filters" Filter="_filter" Employers="_employers" Busy="_loading" Exporting="_exporting" OnApply="LoadAsync" OnExport="ExportAsync" />
+
+<p class="small text-body-secondary"><i class="bi bi-info-circle me-1" aria-hidden="true"></i>@L["Inquiry.BedEndDateHint"]</p>
+
+@if (_result is null)
+{
+    <Loading />
+}
+else if (!_result.Ok)
+{
+    <ApiError Status="_result.Status" Message="@_result.Message" OnRetry="LoadAsync" />
+}
+else if (_result.Value!.TotalCount == 0)
+{
+    <EmptyState Icon="bi-person-vcard" Title="@L["Inquiry.NoRows"]" Text="@L["Inquiry.NoRowsHint"]" />
+}
+else
+{
+    var page = _result.Value!;
+    <div class="card table-card">
+        <div class="table-responsive">
+            <QuickGrid Items="page.Items.AsQueryable()" Theme="bootstrap" Class="table table-hover table-sm align-middle mb-0">
+                <PropertyColumn Property="@(w => w.EmployeeNumber)" Title="@L["EmployeeNumber"]" Sortable="true" Class="ltr" />
+                <PropertyColumn Property="@(w => w.FullName)" Title="@L["FullName"]" Sortable="true" />
+                <TemplateColumn Title="@L["Nationality"]">@Catalog.Name(LookupKind.Nationality, context.Nationality)</TemplateColumn>
+                <TemplateColumn Title="@L["NationalId"]">
+                    <span class="ltr">@context.NationalId</span>
+                </TemplateColumn>
+                <TemplateColumn Title="@L["NationalIdExpiry"]">
+                    <DateText Date="context.NationalIdExpiry" Empty="—" />
+                    @if (context.NationalIdExpiry is { } exp)
+                    {
+                        var days = exp.DayNumber - DateOnly.FromDateTime(DateTime.Today).DayNumber;
+                        if (days < 0) { <span class="badge text-bg-danger ms-1">@L["IdExpired"]</span> }
+                        else if (days <= 30) { <span class="badge text-bg-warning ms-1">@string.Format(L["IdExpiresInDays"], days)</span> }
+                    }
+                </TemplateColumn>
+                <PropertyColumn Property="@(w => w.EmployerName)" Title="@L["Employer"]" Sortable="true" />
+                <TemplateColumn Title="@L["Category"]">@Catalog.Name(LookupKind.WorkerCategory, context.Category) @(context.Shift is { } s ? $"· {L[$"WorkShift.{s}"]}" : "")</TemplateColumn>
+                <TemplateColumn Title="@L["Bed"]">
+                    @if (context.BedId is null) { <span class="text-body-secondary">@L["NoBed"]</span> }
+                    else
+                    {
+                        <span class="ltr">@context.SiteCode › @context.BuildingCode › @context.FloorName › @context.RoomNumber › @context.BedCode</span>
+                    }
+                </TemplateColumn>
+                <TemplateColumn Title="@L["Inquiry.BedStart"]"><DateText Offset="context.BedStart" Empty="—" /></TemplateColumn>
+                <TemplateColumn Title="@L["Inquiry.BedEndDate"]"><DateText Date="context.BedEndDate" Empty="—" /></TemplateColumn>
+                <TemplateColumn Title="@L["Inquiry.ContractEnd"]">
+                    <DateText Date="context.ContractEnd" Empty="—" />
+                    @if (context.ContractNumber is not null) { <div class="small text-body-secondary ltr">@context.ContractNumber</div> }
+                </TemplateColumn>
+            </QuickGrid>
+        </div>
+        <div class="paginator">
+            <span>@string.Format(L["Showing"], page.Items.Count, page.TotalCount)</span>
+            <div class="d-flex gap-1">
+                <button type="button" @onclick="() => PageAsync(-1)" disabled="@(_filter.Skip == 0)" aria-label="@L["Back"]"><i class="bi bi-chevron-left flip-rtl"></i></button>
+                <button type="button" @onclick="() => PageAsync(1)" disabled="@(_filter.Skip + _filter.Take >= page.TotalCount)" aria-label="@L["Open"]"><i class="bi bi-chevron-right flip-rtl"></i></button>
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    private readonly WorkerInquiryFilter _filter = new() { Take = 50 };
+    private ApiResult<PagedResult<WorkerBedInquiryRowDto>>? _result;
+    private List<EmployerDto> _employers = [];
+    private InquiryFilters? _filters;
+    private bool _loading, _exporting;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await Catalog.EnsureLoadedAsync();
+        _employers = await Api.GetEmployersAsync();
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        _filter.Skip = 0;
+        await FetchAsync();
+    }
+
+    private async Task PageAsync(int direction)
+    {
+        _filter.Skip = Math.Max(0, _filter.Skip + direction * _filter.Take);
+        await FetchAsync();
+    }
+
+    private async Task FetchAsync()
+    {
+        _loading = true;
+        _result = await Api.GetWorkerBedInquiryAsync(_filter);
+        _loading = false;
+    }
+
+    private async Task ExportAsync(string format)
+    {
+        if (_filters is not null && !_filters.Validate()) return;
+        _exporting = true;
+        _filter.Lang = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName;
+        var r = await Api.ExportInquiryAsync("worker-beds", format, _filter);
+        _exporting = false;
+        if (!r.Ok) { Toasts.Error(r.Message ?? L["ReportFailed"]); return; }
+        using var stream = new MemoryStream(r.Value!.Bytes);
+        using var streamRef = new DotNetStreamReference(stream);
+        await JS.InvokeVoidAsync("app.downloadFromStream", r.Value.FileName, r.Value.ContentType, streamRef);
+        Toasts.Success(string.Format(L["ReportReady"], r.Value.FileName));
+    }
+}

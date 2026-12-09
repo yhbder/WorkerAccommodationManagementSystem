@@ -1,0 +1,172 @@
+@inject AccommodationApiClient Api
+@inject LookupCatalog Catalog
+@inject IStringLocalizer<SharedResource> L
+
+@*
+  The filter bar both inquiry forms share: employer and nationality (Setup lists), the ID / Iqama expiry with its
+  comparison operator (two dates for Between), a name / number search and, for the movement history, a picker for
+  one or several workers. Apply sends the filters to the API; the export buttons send the very same filters.
+*@
+<div class="card mb-3">
+    <div class="card-body">
+        <div class="filter-bar">
+            <div>
+                <label class="form-label small" for="inq-employer">@L["Employer"]</label>
+                <select id="inq-employer" class="form-select" value="@(Filter.EmployerId?.ToString() ?? "")" @onchange="e => Filter.EmployerId = Guid.TryParse(e.Value?.ToString(), out var g) ? g : null">
+                    <option value="">@L["All"]</option>
+                    @foreach (var e in Employers) { <option value="@e.Id">@e.Code · @e.DisplayName</option> }
+                </select>
+            </div>
+            <div>
+                <label class="form-label small" for="inq-nationality">@L["Nationality"]</label>
+                <select id="inq-nationality" class="form-select" value="@(Filter.Nationality ?? "")" @onchange="e => Filter.Nationality = Empty(e.Value)">
+                    <option value="">@L["All"]</option>
+                    @foreach (var n in Catalog.Items(LookupKind.Nationality, keep: Filter.Nationality)) { <option value="@n.Code">@LookupCatalog.NameOf(n)</option> }
+                </select>
+            </div>
+            <div>
+                <label class="form-label small" for="inq-op">@L["NationalIdExpiry"]</label>
+                <div class="d-flex gap-2 flex-wrap">
+                    <select id="inq-op" class="form-select" style="min-width: 10rem;" value="@(Filter.ExpiryOperator?.ToString() ?? "")" @onchange="OnOperatorChanged">
+                        <option value="">@L["Inquiry.AnyDate"]</option>
+                        @foreach (var op in Enum.GetValues<DateOperator>()) { <option value="@op">@L[$"DateOperator.{op}"]</option> }
+                    </select>
+                    @if (Filter.ExpiryOperator is not null)
+                    {
+                        <input id="inq-date" type="date" class="form-control ltr" style="min-width: 10rem;" value="@Text(Filter.ExpiryDate)" @onchange="e => Filter.ExpiryDate = Date(e.Value)" aria-label="@L["From"]" />
+                        @if (Filter.ExpiryOperator == DateOperator.Between)
+                        {
+                            <span class="align-self-center text-body-secondary">–</span>
+                            <input id="inq-date-to" type="date" class="form-control ltr" style="min-width: 10rem;" value="@Text(Filter.ExpiryTo)" @onchange="e => Filter.ExpiryTo = Date(e.Value)" aria-label="@L["To"]" />
+                        }
+                    }
+                </div>
+            </div>
+            <div>
+                <label class="form-label small" for="inq-search">@L["Search"]</label>
+                <input id="inq-search" class="form-control" placeholder="@L["EmployeeNumber"] / @L["FullName"]" value="@Filter.Search" @onchange="e => Filter.Search = Empty(e.Value)" @onkeydown="OnSearchKey" />
+            </div>
+            <button type="button" class="btn btn-primary" @onclick="ApplyAsync" disabled="@Busy"><i class="bi bi-funnel me-1" aria-hidden="true"></i>@L["Apply"]</button>
+            <button type="button" class="btn btn-outline-secondary" @onclick="ClearAsync" disabled="@Busy">@L["ClearFilters"]</button>
+            <AuthorizeView Policy="Inquiries.Export">
+                <div class="btn-group ms-auto">
+                    <button type="button" class="btn btn-outline-danger" @onclick='() => OnExport.InvokeAsync("pdf")' disabled="@(Busy || Exporting)" title="@L["ExportPdf"]">
+                        @if (Exporting) { <span class="spinner-border spinner-border-sm me-1"></span> } else { <i class="bi bi-file-earmark-pdf me-1" aria-hidden="true"></i> }@L["ExportPdf"]
+                    </button>
+                    <button type="button" class="btn btn-outline-success" @onclick='() => OnExport.InvokeAsync("xlsx")' disabled="@(Busy || Exporting)" title="@L["ExportExcel"]">
+                        <i class="bi bi-file-earmark-excel me-1" aria-hidden="true"></i>@L["ExportExcel"]
+                    </button>
+                </div>
+            </AuthorizeView>
+        </div>
+        @if (ShowWorkerPicker)
+        {
+            <div class="mt-3">
+                <label class="form-label small" for="inq-worker">@L["Inquiry.SelectedWorkers"]</label>
+                <div class="d-flex flex-wrap gap-2 align-items-center">
+                    @foreach (var w in Selected)
+                    {
+                        <span class="badge rounded-pill text-bg-light border d-inline-flex align-items-center gap-1 py-2 px-3">
+                            <span class="ltr">@w.EmployeeNumber</span> · @w.DisplayName
+                            <button type="button" class="btn-close" style="font-size: .6rem;" aria-label="@L["Delete"]" @onclick="() => Remove(w)"></button>
+                        </span>
+                    }
+                    <div class="position-relative" style="min-width: 20rem;">
+                        <input id="inq-worker" class="form-control" placeholder="@L["Inquiry.AddWorker"]" @bind="_pick" @bind:event="oninput" @bind:after="SearchWorkersAsync" autocomplete="off" />
+                        @if (_candidates is { Count: > 0 })
+                        {
+                            <div class="list-group position-absolute w-100 shadow" style="z-index: 1040; max-height: 16rem; overflow-y: auto;">
+                                @foreach (var w in _candidates)
+                                {
+                                    <button type="button" class="list-group-item list-group-item-action py-1" @onclick="() => Add(w)">
+                                        <span class="ltr">@w.EmployeeNumber</span> · @w.DisplayName <span class="text-body-secondary small">· @w.EmployerName</span>
+                                    </button>
+                                }
+                            </div>
+                        }
+                    </div>
+                </div>
+                <div class="form-text">@L["Inquiry.AddWorkerHint"]</div>
+            </div>
+        }
+        @if (_error is not null) { <div class="alert alert-warning py-2 mt-3 mb-0">@_error</div> }
+    </div>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public WorkerInquiryFilter Filter { get; set; } = new();
+    [Parameter] public List<EmployerDto> Employers { get; set; } = [];
+    [Parameter] public bool ShowWorkerPicker { get; set; }
+    [Parameter] public bool Busy { get; set; }
+    [Parameter] public bool Exporting { get; set; }
+    [Parameter] public EventCallback OnApply { get; set; }
+    [Parameter] public EventCallback<string> OnExport { get; set; }
+
+    /// <summary>The workers picked for the movement history; their ids travel in Filter.WorkerIds.</summary>
+    public List<WorkerDto> Selected { get; } = [];
+
+    private string? _error;
+    private string _pick = "";
+    private List<WorkerDto>? _candidates;
+    private CancellationTokenSource? _debounce;
+
+    protected override Task OnInitializedAsync() => Catalog.EnsureLoadedAsync();
+
+    /// <summary>False, with the message shown, when the operator has no date or Between has no valid second date.</summary>
+    public bool Validate()
+    {
+        _error = null;
+        if (Filter.ExpiryOperator is null) { Filter.ExpiryDate = null; Filter.ExpiryTo = null; return true; }
+        if (Filter.ExpiryDate is null) { _error = L["Inquiry.ExpiryDateRequired"]; return false; }
+        if (Filter.ExpiryOperator == DateOperator.Between && (Filter.ExpiryTo is null || Filter.ExpiryTo < Filter.ExpiryDate)) { _error = L["Inquiry.ExpiryToRequired"]; return false; }
+        if (Filter.ExpiryOperator != DateOperator.Between) Filter.ExpiryTo = null;
+        return true;
+    }
+
+    private async Task ApplyAsync()
+    {
+        if (!Validate()) return;
+        await OnApply.InvokeAsync();
+    }
+
+    private async Task ClearAsync()
+    {
+        Filter.EmployerId = null; Filter.Nationality = null; Filter.ExpiryOperator = null; Filter.ExpiryDate = null; Filter.ExpiryTo = null; Filter.Search = null;
+        Filter.WorkerIds.Clear(); Selected.Clear(); _pick = ""; _candidates = null; _error = null;
+        await OnApply.InvokeAsync();
+    }
+
+    private void OnOperatorChanged(ChangeEventArgs e)
+    {
+        Filter.ExpiryOperator = Enum.TryParse<DateOperator>(e.Value?.ToString(), out var op) ? op : null;
+        if (Filter.ExpiryOperator != DateOperator.Between) Filter.ExpiryTo = null;
+    }
+
+    private Task OnSearchKey(KeyboardEventArgs e) => e.Key == "Enter" ? ApplyAsync() : Task.CompletedTask;
+
+    private async Task SearchWorkersAsync()
+    {
+        _debounce?.Cancel();
+        var cts = _debounce = new CancellationTokenSource();
+        try { await Task.Delay(300, cts.Token); } catch (TaskCanceledException) { return; }
+        if (_pick.Trim().Length < 2) { _candidates = null; return; }
+        var r = await Api.GetWorkersAsync(_pick.Trim(), null, 0, 8);
+        _candidates = r.Ok ? r.Value!.Items.Where(w => Selected.All(s => s.Id != w.Id)).ToList() : null;
+    }
+
+    private void Add(WorkerDto w)
+    {
+        if (Selected.All(s => s.Id != w.Id)) { Selected.Add(w); Filter.WorkerIds.Add(w.Id); }
+        _pick = ""; _candidates = null;
+    }
+
+    private void Remove(WorkerDto w)
+    {
+        Selected.RemoveAll(s => s.Id == w.Id);
+        Filter.WorkerIds.Remove(w.Id);
+    }
+
+    private static string? Empty(object? v) => string.IsNullOrWhiteSpace(v?.ToString()) ? null : v!.ToString()!.Trim();
+    private static string Text(DateOnly? d) => d?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) ?? "";
+    private static DateOnly? Date(object? v) => DateOnly.TryParse(v?.ToString(), CultureInfo.InvariantCulture, DateTimeStyles.None, out var d) ? d : null;
+}
