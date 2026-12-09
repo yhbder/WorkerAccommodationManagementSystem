@@ -263,10 +263,12 @@ The app listens on `https://localhost:7301` and calls the API at `Api:BaseUrl`
 administrators get the MFA step (any 6-digit code in this phase).
 
 **Google Maps (optional).** The address card on the Building, Employer and Contact person forms loads the Maps
-JavaScript API with a browser key from `GoogleMaps:ApiKey` when the office clicks **Pick on map**. The repo keeps the key empty; for development put it in the
-web project's user secrets (id `accommodation-web-dev`), on a server set `GoogleMaps__ApiKey`. Enable the
-Maps JavaScript API, Places API and Geocoding API on the key and restrict it to the office app's HTTP
-referrers. Without a key the **Pick on map** button is disabled with a hint and the National Address parts, Short Address and
+JavaScript API with a browser key when the office clicks **Pick on map**. An administrator enters the key under
+**Settings › Google Maps** in the office app (stored in `SystemSettings`, masked in the audit log, served to signed-in
+users by `GET api/settings/maps`). When no key is stored, the web app falls back to `GoogleMaps:ApiKey` from its
+configuration: the repo keeps that empty; for development put it in the web project's user secrets (id
+`accommodation-web-dev`), on a server set `GoogleMaps__ApiKey`. Enable the Maps JavaScript API, Places API and
+Geocoding API on the key and restrict it to the office app's HTTP referrers. Without a key the **Pick on map** button is disabled with a hint and the National Address parts, Short Address and
 coordinates are typed by hand (**Use my location** still works through the browser's own geolocation).
 
 ```bash
@@ -372,7 +374,7 @@ them. Production is refused, and its folder removed, when the published API sett
 | API | `Database__MigrateOnStartup` | `true` (default) applies pending migrations at startup. Set `false` when several API instances start together or schema changes ship separately (`dotnet ef migrations script`); the API then refuses to start while migrations are pending. |
 | Web | `Api__BaseUrl` | The API's public HTTPS address with a trailing slash. Server to server; the browser never calls the API. |
 | Web | `DataProtection__KeysPath` | Folder for the data-protection key ring that protects the auth cookie. Required when more than one web node runs; otherwise cookies from one node are invalid on another. Restrict the folder to the app's account. |
-| Web | `GoogleMaps__ApiKey` | Optional. Google Maps browser key for the address card (Places search, map pin) on the Building and Employer forms; restricted to the site's referrers. Empty: the card works with manual entry. |
+| Web | `GoogleMaps__ApiKey` | Optional fallback. Google Maps browser key for the address card (Places search, map pin) when none is stored under Settings › Google Maps; restricted to the site's referrers. Empty: the card works with manual entry. |
 | Both | `ASPNETCORE_FORWARDEDHEADERS_ENABLED=true` | Only when a reverse proxy (Nginx, YARP, a load balancer) terminates TLS in front of Kestrel. Restores the client IP recorded in the audit trail and the HTTPS scheme. IIS in-process hosting does not need it. |
 | Both | `AllowedHosts` | Host names the site answers to; set in `appsettings.Production.json`. |
 

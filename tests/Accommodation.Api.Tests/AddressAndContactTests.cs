@@ -319,3 +319,47 @@ public sealed class AddressAndContactTests(ApiFactory factory)
         Assert.Equal(HttpStatusCode.Forbidden, forbidden.StatusCode);
     }
 }
+
+/// <summary>The Google Maps browser key lives in the system settings: administrators store it, every signed-in user can read it for the address card.</summary>
+[Collection(ApiCollection.Name)]
+public sealed class GoogleMapsSettingTests(ApiFactory factory)
+{
+    [Fact]
+    public async Task Maps_key_is_stored_by_an_administrator_read_by_everyone_and_kept_when_omitted()
+    {
+        var admin = await factory.AsAsync(TestUsers.Admin);
+        var faisal = await factory.AsAsync(TestUsers.Faisal);
+        var before = await admin.GetAsync<Accommodation.Contracts.Settings.SystemSettingsDto>("api/settings");
+        Accommodation.Contracts.Settings.SaveSystemSettingsRequest Save(string? key) => new(before.ApproveReservations, before.ApproveCheckIns, before.ApproveTransfers, before.ApproveCheckOuts, before.ApproveMoveOuts,
+            before.ReservationExpiryHours, before.OverContractPolicy, before.ContractExpiryWarningDays, before.AccessControlMode, before.AccessControlBaseUrl, before.NationalIdExpiryWarningDays, key);
+
+        try
+        {
+            using var saved = await admin.PutAsJsonAsync("api/settings", Save("  AIza-test-browser-key  "), ApiTestClient.Json);
+            Assert.Equal("AIza-test-browser-key", (await saved.ReadAsync<Accommodation.Contracts.Settings.SystemSettingsDto>()).GoogleMapsApiKey);   // trimmed
+
+            // A manager without Settings.View still reads the key for the address card, but not the settings themselves.
+            Assert.Equal("AIza-test-browser-key", (await faisal.GetAsync<Accommodation.Contracts.Settings.GoogleMapsSettingsDto>("api/settings/maps")).ApiKey);
+            using var forbidden = await faisal.GetAsync("api/settings");
+            Assert.Equal(HttpStatusCode.Forbidden, forbidden.StatusCode);
+
+            // An older client that omits the key (null) leaves it alone; a key with spaces is refused; "" clears it.
+            using var omitted = await admin.PutAsJsonAsync("api/settings", Save(null), ApiTestClient.Json);
+            Assert.Equal("AIza-test-browser-key", (await omitted.ReadAsync<Accommodation.Contracts.Settings.SystemSettingsDto>()).GoogleMapsApiKey);
+            using var spaced = await admin.PutAsJsonAsync("api/settings", Save("two words"), ApiTestClient.Json);
+            Assert.Equal(HttpStatusCode.BadRequest, spaced.StatusCode);
+            Assert.Equal("GoogleMapsApiKey", (await spaced.ReadProblemAsync()).Errors.Keys.Single());
+            using var cleared = await admin.PutAsJsonAsync("api/settings", Save(""), ApiTestClient.Json);
+            Assert.Null((await cleared.ReadAsync<Accommodation.Contracts.Settings.SystemSettingsDto>()).GoogleMapsApiKey);
+            Assert.Null((await faisal.GetAsync<Accommodation.Contracts.Settings.GoogleMapsSettingsDto>("api/settings/maps")).ApiKey);
+
+            // The audit log masks the key.
+            var audit = await admin.GetAsync<PagedResult<AuditEntryDto>>("api/admin/audit?entityType=SystemSettings&take=5");
+            Assert.DoesNotContain(audit.Items, a => (a.Changes ?? "").Contains("AIza-test-browser-key"));
+        }
+        finally
+        {
+            using var restore = await admin.PutAsJsonAsync("api/settings", Save(before.GoogleMapsApiKey ?? ""), ApiTestClient.Json);
+        }
+    }
+}

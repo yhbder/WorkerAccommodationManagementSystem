@@ -2,6 +2,7 @@
 @attribute [Authorize(Policy = "Settings.View")]
 @inject AccommodationApiClient Api
 @inject ToastService Toasts
+@inject GoogleMapsKeys MapsKeys
 @inject AuthenticationStateProvider AuthState
 @inject IStringLocalizer<SharedResource> L
 
@@ -88,6 +89,15 @@ else
                             </div>
                         </div>
                     </div>
+                    <div class="card mb-3">
+                        <div class="card-header fw-semibold"><i class="bi bi-map me-2" aria-hidden="true"></i>@L["GoogleMaps"]</div>
+                        <div class="card-body">
+                            <p class="small text-body-secondary">@L["GoogleMapsSettingsHint"]</p>
+                            <label class="form-label" for="s-maps-key">@L["GoogleMapsApiKey"]</label>
+                            <InputText id="s-maps-key" class="form-control ltr font-monospace" @bind-Value="Model.GoogleMapsApiKey" autocomplete="off" spellcheck="false" />
+                            <div class="form-text">@L["GoogleMapsApiKeyHint"]</div>
+                        </div>
+                    </div>
                 </fieldset>
                 @if (_error is not null) { <div class="alert alert-danger py-2 mb-3">@_error</div> }
                 @if (_canEdit)
@@ -135,12 +145,14 @@ else
     {
         _busy = true; _error = null;
         var r = await Api.SaveSettingsAsync(new SaveSystemSettingsRequest(Model.ApproveReservations, Model.ApproveCheckIns, Model.ApproveTransfers, Model.ApproveCheckOuts, Model.ApproveMoveOuts,
-            Model.ReservationExpiryHours, Model.OverContractPolicy, Model.ContractExpiryWarningDays, Model.AccessControlMode, Model.AccessControlBaseUrl, Model.NationalIdExpiryWarningDays));
+            Model.ReservationExpiryHours, Model.OverContractPolicy, Model.ContractExpiryWarningDays, Model.AccessControlMode, Model.AccessControlBaseUrl, Model.NationalIdExpiryWarningDays,
+            GoogleMapsApiKey: Model.GoogleMapsApiKey?.Trim() ?? ""));   // "" clears the stored key
         _busy = false;
         if (!r.Ok) { _error = r.Message; return; }
         _result = r;
         Model = SettingsModel.From(r.Value!);
         Toasts.Success(L["SettingsSaved"]);
+        MapsKeys.Invalidate();
     }
 
     public sealed class SettingsModel
@@ -164,13 +176,15 @@ else
 
         public AccessControlMode AccessControlMode { get; set; }
         public string? AccessControlBaseUrl { get; set; }
+        public string? GoogleMapsApiKey { get; set; }
 
         public static SettingsModel From(SystemSettingsDto s) => new()
         {
             ApproveReservations = s.ApproveReservations, ApproveCheckIns = s.ApproveCheckIns, ApproveTransfers = s.ApproveTransfers,
             ApproveCheckOuts = s.ApproveCheckOuts, ApproveMoveOuts = s.ApproveMoveOuts, ReservationExpiryHours = s.ReservationExpiryHours,
             OverContractPolicy = s.OverContractPolicy, ContractExpiryWarningDays = s.ContractExpiryWarningDays,
-            AccessControlMode = s.AccessControlMode, AccessControlBaseUrl = s.AccessControlBaseUrl, NationalIdExpiryWarningDays = s.NationalIdExpiryWarningDays
+            AccessControlMode = s.AccessControlMode, AccessControlBaseUrl = s.AccessControlBaseUrl, NationalIdExpiryWarningDays = s.NationalIdExpiryWarningDays,
+            GoogleMapsApiKey = s.GoogleMapsApiKey
         };
     }
 }

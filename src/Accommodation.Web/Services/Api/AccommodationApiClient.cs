@@ -268,6 +268,10 @@ public sealed class AccommodationApiClient(HttpClient http)
     public Task<ApiResult<SystemSettingsDto>> SaveSettingsAsync(SaveSystemSettingsRequest request, CancellationToken ct = default) =>
         SendAsync<SaveSystemSettingsRequest, SystemSettingsDto>(HttpMethod.Put, "api/settings", request, null, ct);
 
+    /// <summary>The stored Google Maps key for the address card (any signed-in user).</summary>
+    public Task<ApiResult<GoogleMapsSettingsDto>> GetGoogleMapsSettingsAsync(CancellationToken ct = default) =>
+        GetResultAsync<GoogleMapsSettingsDto>("api/settings/maps", ct);
+
     // ---- Setup reference lists ----------------------------------------------------------------------
     public async Task<List<LookupItemDto>> GetLookupsAsync(CancellationToken ct = default) =>
         await GetAsync<List<LookupItemDto>>("api/setup/lookups", ct) ?? [];

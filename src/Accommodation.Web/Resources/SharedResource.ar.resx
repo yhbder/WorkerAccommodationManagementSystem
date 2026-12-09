@@ -1066,7 +1066,7 @@
   <data name="Longitude" xml:space="preserve"><value>خط الطول</value></data>
   <data name="OpenInGoogleMaps" xml:space="preserve"><value>فتح في خرائط Google</value></data>
   <data name="ClearLocation" xml:space="preserve"><value>مسح العنوان</value></data>
-  <data name="GoogleMapsNotConfigured" xml:space="preserve"><value>خرائط Google غير مُفعّلة على هذا الخادم (GoogleMaps:ApiKey). اكتب العنوان والإحداثيات يدويًا؛ يعمل العنوان المختصر ورابط الخريطة كالمعتاد.</value></data>
+  <data name="GoogleMapsNotConfigured" xml:space="preserve"><value>خرائط Google غير مُفعّلة: يُدخل المسؤول المفتاح من الإعدادات › خرائط Google. اكتب العنوان والإحداثيات يدويًا؛ يعمل العنوان المختصر ورابط الخريطة كالمعتاد.</value></data>
   <data name="MapPinHint" xml:space="preserve"><value>اسحب الدبوس إلى المدخل بالضبط</value></data>
   <data name="MapUnavailable" xml:space="preserve"><value>تعذر تحميل الخريطة؛ أدخل العنوان يدويًا</value></data>
   <data name="Contacts" xml:space="preserve"><value>جهات الاتصال</value></data>
@@ -1099,4 +1099,8 @@
   <data name="UseMyLocation" xml:space="preserve"><value>استخدام موقعي</value></data>
   <data name="LocationUnavailable" xml:space="preserve"><value>موقعك غير متاح: اسمح بالوصول إلى الموقع في المتصفح وحاول مرة أخرى، أو حدد المكان على الخريطة.</value></data>
   <data name="OK" xml:space="preserve"><value>موافق</value></data>
+  <data name="GoogleMaps" xml:space="preserve"><value>خرائط Google</value></data>
+  <data name="GoogleMapsSettingsHint" xml:space="preserve"><value>تستخدم بطاقة العنوان في نماذج المبنى وجهة العمل وجهة الاتصال خرائط Google للبحث عن المكان ودبوس الخريطة وموقع الجهاز. بدون مفتاح يُكتب العنوان يدويًا.</value></data>
+  <data name="GoogleMapsApiKey" xml:space="preserve"><value>مفتاح واجهة خرائط Google</value></data>
+  <data name="GoogleMapsApiKeyHint" xml:space="preserve"><value>مفتاح متصفح من Google Cloud مع تفعيل Maps JavaScript API وPlaces API وGeocoding API، ومقيّد بعنوان هذا الموقع. اتركه فارغًا لاستخدام المفتاح المضبوط على الخادم إن وُجد.</value></data>
 </root>

@@ -494,7 +494,8 @@ Reports (`src/Accommodation.Api/Reports/Builders/`): `occupancy`, `workers` (`Wo
 | GET | `api/admin/client-logs?take=` | Administrator | Newest crash reports with user, employee number, device and last screen (take 1–200) |
 | GET | `api/admin/permissions` | `Roles.View` | Permission catalogue |
 | GET / POST *idem* / PUT / DELETE | `api/admin/roles[/{id}]` | View / Edit / Edit / Delete | Custom roles; system roles keep their name, Administrator is read-only |
-| GET / PUT | `api/settings` | `Settings.View` / `Settings.Edit` | Approval switches, reservation expiry, over-contract policy, contract warning days, identity expiry warning days (1–365), access-control mode |
+| GET / PUT | `api/settings` | `Settings.View` / `Settings.Edit` | Approval switches, reservation expiry, over-contract policy, contract warning days, identity expiry warning days (1–365), access-control mode, `GoogleMapsApiKey` (browser key for the address card; on PUT null keeps the stored key, "" clears it, a value with whitespace or over 200 characters is 400; masked as `***` in the audit log) |
+| GET | `api/settings/maps` | any signed-in user | `GoogleMapsSettingsDto(ApiKey)`: the stored Google Maps key for the address card, null when none is stored (the web then falls back to its `GoogleMaps:ApiKey` configuration) |
 
 ### Import (`Endpoints/ImportEndpoints.cs`)
 
@@ -520,8 +521,9 @@ Address and contacts: `Components/Shared/AddressCard.razor` (bound to `Helpers/A
 National Address form (Building No., Street, District, Country, City, Region with datalists, Postal Code, Additional
 No., Short Address, Latitude, Longitude) with three actions: **Pick on map** opens a nested `Modal` (`Level="1"`, the
 modal's `Level` parameter raises its z-index) holding a Google Places search box and a map with a draggable pin through
-`wwwroot/js/address-map.js` (loads the Maps JavaScript API once with the key from `GoogleMaps:ApiKey`,
-`Services/Ui/GoogleMapsOptions.cs`; the button is disabled with a hint when no key is configured), **OK** applies the
+`wwwroot/js/address-map.js` (loads the Maps JavaScript API once with the key `Services/Ui/GoogleMapsKeys.cs`
+resolves: the key stored under Settings via `GET api/settings/maps`, else `GoogleMaps:ApiKey` from
+`Services/Ui/GoogleMapsOptions.cs`, cached a minute per circuit; the button is disabled with a hint when no key is configured), **OK** applies the
 pin: coordinates, Google's one-line address, place id and the parts Google reports (street number as building
 number only when it is 4 digits, route, sublocality as district, locality, administrative area 1 as region, country,
 5-digit postal code; the Short and Additional numbers are never touched); **Use my location** takes

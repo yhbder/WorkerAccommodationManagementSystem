@@ -28,7 +28,9 @@ public sealed record SystemSettingsDto(
     AccessControlMode AccessControlMode = AccessControlMode.Manual,
     string? AccessControlBaseUrl = null,
     /// <summary>Workers whose national ID / Iqama expires within this many days are flagged and notified.</summary>
-    int NationalIdExpiryWarningDays = 30);
+    int NationalIdExpiryWarningDays = 30,
+    /// <summary>Google Maps browser key for the address card, as stored in the settings (null when the server configuration applies).</summary>
+    string? GoogleMapsApiKey = null);
 
 public sealed record SaveSystemSettingsRequest(
     bool ApproveReservations,
@@ -41,4 +43,9 @@ public sealed record SaveSystemSettingsRequest(
     int ContractExpiryWarningDays,
     AccessControlMode AccessControlMode = AccessControlMode.Manual,
     string? AccessControlBaseUrl = null,
-    int NationalIdExpiryWarningDays = 30);
+    int NationalIdExpiryWarningDays = 30,
+    /// <summary>Null leaves the stored key as it is (older clients); empty clears it.</summary>
+    string? GoogleMapsApiKey = null);
+
+/// <summary>What the address card needs from the settings: the Google Maps browser key, or null when none is stored.</summary>
+public sealed record GoogleMapsSettingsDto(string? ApiKey);

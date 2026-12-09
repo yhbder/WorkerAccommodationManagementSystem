@@ -1,7 +1,7 @@
 @using Microsoft.Extensions.Options
 @implements IAsyncDisposable
 @inject IJSRuntime JS
-@inject IOptions<GoogleMapsOptions> Maps
+@inject GoogleMapsKeys Maps
 @inject IStringLocalizer<SharedResource> L
 
 @*
@@ -91,7 +91,7 @@
         </div>
         @if (Model.FirstError is { } error) { <div class="col-12 small text-danger">@error</div> }
         <div class="col-12 d-flex flex-wrap align-items-center gap-3 mt-2">
-            <button type="button" class="btn btn-sm btn-outline-secondary" @onclick="OpenPicker" disabled="@(Disabled || !Maps.Value.IsConfigured)" title="@(Maps.Value.IsConfigured ? "" : L["GoogleMapsNotConfigured"])">
+            <button type="button" class="btn btn-sm btn-outline-secondary" @onclick="OpenPicker" disabled="@(Disabled || !_configured)" title="@(_configured ? "" : L["GoogleMapsNotConfigured"])">
                 <i class="bi bi-map me-1" aria-hidden="true"></i>@L["PickOnMap"]
             </button>
             <button type="button" class="btn btn-sm btn-link p-0" @onclick="UseMyLocationAsync" disabled="@(Disabled || _locating)">
@@ -107,7 +107,7 @@
                 <button type="button" class="btn btn-sm btn-link p-0 text-danger ms-auto" @onclick="ClearAsync" disabled="@Disabled">@L["ClearLocation"]</button>
             }
         </div>
-        @if (!Maps.Value.IsConfigured) { <div class="col-12 form-text mt-0"><i class="bi bi-info-circle me-1" aria-hidden="true"></i>@L["GoogleMapsNotConfigured"]</div> }
+        @if (_ready && !_configured) { <div class="col-12 form-text mt-0"><i class="bi bi-info-circle me-1" aria-hidden="true"></i>@L["GoogleMapsNotConfigured"]</div> }
         @if (_locationError is not null) { <div class="col-12 small text-warning-emphasis">@_locationError</div> }
         @if (!string.IsNullOrWhiteSpace(Model.Line)) { <div class="col-12 small text-body-secondary" dir="auto"><i class="bi bi-pin-map me-1" aria-hidden="true"></i>@Model.Line</div> }
     </div>
@@ -151,15 +151,25 @@
     private bool _pickerOpen, _pickerReady, _pickerInit, _locating;
     private string? _mapError, _locationError;
     private PickedLocation? _pending;
+    private string? _apiKey;
+    private bool _ready;
+    private bool _configured => !string.IsNullOrWhiteSpace(_apiKey);
+
+    /// <summary>The key comes from Settings (stored by an administrator) or the server configuration; nothing to show until it is known.</summary>
+    protected override async Task OnInitializedAsync()
+    {
+        _apiKey = await Maps.GetKeyAsync();
+        _ready = true;
+    }
 
     private string Id(string part) => $"{IdPrefix}-{part}";
 
     private object MapOptions()
     {
-        var o = Maps.Value;
+        var o = Maps.Options;
         return new
         {
-            key = o.ApiKey, mapId = o.MapId, region = o.Region, language = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName,
+            key = _apiKey, mapId = o.MapId, region = o.Region, language = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName,
             lat = Model.Latitude, lng = Model.Longitude, defaultLat = o.DefaultLatitude, defaultLng = o.DefaultLongitude, pinTitle = L["MapPinHint"].Value
         };
     }
@@ -175,7 +185,7 @@
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
-        if (!_pickerOpen || _pickerInit || !Maps.Value.IsConfigured) return;
+        if (!_pickerOpen || _pickerInit || !_configured) return;
         _pickerInit = true;
         _ref ??= DotNetObjectReference.Create(this);
         try

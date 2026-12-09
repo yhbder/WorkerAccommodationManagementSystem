@@ -1066,7 +1066,7 @@
   <data name="Longitude" xml:space="preserve"><value>Longitude</value></data>
   <data name="OpenInGoogleMaps" xml:space="preserve"><value>Open in Google Maps</value></data>
   <data name="ClearLocation" xml:space="preserve"><value>Clear address</value></data>
-  <data name="GoogleMapsNotConfigured" xml:space="preserve"><value>Google Maps is not configured on this server (GoogleMaps:ApiKey). Type the address and the coordinates by hand; the Short Address and the map link still work.</value></data>
+  <data name="GoogleMapsNotConfigured" xml:space="preserve"><value>Google Maps is not configured: an administrator enters the key under Settings › Google Maps. Type the address and the coordinates by hand; the Short Address and the map link still work.</value></data>
   <data name="MapPinHint" xml:space="preserve"><value>Drag the pin to the exact entrance</value></data>
   <data name="MapUnavailable" xml:space="preserve"><value>The map could not be loaded; enter the address by hand</value></data>
   <data name="Contacts" xml:space="preserve"><value>Contacts</value></data>
@@ -1099,4 +1099,8 @@
   <data name="UseMyLocation" xml:space="preserve"><value>Use my location</value></data>
   <data name="LocationUnavailable" xml:space="preserve"><value>Your location is not available: allow location access in the browser and try again, or pick the place on the map.</value></data>
   <data name="OK" xml:space="preserve"><value>OK</value></data>
+  <data name="GoogleMaps" xml:space="preserve"><value>Google Maps</value></data>
+  <data name="GoogleMapsSettingsHint" xml:space="preserve"><value>The address card on the Building, Employer and Contact person forms uses Google Maps for the place search, the map pin and the device location. Without a key the address is typed by hand.</value></data>
+  <data name="GoogleMapsApiKey" xml:space="preserve"><value>Google Maps API key</value></data>
+  <data name="GoogleMapsApiKeyHint" xml:space="preserve"><value>A browser key from Google Cloud with the Maps JavaScript API, Places API and Geocoding API enabled, restricted to this site's address. Leave empty to use the key configured on the server, if any.</value></data>
 </root>

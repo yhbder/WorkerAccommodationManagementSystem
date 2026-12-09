@@ -898,6 +898,7 @@ buildings, and cannot grant more.
 | | **ID / Iqama expiry warning (days)** | 30 | drives the **ID / Iqama expiring** filter and the identity notifications |
 | **Access control [التحكم في الدخول]** | **Mode [الوضع]**: **Manual [يدوي]** / **Vendor API [واجهة المورّد]** | Manual | Manual: commands wait for the security desk ([2.11](#211-access-control-commands)); Vendor API: sent automatically |
 | | **Vendor API base URL** | — | address of the door platform (its key is kept on the server, not here) |
+| **Google Maps [خرائط Google]** | **Google Maps API key** | — | the browser key the address card uses for **Pick on map**, the place search and **Use my location**'s reverse lookup on the Building, Employer and Contact person forms. Paste the key from Google Cloud (Maps JavaScript API, Places API and Geocoding API enabled, restricted to this site's address). Empty: the key configured on the server applies, if IT set one; otherwise the address is typed by hand. The audit log shows the key as `***` |
 
 **Last updated** on the right shows who saved last and when. Changes are recorded in the audit log (**Settings**).
 

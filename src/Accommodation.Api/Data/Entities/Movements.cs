@@ -119,6 +119,8 @@ public sealed class SystemSettings : AuditableEntity
     /// <summary>Manual until the vendor platform and licence are confirmed; then Api with the base URL below.</summary>
     public Accommodation.Contracts.AccessControl.AccessControlMode AccessControlMode { get; set; } = Accommodation.Contracts.AccessControl.AccessControlMode.Manual;
     public string? AccessControlBaseUrl { get; set; }
+    /// <summary>Google Maps browser key for the address card (Places search, map pin, geocoding); entered by an administrator under Settings. Null: use the server configuration, if any.</summary>
+    public string? GoogleMapsApiKey { get; set; }
     public DateTimeOffset? UpdatedAt { get; set; }
     public string? UpdatedByName { get; set; }
 

@@ -42,7 +42,7 @@ public sealed class AuditInterceptor(IHttpContextAccessor accessor, TimeProvider
         nameof(AppUser.LastLoginAt)
     ];
 
-    private static readonly HashSet<string> MaskedProperties = [nameof(AppUser.PasswordHash), nameof(RefreshToken.TokenHash)];
+    private static readonly HashSet<string> MaskedProperties = [nameof(AppUser.PasswordHash), nameof(RefreshToken.TokenHash), nameof(SystemSettings.GoogleMapsApiKey)];
 
     public override InterceptionResult<int> SavingChanges(DbContextEventData eventData, InterceptionResult<int> result)
     {

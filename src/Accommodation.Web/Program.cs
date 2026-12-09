@@ -108,6 +108,7 @@ builder.Services.AddScoped(sp =>
     };
 });
 builder.Services.AddScoped<AccommodationApiClient>();
+builder.Services.AddScoped<GoogleMapsKeys>();   // stored key from Settings, else GoogleMaps:ApiKey
 
 // --- UI services ----------------------------------------------------------------------------------
 builder.Services.AddScoped<UserPreferences>();

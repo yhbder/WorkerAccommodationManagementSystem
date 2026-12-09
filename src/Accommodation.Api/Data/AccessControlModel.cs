@@ -42,6 +42,7 @@ public static class AccessControlModel
         {
             e.Property(x => x.AccessControlMode).HasMaxLength(20);
             e.Property(x => x.AccessControlBaseUrl).HasMaxLength(300);
+            e.Property(x => x.GoogleMapsApiKey).HasMaxLength(200);
         });
     }
 }
