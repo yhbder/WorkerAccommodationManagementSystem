@@ -18,5 +18,5 @@ public sealed record WorkerDto(
     DateTimeOffset? CheckedInAt,
     DateOnly? ExpectedCheckOut,
     DateOnly? NationalIdExpiry = null,
-    WorkerCategory? Category = null,
+    string? Category = null,
     WorkShift? Shift = null);

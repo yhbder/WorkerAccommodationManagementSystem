@@ -26,6 +26,7 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
     public DbSet<InventoryReport> InventoryReports => Set<InventoryReport>();
     public DbSet<InventoryReportLine> InventoryReportLines => Set<InventoryReportLine>();
     public DbSet<EmployerContract> EmployerContracts => Set<EmployerContract>();
+    public DbSet<ContractRoom> ContractRooms => Set<ContractRoom>();
     public DbSet<Movement> Movements => Set<Movement>();
     public DbSet<SystemSettings> SystemSettings => Set<SystemSettings>();
     public DbSet<AppUser> Users => Set<AppUser>();
@@ -39,6 +40,8 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
     public DbSet<AuditEntry> AuditEntries => Set<AuditEntry>();
     public DbSet<NumberSequence> NumberSequences => Set<NumberSequence>();
     public DbSet<ClientLog> ClientLogs => Set<ClientLog>();
+    public DbSet<LookupItem> LookupItems => Set<LookupItem>();
+    public DbSet<LocalizationResource> LocalizationResources => Set<LocalizationResource>();
 
     protected override void OnModelCreating(ModelBuilder b)
     {
@@ -142,6 +145,8 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
             e.Property(x => x.ByName).HasMaxLength(200);
             e.Property(x => x.Text).HasMaxLength(2000);
             e.Property(x => x.Status).HasMaxLength(30);
+            e.Property(x => x.Code).HasMaxLength(60);
+            e.Property(x => x.Args).HasMaxLength(2000);
             e.HasOne(x => x.Request).WithMany(x => x.Events).HasForeignKey(x => x.RequestId);
         });
 
@@ -259,6 +264,7 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
         b.ConfigureNotifications();
         b.ConfigureAccessControl();
         b.ConfigureClientLogs();
+        b.ConfigureSetup();
         b.ConfigureAddressesAndContacts();
     }
 }

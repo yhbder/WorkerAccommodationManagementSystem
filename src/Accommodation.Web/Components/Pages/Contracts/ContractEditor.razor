@@ -2,7 +2,8 @@
 @inject ToastService Toasts
 @inject IStringLocalizer<SharedResource> L
 
-@* Create / edit an employer contract in a modal. The API refreshes the employer's contracted-beds summary on save. *@
+@* Create / edit an employer contract in a modal: by beds, by a number of rooms or by specific rooms. The API derives the
+   contracted beds for the room units and refreshes the employer's contracted-beds summary on save. *@
 <Modal Open="_open" OpenChanged="v => _open = v" Title="@(_id is null ? L["NewContract"] : L["EditContract"])" Size="modal-lg">
     <ChildContent>
         <EditForm EditContext="_ctx" OnValidSubmit="SaveAsync" FormName="contract" id="contract-form">
@@ -32,10 +33,83 @@
                     <ValidationMessage For="() => Model.EndDate" />
                 </div>
                 <div class="col-md-4">
-                    <label class="form-label" for="c-beds">@L["ContractedBeds"]</label>
-                    <InputNumber id="c-beds" class="form-control ltr" @bind-Value="Model.ContractedBeds" min="0" />
-                    <ValidationMessage For="() => Model.ContractedBeds" />
+                    <label class="form-label" for="c-unit">@L["ContractUnit"]</label>
+                    <InputSelect id="c-unit" class="form-select" @bind-Value="Model.Unit">
+                        <option value="@ContractUnit.Beds">@L["ContractUnit.Beds"]</option>
+                        <option value="@ContractUnit.Rooms">@L["ContractUnit.Rooms"]</option>
+                        <option value="@ContractUnit.SpecificRooms">@L["ContractUnit.SpecificRooms"]</option>
+                    </InputSelect>
                 </div>
+                @if (Model.Unit == ContractUnit.Beds)
+                {
+                    <div class="col-md-4">
+                        <label class="form-label" for="c-beds">@L["ContractedBeds"]</label>
+                        <InputNumber id="c-beds" class="form-control ltr" @bind-Value="Model.ContractedBeds" min="0" />
+                        <ValidationMessage For="() => Model.ContractedBeds" />
+                    </div>
+                }
+                else if (Model.Unit == ContractUnit.Rooms)
+                {
+                    <div class="col-md-4">
+                        <label class="form-label" for="c-rooms">@L["ContractedRooms"]</label>
+                        <InputNumber id="c-rooms" class="form-control ltr" @bind-Value="Model.ContractedRooms" min="1" />
+                        <ValidationMessage For="() => Model.ContractedRooms" />
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label" for="c-bpr">@L["BedsPerRoom"]</label>
+                        <InputNumber id="c-bpr" class="form-control ltr" @bind-Value="Model.BedsPerRoom" min="1" />
+                        <ValidationMessage For="() => Model.BedsPerRoom" />
+                    </div>
+                    <div class="col-md-4 d-flex align-items-end">
+                        <div class="form-text mb-2">@string.Format(L["RoomsTimesBeds"], Model.ContractedRooms * (Model.BedsPerRoom ?? 0))</div>
+                    </div>
+                }
+                else
+                {
+                    <div class="col-12">
+                        <div class="form-label">@L["ContractedRooms"]</div>
+                        <div class="form-text mb-2">@L["ContractedRoomsHint"]</div>
+                        <div class="row g-2 align-items-start">
+                            <div class="col-md-4">
+                                <select id="c-pick-building" class="form-select" aria-label="@L["Building"]" @bind="_pickBuildingId" @bind:after="LoadPickRoomsAsync">
+                                    <option value="">@L["Building"]…</option>
+                                    @foreach (var b in Buildings) { <option value="@b.Id">@b.Code · @b.Name</option> }
+                                </select>
+                            </div>
+                            <div class="col-md-8">
+                                @if (_pickLoading) { <div class="spinner-border spinner-border-sm" role="status"></div> }
+                                else if (_pickSnapshot is { } snap)
+                                {
+                                    <div class="d-flex flex-wrap gap-3 room-pick">
+                                        @foreach (var room in snap.Rooms.OrderBy(r => r.Number, StringComparer.OrdinalIgnoreCase))
+                                        {
+                                            var id = $"c-r-{room.Id:N}";
+                                            var beds = snap.Beds.Count(b => b.RoomId == room.Id);
+                                            <div class="form-check">
+                                                <input class="form-check-input" type="checkbox" id="@id" checked="@Model.RoomIds.Contains(room.Id)" @onchange="e => ToggleRoom(snap, room, beds, e.Value is true)" />
+                                                <label class="form-check-label" for="@id"><span class="ltr">@room.Number</span> <span class="text-body-secondary small">· @string.Format(L["BedsCount"], beds)</span></label>
+                                            </div>
+                                        }
+                                    </div>
+                                }
+                            </div>
+                        </div>
+                        <div class="mt-2 small">
+                            @if (Model.RoomIds.Count == 0) { <span class="text-body-secondary">@L["NoRoomsSelected"]</span> }
+                            else
+                            {
+                                <span class="fw-semibold">@string.Format(L["RoomsSummary"], Model.RoomIds.Count, Model.RoomIds.Sum(id => _roomInfo.TryGetValue(id, out var r) ? r.Beds : 0))</span>
+                                <span class="ms-2">
+                                    @foreach (var id in Model.RoomIds.OrderBy(id => _roomInfo.TryGetValue(id, out var r) ? $"{r.BuildingCode}/{r.RoomNumber}" : ""))
+                                    {
+                                        var label = _roomInfo.TryGetValue(id, out var r) ? $"{r.BuildingCode}/{r.RoomNumber}" : id.ToString("N")[..6];
+                                        <span class="badge text-bg-light border me-1 ltr">@label <button type="button" class="btn-close btn-close-sm ms-1 align-middle" style="font-size:.6rem" aria-label="@L["Remove"]" @onclick="() => Model.RoomIds.Remove(id)"></button></span>
+                                    }
+                                </span>
+                            }
+                        </div>
+                    </div>
+                }
                 <div class="col-12">
                     <div class="form-label">@L["AllocatedBuildings"] <span class="text-body-secondary small">(@L["Optional"])</span></div>
                     <div class="d-flex flex-wrap gap-3">
@@ -82,9 +156,12 @@
     [Parameter] public List<BuildingDto> Buildings { get; set; } = [];
     [Parameter] public EventCallback OnSaved { get; set; }
 
-    private bool _open, _busy;
+    private bool _open, _busy, _pickLoading;
     private Guid? _id;
     private string? _error;
+    private string _pickBuildingId = "";
+    private BuildingSnapshotDto? _pickSnapshot;
+    private readonly Dictionary<Guid, ContractRoomDto> _roomInfo = [];
     private ContractModel Model { get; set; } = new();
     private EditContext _ctx = new(new ContractModel());
 
@@ -92,6 +169,8 @@
     {
         _id = contract?.Id;
         _error = null;
+        _pickBuildingId = ""; _pickSnapshot = null; _roomInfo.Clear();
+        foreach (var r in contract?.Rooms ?? []) _roomInfo[r.RoomId] = r;
         var today = DateOnly.FromDateTime(DateTime.Today);
         Model = contract is null
             ? new ContractModel { StartDate = today, EndDate = today.AddYears(1) }
@@ -99,7 +178,9 @@
             {
                 EmployerId = contract.EmployerId, Number = contract.Number, StartDate = contract.StartDate, EndDate = contract.EndDate,
                 ContractedBeds = contract.ContractedBeds, Notes = contract.Notes, IsActive = contract.IsActive,
-                BuildingIds = contract.Buildings.Select(b => b.Id).ToHashSet()
+                Unit = contract.Unit, ContractedRooms = contract.Unit == ContractUnit.Rooms ? contract.ContractedRooms : 1, BedsPerRoom = contract.BedsPerRoom,
+                BuildingIds = contract.Buildings.Select(b => b.Id).ToHashSet(),
+                RoomIds = contract.Rooms.Select(r => r.RoomId).ToHashSet()
             };
         _ctx = new EditContext(Model);
         _open = true;
@@ -111,11 +192,35 @@
         if (on) Model.BuildingIds.Add(buildingId); else Model.BuildingIds.Remove(buildingId);
     }
 
+    private async Task LoadPickRoomsAsync()
+    {
+        _pickSnapshot = null;
+        if (!Guid.TryParse(_pickBuildingId, out var id)) return;
+        _pickLoading = true;
+        var r = await Api.GetBuildingSnapshotAsync(id);
+        _pickLoading = false;
+        if (!r.Ok) { _error = r.Message; return; }
+        _pickSnapshot = r.Value;
+    }
+
+    private void ToggleRoom(BuildingSnapshotDto snap, RoomDto room, int beds, bool on)
+    {
+        if (on)
+        {
+            Model.RoomIds.Add(room.Id);
+            _roomInfo[room.Id] = new ContractRoomDto(room.Id, snap.Building.Id, snap.Building.Code, room.Number, beds);
+        }
+        else Model.RoomIds.Remove(room.Id);
+    }
+
     private async Task SaveAsync()
     {
         _busy = true; _error = null;
+        if (Model.Unit == ContractUnit.SpecificRooms && Model.RoomIds.Count == 0) { _error = L["NoRoomsSelected"]; _busy = false; return; }
         var request = new SaveContractRequest(Model.EmployerId!.Value, Model.Number.Trim(), Model.StartDate!.Value, Model.EndDate!.Value,
-            Model.ContractedBeds, Model.BuildingIds.ToList(), string.IsNullOrWhiteSpace(Model.Notes) ? null : Model.Notes.Trim(), Model.IsActive);
+            Model.ContractedBeds, Model.BuildingIds.ToList(), string.IsNullOrWhiteSpace(Model.Notes) ? null : Model.Notes.Trim(), Model.IsActive,
+            Model.Unit, Model.Unit == ContractUnit.Rooms ? Model.ContractedRooms : 0, Model.Unit == ContractUnit.Rooms ? Model.BedsPerRoom : null,
+            Model.Unit == ContractUnit.SpecificRooms ? Model.RoomIds.ToList() : null);
         var r = _id is null ? await Api.CreateContractAsync(request) : await Api.UpdateContractAsync(_id.Value, request);
         _busy = false;
         if (!r.Ok) { _error = r.Message; return; }
@@ -141,6 +246,16 @@
 
         [Range(0, 100_000, ErrorMessageResourceType = typeof(ValidationText), ErrorMessageResourceName = nameof(ValidationText.Range))]
         public int ContractedBeds { get; set; }
+
+        public ContractUnit Unit { get; set; } = ContractUnit.Beds;
+
+        [Range(1, 100_000, ErrorMessageResourceType = typeof(ValidationText), ErrorMessageResourceName = nameof(ValidationText.Range))]
+        public int ContractedRooms { get; set; } = 1;
+
+        [Range(1, 50, ErrorMessageResourceType = typeof(ValidationText), ErrorMessageResourceName = nameof(ValidationText.Range))]
+        public int? BedsPerRoom { get; set; }
+
+        public HashSet<Guid> RoomIds { get; set; } = [];
 
         public HashSet<Guid> BuildingIds { get; set; } = [];
 

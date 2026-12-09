@@ -6,6 +6,7 @@ using Accommodation.Contracts.Assets;
 using Accommodation.Contracts;
 using Accommodation.Contracts.Common;
 using Accommodation.Contracts.Maintenance;
+using Accommodation.Contracts.Setup;
 using Microsoft.EntityFrameworkCore;
 
 namespace Accommodation.Api.Endpoints;
@@ -108,12 +109,13 @@ public static class MaintenanceEndpoints
     }
 
     private static async Task<IResult> CreateAsync(CreateMaintenanceRequest request, HttpContext http, AppDbContext db,
-        BuildingScope scope, AttachmentStorage storage, TimeProvider clock, CancellationToken ct)
+        BuildingScope scope, AttachmentStorage storage, TimeProvider clock, LookupService lookups, CancellationToken ct)
     {
         if (string.IsNullOrWhiteSpace(request.Description))
             throw ApiProblemException.Validation(nameof(request.Description), "Description is required.");
         if (request.Description.Length > 2000)
             throw ApiProblemException.Validation(nameof(request.Description), "Description must be at most 2000 characters.");
+        var category = (await lookups.ResolveAsync(LookupKind.MaintenanceCategory, request.Category, nameof(request.Category), required: true, ct))!;
 
         // The bed row is locked before it is read, so a hold never lands on a bed a check-in is taking at the same time.
         return await db.WithLockedBedsAsync(_ => Task.FromResult<IEnumerable<Guid>?>(request.BedId is { } lockBed ? [lockBed] : null), async _ =>
@@ -146,8 +148,8 @@ public static class MaintenanceEndpoints
 
         var now = clock.GetUtcNow();
         var userId = http.User.UserId();
-        var mr = NewRequest(building, room, bed, request.Category, request.Priority, request.Description, request.AffectsBedAvailability,
-            userId, http.User.DisplayName(), now, "Request created");
+        var mr = NewRequest(building, room, bed, category, request.Priority, request.Description, request.AffectsBedAvailability,
+            userId, http.User.DisplayName(), now, MaintenanceEvents.Created(now, userId, http.User.DisplayName()));
         if (asset is not null) HoldAsset(mr, asset, userId, http.User.DisplayName(), now);
 
         db.MaintenanceRequests.Add(mr);
@@ -167,9 +169,9 @@ public static class MaintenanceEndpoints
     {
         // Events on an already-tracked request must be added through the DbSet: a pre-keyed entity discovered
         // through the navigation would be tracked as Modified and its UPDATE would hit no row.
-        void AddEvent(MaintenanceRequest r, DateTimeOffset at, Guid byUserId, string byName, MaintenanceStatus? st, string text)
+        void AddEvent(MaintenanceRequest r, MaintenanceEvent e)
         {
-            var e = new MaintenanceEvent { Id = Guid.NewGuid(), RequestId = r.Id, At = at, ByUserId = byUserId, ByName = byName, Status = st, Text = text };
+            e.RequestId = r.Id;
             db.MaintenanceEvents.Add(e);
             r.Events.Add(e);
         }
@@ -207,7 +209,7 @@ public static class MaintenanceEndpoints
                 throw ApiProblemException.Validation(nameof(request.TechnicianId), "The selected user is not a technician.");
             if (mr.TechnicianId != tech.Id)
             {
-                AddEvent(mr, now, userId, userName, null, $"Assigned to {tech.FullName}");
+                AddEvent(mr, MaintenanceEvents.Assigned(now, userId, userName, tech.FullName, null));
                 await notifications.RequestAssignedAsync(mr, tech.Id, userId, ct);
             }
             mr.TechnicianId = tech.Id;
@@ -227,8 +229,9 @@ public static class MaintenanceEndpoints
         }
 
         mr.Status = request.Status;
-        AddEvent(mr, now, userId, userName, request.Status,
-            string.IsNullOrWhiteSpace(request.Note) ? $"Status changed to {request.Status}" : request.Note.Trim());
+        AddEvent(mr, string.IsNullOrWhiteSpace(request.Note)
+            ? MaintenanceEvents.StatusChanged(now, userId, userName, request.Status)
+            : MaintenanceEvents.Note(now, userId, userName, request.Status, request.Note.Trim()));
 
         if (request.Status is MaintenanceStatus.Completed or MaintenanceStatus.Cancelled)
         {
@@ -237,12 +240,12 @@ public static class MaintenanceEndpoints
             {
                 bed.Status = bed.WorkerId is null ? BedStatus.Available : BedStatus.Occupied;
                 bed.StatusChangedAt = now;
-                AddEvent(mr, now, userId, userName, null, $"Bed {bed.Code} back to {bed.Status}");
+                AddEvent(mr, MaintenanceEvents.BedBackTo(now, userId, userName, bed.Code, bed.Status));
             }
             if (mr.Asset is { Status: AssetStatus.UnderMaintenance } asset && !await HasOtherOpenRequestsAsync(db, asset.Id, mr.Id, ct))
             {
                 asset.Status = AssetStatus.InService;
-                AddEvent(mr, now, userId, userName, null, $"Asset {asset.Tag} back in service");
+                AddEvent(mr, MaintenanceEvents.AssetBackInService(now, userId, userName, asset.Tag));
             }
         }
 
@@ -277,8 +280,8 @@ public static class MaintenanceEndpoints
     /// Available/Reserved bed as Under maintenance. Shared with the inventory resolution workflow; the caller
     /// adds the request to the DbSet and saves through <see cref="SaveWithNumberAsync"/>.
     /// </summary>
-    public static MaintenanceRequest NewRequest(Building building, Room? room, Bed? bed, MaintenanceCategory category, MaintenancePriority priority,
-        string description, bool affectsBedAvailability, Guid userId, string userName, DateTimeOffset now, string createdText)
+    public static MaintenanceRequest NewRequest(Building building, Room? room, Bed? bed, string category, MaintenancePriority priority,
+        string description, bool affectsBedAvailability, Guid userId, string userName, DateTimeOffset now, MaintenanceEvent created)
     {
         var mr = new MaintenanceRequest
         {
@@ -296,13 +299,13 @@ public static class MaintenanceEndpoints
             DueAt = now + SlaFor(priority),
             AffectsBedAvailability = affectsBedAvailability
         };
-        mr.Events.Add(new MaintenanceEvent { Id = Guid.NewGuid(), At = now, ByUserId = userId, ByName = userName, Status = MaintenanceStatus.New, Text = createdText });
+        mr.Events.Add(created);
 
         if (affectsBedAvailability && bed is not null && bed.Status is BedStatus.Available or BedStatus.Reserved)
         {
             bed.Status = BedStatus.UnderMaintenance;
             bed.StatusChangedAt = now;
-            mr.Events.Add(new MaintenanceEvent { Id = Guid.NewGuid(), At = now, ByUserId = userId, ByName = userName, Text = $"Bed {bed.Code} set to Under maintenance" });
+            mr.Events.Add(MaintenanceEvents.BedUnderMaintenance(now, userId, userName, bed.Code));
         }
         return mr;
     }
@@ -314,7 +317,7 @@ public static class MaintenanceEndpoints
         mr.Asset = asset;
         if (asset.Status != AssetStatus.InService) return;
         asset.Status = AssetStatus.UnderMaintenance;
-        mr.Events.Add(new MaintenanceEvent { Id = Guid.NewGuid(), At = now, ByUserId = userId, ByName = userName, Text = $"Asset {asset.Tag} set to Under maintenance" });
+        mr.Events.Add(MaintenanceEvents.AssetUnderMaintenance(now, userId, userName, asset.Tag));
     }
 
     public static Task<bool> HasOtherOpenRequestsAsync(AppDbContext db, Guid assetId, Guid exceptRequestId, CancellationToken ct) =>

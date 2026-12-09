@@ -36,10 +36,9 @@ public sealed class AccessControlTests(ApiFactory factory)
         (await http.GetAsync<PagedResult<AccessCommandDto>>($"api/access-control/commands?workerId={workerId}&take=50")).Items
             .Where(c => movementId is null || c.MovementId == movementId).ToList();
 
-    private static async Task<(WorkerDto Worker, BedDto B1Bed, BedDto B2Bed)> FreshWorkerAndBedsAsync(HttpClient http)
+    private static async Task<(WorkerDto Worker, BedDto B1Bed, BedDto B2Bed)> FreshWorkerAndBedsAsync(HttpClient http, bool fresh = false)
     {
-        var workers = await http.GetAsync<PagedResult<WorkerDto>>("api/workers?take=200");
-        var worker = workers.Items.Last(w => w.BedId is null && w.EmployeeNumber != "W19001");
+        var worker = await http.UnhousedWorkerAsync(fresh: fresh);
         var b1 = await http.SnapshotAsync((await http.BuildingAsync("B1")).Id);
         var b2 = await http.SnapshotAsync((await http.BuildingAsync("B2")).Id);
         return (worker, b1.Beds.Last(b => b.Status == BedStatus.Available), b2.Beds.Last(b => b.Status == BedStatus.Available));
@@ -115,8 +114,10 @@ public sealed class AccessControlTests(ApiFactory factory)
         try
         {
             await RunAsync(daily: true);                                            // a clean daily pass first, so only this test's command fails
-            var (worker, b1Bed, _) = await FreshWorkerAndBedsAsync(faisal);
+            // A brand-new worker: a pool worker may still carry a pending grant from an earlier test, which would deduplicate this one.
+            var (worker, b1Bed, _) = await FreshWorkerAndBedsAsync(faisal, fresh: true);
             var checkIn = await MoveAsync(faisal, MovementType.CheckIn, worker.Id, b1Bed.Id);
+            Assert.Equal(MovementStatus.Executed, checkIn.Status);
             var grant = (await CommandsOfAsync(faisal, worker.Id, checkIn.Id)).Single();
 
             Stub.FailWith = "platform offline";
@@ -242,5 +243,41 @@ public sealed class AccessControlTests(ApiFactory factory)
         var after = await updated.ReadAsync<AccessGroupDto>();
         Assert.False(after.IsActive);
         Assert.Equal("ext-42", after.ExternalId);
+    }
+
+    [Fact]
+    public async Task A_cancelled_command_is_not_counted_as_completed_today()
+    {
+        // Commands are only queued while the platform mode is Api; another test may have left it at Manual.
+        var admin = await factory.AsAsync(TestUsers.Admin);
+        var faisal = await factory.AsAsync(TestUsers.Faisal);
+        await SetModeAsync(admin, AccessControlMode.Api);
+        Stub.Reset();
+        try
+        {
+            // A brand-new worker: a pool worker may still carry a pending grant from an earlier test, which would deduplicate this one.
+            var (worker, b1Bed, _) = await FreshWorkerAndBedsAsync(faisal, fresh: true);
+            var checkIn = await MoveAsync(faisal, MovementType.CheckIn, worker.Id, b1Bed.Id);
+            Assert.Equal(MovementStatus.Executed, checkIn.Status);
+            var grant = (await CommandsOfAsync(faisal, worker.Id, checkIn.Id)).Single();
+            var before = (await faisal.GetAsync<AccessControlSummaryDto>("api/access-control/summary")).CompletedToday;
+
+            // Cancelling closes the command (it gets a CompletedAt) but nothing was done at the gate.
+            using var cancelled = await faisal.PostAsync($"api/access-control/commands/{grant.Id}/cancel", new CompleteAccessCommandRequest("Issued by mistake"));
+            Assert.Equal(HttpStatusCode.OK, cancelled.StatusCode);
+            Assert.Equal(AccessCommandStatus.Cancelled, (await cancelled.ReadAsync<AccessCommandDto>()).Status);
+            Assert.Equal(before, (await faisal.GetAsync<AccessControlSummaryDto>("api/access-control/summary")).CompletedToday);
+
+            // Confirmed by hand at the desk does count.
+            var checkOut = await MoveAsync(faisal, MovementType.CheckOut, worker.Id, null);
+            var revoke = (await CommandsOfAsync(faisal, worker.Id, checkOut.Id)).Single();
+            using var done = await faisal.PostAsync($"api/access-control/commands/{revoke.Id}/complete", new CompleteAccessCommandRequest("Card collected"));
+            Assert.Equal(HttpStatusCode.OK, done.StatusCode);
+            Assert.Equal(before + 1, (await faisal.GetAsync<AccessControlSummaryDto>("api/access-control/summary")).CompletedToday);
+        }
+        finally
+        {
+            await SetModeAsync(admin, AccessControlMode.Manual);
+        }
     }
 }

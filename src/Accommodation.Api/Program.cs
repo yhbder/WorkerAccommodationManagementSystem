@@ -22,6 +22,40 @@ using Microsoft.OpenApi;
 
 var builder = WebApplication.CreateBuilder(args);
 
+// --- Staging and Production: refuse to start without the settings that come from the host ------------------
+// appsettings.json carries no connection string and a relative attachment folder, so a server that forgot an
+// environment variable stops here with the setting's name instead of failing later or writing into the site folder.
+// Development and the integration tests ("Testing") supply their own values and skip this.
+if (builder.Environment.IsStaging() || builder.Environment.IsProduction())
+{
+    var cfg = builder.Configuration;
+    var env = builder.Environment.EnvironmentName;
+    var missing = new List<string>();
+    if (string.IsNullOrWhiteSpace(cfg.GetConnectionString("Default")))
+        missing.Add("ConnectionStrings:Default (environment variable ConnectionStrings__Default)");
+    if (string.IsNullOrWhiteSpace(cfg["Jwt:SigningKey"]))
+        missing.Add("Jwt:SigningKey (environment variable Jwt__SigningKey, random, at least 32 characters)");
+    if (!Path.IsPathRooted(cfg["Attachments:RootPath"] ?? ""))
+        missing.Add("Attachments:RootPath (an absolute folder outside the site, environment variable Attachments__RootPath)");
+    if (!IsRealUrl(cfg["Notifications:WebBaseUrl"]))
+        missing.Add("Notifications:WebBaseUrl (the office web app's public address, environment variable Notifications__WebBaseUrl)");
+    if (missing.Count > 0)
+        throw new InvalidOperationException($"The {env} environment needs these settings: {string.Join("; ", missing)}.");
+
+    if (builder.Environment.IsProduction())
+    {
+        if (cfg.GetValue<bool>("Seed:DemoData"))
+            throw new InvalidOperationException("Seed:DemoData must be false in Production: demo buildings, beds and workers would be created. Demo data belongs to Staging.");
+        if (cfg.GetValue<bool>("Auth:MfaAcceptAnyCode"))
+            throw new InvalidOperationException("Auth:MfaAcceptAnyCode must be false in Production: any 6-digit code would complete administrator MFA.");
+    }
+}
+
+// An absolute http(s) address that is not one of the documentation placeholders (*.example.com, *.example.local).
+static bool IsRealUrl(string? value) =>
+    Uri.TryCreate(value, UriKind.Absolute, out var uri) && (uri.Scheme == Uri.UriSchemeHttps || uri.Scheme == Uri.UriSchemeHttp)
+    && !uri.Host.Split('.').Contains("example", StringComparer.OrdinalIgnoreCase);
+
 // --- JSON: camelCase + enums as strings, same as the clients' ApiJson.Options -----------------
 builder.Services.ConfigureHttpJsonOptions(o => o.SerializerOptions.Converters.Add(new JsonStringEnumConverter()));
 
@@ -140,8 +174,10 @@ builder.Services.AddSingleton<IReportRenderer, CsvRenderer>();
 // --- Seeding ------------------------------------------------------------------------------------
 builder.Services.AddOptions<SeedOptions>().BindConfiguration(SeedOptions.Section);
 builder.Services.AddScoped<DbSeeder>();
+builder.Services.AddScoped<LocalizationSeeder>();
 builder.Services.AddHostedService<PreventiveMaintenanceScheduler>();   // hourly: materialise missing preventive occurrences
 builder.Services.AddScoped<ContractService>();
+builder.Services.AddScoped<LookupService>();
 builder.Services.AddScoped<MovementService>();
 builder.Services.AddScoped<Accommodation.Api.Infrastructure.Import.ImportService>();
 builder.Services.AddHostedService<MovementScheduler>();              // every 10 min: expire reservations; daily: refresh contract summaries
@@ -203,12 +239,14 @@ using (var scope = app.Services.CreateScope())
     }
 
     var seedOptions = scope.ServiceProvider.GetRequiredService<Microsoft.Extensions.Options.IOptions<SeedOptions>>().Value;
-    if (seedOptions.DemoData && !app.Environment.IsDevelopment())
+    // Production refuses both at the top of this file; Staging seeds demo data on purpose.
+    if (seedOptions.DemoData && !app.Environment.IsDevelopment() && !app.Environment.IsStaging())
         app.Logger.LogWarning("Seed:DemoData is on outside Development: demo site, buildings, beds and workers will be created in an empty database.");
     if (app.Services.GetRequiredService<Microsoft.Extensions.Options.IOptions<Accommodation.Api.Auth.AuthOptions>>().Value.MfaAcceptAnyCode && !app.Environment.IsDevelopment())
         app.Logger.LogWarning("Auth:MfaAcceptAnyCode is on outside Development: any 6-digit code completes administrator MFA. Turn it off for production.");
     if (seedOptions.Enabled || app.Environment.IsDevelopment())
         await scope.ServiceProvider.GetRequiredService<DbSeeder>().SeedAsync();
+    await scope.ServiceProvider.GetRequiredService<LocalizationSeeder>().SeedAsync();   // every environment: the apps read their texts from here
 }
 
 app.UseExceptionHandler();
@@ -262,6 +300,8 @@ app.MapAudit();
 app.MapMovements();
 app.MapContracts();
 app.MapSettings();
+app.MapSetup();
+app.MapLocalization();
 app.MapPublic();
 app.MapClientLogs();
 

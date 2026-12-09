@@ -6,8 +6,10 @@ using Accommodation.Api.Data.Entities;
 using Accommodation.Api.Endpoints;
 using Accommodation.Contracts;
 using Accommodation.Contracts.Assets;
+using Accommodation.Contracts.Employers;
 using Accommodation.Contracts.Import;
 using Accommodation.Contracts.Movements;
+using Accommodation.Contracts.Setup;
 using Microsoft.EntityFrameworkCore;
 using static Accommodation.Api.Infrastructure.Import.ImportTemplates;
 
@@ -20,7 +22,7 @@ namespace Accommodation.Api.Infrastructure.Import;
 /// (per employer for contracts) against what already exists, which is what the trial migration signs off on.
 /// </summary>
 public sealed class ImportService(AppDbContext db, BuildingScope scope, IHttpContextAccessor accessor, ContractService contracts,
-    AuditLog audit, TimeProvider clock, ILogger<ImportService> log)
+    LookupService lookups, AuditLog audit, TimeProvider clock, ILogger<ImportService> log)
 {
     public const int MaxRows = 20_000;
     public const int MaxBytes = 10 * 1024 * 1024;
@@ -146,11 +148,24 @@ public sealed class ImportService(AppDbContext db, BuildingScope scope, IHttpCon
 
     private static bool Is(string? a, string? b) => string.Equals(a, b, StringComparison.OrdinalIgnoreCase);
 
+    /// <summary>"Beds", "Rooms" or "Specific rooms" (spaces and case ignored).</summary>
+    private static bool TryParseUnit(string text, out ContractUnit unit)
+    {
+        switch (text.Replace(" ", "").ToLowerInvariant())
+        {
+            case "beds": case "bed": unit = ContractUnit.Beds; return true;
+            case "rooms": case "room": case "roomcount": unit = ContractUnit.Rooms; return true;
+            case "specificrooms": case "specificroom": case "namedrooms": unit = ContractUnit.SpecificRooms; return true;
+            default: unit = ContractUnit.Beds; return false;
+        }
+    }
+
     // ---- Structure -------------------------------------------------------------------------------
 
     private async Task ImportStructureAsync(Run run, CancellationToken ct)
     {
         var rows = run.Rows("Structure");
+        var roomTypes = await lookups.SetAsync(LookupKind.RoomType, ct);
         var buildingCodes = rows.Select(r => r.Text("Building code")).Where(c => c is not null).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
         var sites = await db.Sites.ToListAsync(ct);
         var buildings = await db.Buildings.Include(b => b.Floors).Include(b => b.Rooms).ThenInclude(r => r.Beds)
@@ -170,7 +185,7 @@ public sealed class ImportService(AppDbContext db, BuildingScope scope, IHttpCon
             var floorNumber = r.Int("Floor number", errors);
             var floorName = r.Max("Floor name", 100, errors);
             var roomNumber = r.Required("Room number", errors); r.Max("Room number", 20, errors);
-            var roomType = r.Enum<RoomType>("Room type", errors) ?? RoomType.Standard;
+            var roomType = r.Lookup(roomTypes, "Room type", errors) ?? RoomType.Standard;
             var capacity = r.Int("Capacity", errors);
             var bedCode = r.Required("Bed code", errors); r.Max("Bed code", 10, errors);
             var bedStatus = r.Enum("Bed status", errors, BedStatus.Available, BedStatus.UnderMaintenance, BedStatus.OutOfService) ?? BedStatus.Available;
@@ -253,7 +268,7 @@ public sealed class ImportService(AppDbContext db, BuildingScope scope, IHttpCon
     private async Task ImportEmployersAsync(Run run, CancellationToken ct)
     {
         var employers = await db.Employers.ToListAsync(ct);
-        var allContracts = await db.EmployerContracts.Include(c => c.Buildings).ToListAsync(ct);
+        var allContracts = await db.EmployerContracts.Include(c => c.Buildings).Include(c => c.Rooms).ToListAsync(ct);
         var buildings = await db.Buildings.AsNoTracking().ToDictionaryAsync(b => b.Code, b => b.Id, StringComparer.OrdinalIgnoreCase, ct);
         foreach (var e in employers) run.GroupFor(e.Code, e.Name).ExistingBefore = allContracts.Count(c => c.EmployerId == e.Id);
         var touched = new HashSet<Guid>();
@@ -283,6 +298,10 @@ public sealed class ImportService(AppDbContext db, BuildingScope scope, IHttpCon
         }
 
         seen.Clear();
+        // Rooms named by "building code/room number" for contracts by specific rooms; a room claimed by one row of
+        // this file is not free for a later row either.
+        Dictionary<string, Room>? roomsByRef = null;
+        var claimed = new Dictionary<Guid, string>();
         foreach (var r in run.Rows("Contracts"))
         {
             var errors = new List<string>();
@@ -290,15 +309,50 @@ public sealed class ImportService(AppDbContext db, BuildingScope scope, IHttpCon
             var number = r.Required("Contract number", errors); r.Max("Contract number", 50, errors);
             var start = r.Date("Start date", errors);
             var end = r.Date("End date", errors);
+            var unit = ContractUnit.Beds;
+            if (r.Text("Unit") is { } unitText && !TryParseUnit(unitText, out unit)) errors.Add("Unit must be Beds, Rooms or Specific rooms.");
             var beds = r.Int("Contracted beds", errors);
+            var roomCount = r.Int("Contracted rooms", errors);
+            var bedsPerRoom = r.Int("Beds per room", errors);
+            var roomRefs = (r.Text("Rooms") ?? "").Split([',', ';'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
             var buildingCodes = (r.Text("Buildings") ?? "").Split([',', ';'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
             var active = r.Bool("Active", errors) ?? true;
             var notes = r.Max("Notes", 2000, errors);
             if (start is null && r.Text("Start date") is null) errors.Add("Start date is required.");
             if (end is null && r.Text("End date") is null) errors.Add("End date is required.");
             if (start is not null && end is not null && end < start) errors.Add("The end date must not be before the start date.");
-            if (beds is null && r.Text("Contracted beds") is null) errors.Add("Contracted beds is required.");
-            if (beds is < 0 or > 100_000) errors.Add("Contracted beds must be between 0 and 100000.");
+            var rooms = new List<Room>();
+            switch (unit)
+            {
+                case ContractUnit.Beds:
+                    if (beds is null && r.Text("Contracted beds") is null) errors.Add("Contracted beds is required.");
+                    if (beds is < 0 or > 100_000) errors.Add("Contracted beds must be between 0 and 100000.");
+                    break;
+                case ContractUnit.Rooms:
+                    if (roomCount is null or < 1 or > 100_000) errors.Add("Contracted rooms must be between 1 and 100000 for a contract by rooms.");
+                    if (bedsPerRoom is null or < 1 or > 50) errors.Add("Beds per room must be between 1 and 50 for a contract by rooms.");
+                    break;
+                case ContractUnit.SpecificRooms:
+                    if (roomRefs.Length == 0) errors.Add("Rooms is required for a contract by specific rooms (building code/room number, comma separated).");
+                    roomsByRef ??= (await db.Rooms.Include(x => x.Building).ToListAsync(ct)).ToDictionary(x => $"{x.Building.Code}/{x.Number}", StringComparer.OrdinalIgnoreCase);
+                    foreach (var reference in roomRefs)
+                    {
+                        if (!roomsByRef.TryGetValue(reference.Replace(" ", ""), out var room)) { errors.Add($"Unknown room {reference} (expected building code/room number, e.g. B1/101)."); continue; }
+                        if (rooms.Any(x => x.Id == room.Id)) continue;
+                        if (claimed.TryGetValue(room.Id, out var byRow) && !Is(byRow, number)) errors.Add($"Room {reference} is already listed by contract {byRow} in this file.");
+                        rooms.Add(room);
+                    }
+                    if (errors.Count == 0 && start is not null && end is not null)
+                    {
+                        var existingId = allContracts.FirstOrDefault(c => Is(c.Number, number))?.Id ?? Guid.Empty;
+                        foreach (var (roomId, other) in await contracts.RoomConflictsAsync(rooms.Select(x => x.Id).ToList(), existingId, start.Value, end.Value, ct))
+                        {
+                            var room = rooms.First(x => x.Id == roomId);
+                            errors.Add($"Room {room.Building.Code}/{room.Number} is already contracted to {other.Employer.Name} under {other.Number} until {other.EndDate:yyyy-MM-dd}.");
+                        }
+                    }
+                    break;
+            }
             var unknown = buildingCodes.Where(b => !buildings.ContainsKey(b)).ToList();
             if (unknown.Count > 0) errors.Add($"Unknown building code(s): {string.Join(", ", unknown)}.");
             if (!seen.Add(number) && errors.Count == 0) errors.Add("This contract number appears twice in the file.");
@@ -306,14 +360,22 @@ public sealed class ImportService(AppDbContext db, BuildingScope scope, IHttpCon
             if (employer is null && code.Length > 0) errors.Add($"Employer {code} does not exist (add it to the Employers sheet).");
             var group = employer is null ? (code.Length > 0 ? run.GroupFor(code) : null) : run.GroupFor(employer.Code, employer.Name);
             if (errors.Count > 0) { run.Error(r, number, errors, group); continue; }
+            foreach (var room in rooms) claimed[room.Id] = number;
 
             touched.Add(employer!.Id);
             var contract = allContracts.FirstOrDefault(c => Is(c.Number, number));
-            var ids = buildingCodes.Select(b => buildings[b]).Distinct().ToList();
+            var ids = buildingCodes.Select(b => buildings[b]).Concat(rooms.Select(x => x.BuildingId)).Distinct().ToList();
+            var roomIds = rooms.Select(x => x.Id).ToList();
             if (contract is null)
             {
-                contract = new EmployerContract { Id = Guid.NewGuid(), EmployerId = employer.Id, Employer = employer, Number = number, StartDate = start!.Value, EndDate = end!.Value, ContractedBeds = beds!.Value, IsActive = active, Notes = notes };
+                contract = new EmployerContract
+                {
+                    Id = Guid.NewGuid(), EmployerId = employer.Id, Employer = employer, Number = number, StartDate = start!.Value, EndDate = end!.Value, IsActive = active, Notes = notes,
+                    Unit = unit, ContractedBeds = unit == ContractUnit.Beds ? beds!.Value : 0, ContractedRooms = unit == ContractUnit.Rooms ? roomCount!.Value : 0, BedsPerRoom = unit == ContractUnit.Rooms ? bedsPerRoom : null
+                };
                 foreach (var id in ids) contract.Buildings.Add(new ContractBuilding { ContractId = contract.Id, BuildingId = id });
+                foreach (var id in roomIds) contract.Rooms.Add(new ContractRoom { ContractId = contract.Id, RoomId = id });
+                await contracts.RecomputeContractedBedsAsync(contract, ct);
                 allContracts.Add(contract); db.EmployerContracts.Add(contract);
                 run.Add(r.Sheet, r.Number, number, ImportRowStatus.Created, null, group, addsUnit: true);
                 continue;
@@ -322,7 +384,16 @@ public sealed class ImportService(AppDbContext db, BuildingScope scope, IHttpCon
             if (contract.EmployerId != employer.Id) { touched.Add(contract.EmployerId); contract.EmployerId = employer.Id; contract.Employer = employer; changed = true; }
             if (contract.StartDate != start!.Value) { contract.StartDate = start.Value; changed = true; }
             if (contract.EndDate != end!.Value) { contract.EndDate = end.Value; changed = true; }
-            if (contract.ContractedBeds != beds!.Value) { contract.ContractedBeds = beds.Value; changed = true; }
+            if (contract.Unit != unit) { contract.Unit = unit; changed = true; }
+            if (unit == ContractUnit.Beds && contract.ContractedBeds != beds!.Value) { contract.ContractedBeds = beds.Value; changed = true; }
+            if (unit == ContractUnit.Rooms && (contract.ContractedRooms != roomCount!.Value || contract.BedsPerRoom != bedsPerRoom)) { contract.ContractedRooms = roomCount.Value; contract.BedsPerRoom = bedsPerRoom; changed = true; }
+            if (!contract.Rooms.Select(x => x.RoomId).OrderBy(x => x).SequenceEqual(roomIds.OrderBy(x => x)))
+            {
+                contract.Rooms.RemoveAll(x => !roomIds.Contains(x.RoomId));
+                foreach (var id in roomIds.Where(id => contract.Rooms.All(x => x.RoomId != id))) contract.Rooms.Add(new ContractRoom { ContractId = contract.Id, RoomId = id });
+                changed = true;
+            }
+            if (unit != ContractUnit.Beds) { var before = contract.ContractedBeds; await contracts.RecomputeContractedBedsAsync(contract, ct); changed |= before != contract.ContractedBeds; }
             if (contract.IsActive != active) { contract.IsActive = active; changed = true; }
             if (notes is not null && contract.Notes != notes) { contract.Notes = notes; changed = true; }
             if (r.Text("Buildings") is not null && !contract.Buildings.Select(b => b.BuildingId).OrderBy(x => x).SequenceEqual(ids.OrderBy(x => x)))
@@ -346,6 +417,8 @@ public sealed class ImportService(AppDbContext db, BuildingScope scope, IHttpCon
     private async Task ImportWorkersAsync(Run run, CancellationToken ct)
     {
         var rows = run.Rows("Workers");
+        var nationalities = await lookups.SetAsync(LookupKind.Nationality, ct);
+        var workerCategories = await lookups.SetAsync(LookupKind.WorkerCategory, ct);
         var employers = await db.Employers.AsNoTracking().ToDictionaryAsync(e => e.Code, e => e, StringComparer.OrdinalIgnoreCase, ct);
         var employeeNumbers = rows.Select(r => r.Text("Employee number")).Where(n => n is not null).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
         var nationalIds = rows.Select(r => r.Text("National ID")).Where(n => n is not null).Distinct().ToList();
@@ -374,12 +447,12 @@ public sealed class ImportService(AppDbContext db, BuildingScope scope, IHttpCon
             var number = r.Required("Employee number", errors); r.Max("Employee number", 30, errors);
             var name = r.Required("Full name", errors); r.Max("Full name", 200, errors);
             var employerCode = r.Required("Employer code", errors);
-            var nationality = r.Max("Nationality", 60, errors);
+            var nationality = r.Lookup(nationalities, "Nationality", errors);
             var nationalId = r.Required("National ID", errors); r.Max("National ID", 30, errors);
             var phone = r.Max("Phone", 30, errors);
             var expectedOut = r.Date("Expected check-out", errors);
             var idExpiry = r.Date("National ID expiry", errors);
-            var category = r.Enum<WorkerCategory>("Category", errors);
+            var category = r.Lookup(workerCategories, "Category", errors);
             var shift = r.Enum<WorkShift>("Shift", errors);
             var buildingCode = r.Text("Building code");
             var roomNumber = r.Text("Room number");
@@ -483,6 +556,8 @@ public sealed class ImportService(AppDbContext db, BuildingScope scope, IHttpCon
     private async Task ImportAssetsAsync(Run run, CancellationToken ct)
     {
         var rows = run.Rows("Assets");
+        var manufacturers = await lookups.SetAsync(LookupKind.AssetManufacturer, ct);
+        var models = await lookups.SetAsync(LookupKind.AssetModel, ct);
         var tags = rows.Select(r => r.Text("Tag")).Where(t => t is not null).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
         var buildingCodes = rows.Select(r => r.Text("Building code")).Where(c => c is not null).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
         var buildings = await db.Buildings.AsNoTracking().Include(b => b.Rooms).ThenInclude(r => r.Beds).Where(b => buildingCodes.Contains(b.Code)).ToListAsync(ct);
@@ -502,8 +577,9 @@ public sealed class ImportService(AppDbContext db, BuildingScope scope, IHttpCon
             var roomNumber = r.Text("Room number");
             var bedCode = r.Text("Bed code");
             var serial = r.Max("Serial number", 100, errors);
-            var manufacturer = r.Max("Manufacturer", 100, errors);
-            var model = r.Max("Model", 100, errors);
+            var manufacturer = r.Lookup(manufacturers, "Manufacturer", errors);
+            var model = r.Lookup(models, "Model", errors, parentCode: manufacturer);
+            if (model is not null && manufacturer is null) errors.Add("Model needs a manufacturer.");
             var purchaseDate = r.Date("Purchase date", errors);
             var cost = r.Decimal("Purchase cost", errors);
             var warrantyEnd = r.Date("Warranty end", errors);
@@ -565,6 +641,7 @@ public sealed class ImportService(AppDbContext db, BuildingScope scope, IHttpCon
     private async Task ImportMaintenanceAsync(Run run, CancellationToken ct)
     {
         var rows = run.Rows("Requests");
+        var maintenanceCategories = await lookups.SetAsync(LookupKind.MaintenanceCategory, ct);
         var buildingCodes = rows.Select(r => r.Text("Building code")).Where(c => c is not null).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
         var buildings = await db.Buildings.Include(b => b.Rooms).ThenInclude(r => r.Beds).Where(b => buildingCodes.Contains(b.Code)).ToListAsync(ct);
         var tags = rows.Select(r => r.Text("Asset tag")).Where(t => t is not null).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
@@ -587,7 +664,7 @@ public sealed class ImportService(AppDbContext db, BuildingScope scope, IHttpCon
             var roomNumber = r.Text("Room number");
             var bedCode = r.Text("Bed code");
             var assetTag = r.Text("Asset tag");
-            var category = r.Enum<MaintenanceCategory>("Category", errors);
+            var category = r.Lookup(maintenanceCategories, "Category", errors);
             var priority = r.Enum<MaintenancePriority>("Priority", errors) ?? MaintenancePriority.Normal;
             var status = r.Enum("Status", errors, MaintenanceStatus.New, MaintenanceStatus.Assigned, MaintenanceStatus.InProgress, MaintenanceStatus.OnHold) ?? MaintenanceStatus.New;
             var description = r.Required("Description", errors); r.Max("Description", 2000, errors);
@@ -638,8 +715,8 @@ public sealed class ImportService(AppDbContext db, BuildingScope scope, IHttpCon
                 continue;
             }
 
-            var mr = MaintenanceEndpoints.NewRequest(building, room, bed, category!.Value, priority, description, affectsBed, userId, userName, reportedAt,
-                legacy is null ? MigrationNote : $"{MigrationNote} (legacy reference {legacy})");
+            var mr = MaintenanceEndpoints.NewRequest(building, room, bed, category!, priority, description, affectsBed, userId, userName, reportedAt,
+                MaintenanceEvents.New(reportedAt, userId, userName, MaintenanceStatus.New, legacy is null ? MigrationNote : $"{MigrationNote} (legacy reference {legacy})", null));
             mr.Number = numbers();
             if (reportedBy is not null) { mr.ReportedByName = reportedBy; mr.ReportedByUserId = null; }
             if (dueAt is not null) mr.DueAt = dueAt;
@@ -648,7 +725,7 @@ public sealed class ImportService(AppDbContext db, BuildingScope scope, IHttpCon
             {
                 mr.TechnicianId = technician.Id;
                 mr.Status = status == MaintenanceStatus.New ? MaintenanceStatus.Assigned : status;
-                mr.Events.Add(new MaintenanceEvent { Id = Guid.NewGuid(), At = reportedAt, ByUserId = userId, ByName = userName, Status = mr.Status, Text = $"Assigned to {technician.FullName}" });
+                mr.Events.Add(MaintenanceEvents.Assigned(reportedAt, userId, userName, technician.FullName, mr.Status));
             }
             else if (status == MaintenanceStatus.OnHold)
             {

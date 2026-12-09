@@ -109,7 +109,11 @@ public sealed record EmployerCapacityDto(
     int ReservedBeds,
     /// <summary>Contracted − occupied − reserved; negative when the employer is already over its contract.</summary>
     int FreeContractedBeds,
-    OverContractPolicy Policy);
+    OverContractPolicy Policy,
+    /// <summary>Rooms contracted to the employer alone (contracts by specific rooms in force today); a bed in one of them is never over contract.</summary>
+    IReadOnlyList<Guid> ContractedRoomIds,
+    /// <summary>Beds the employer may still take outside those rooms: its bed and room-count contracts minus what it uses outside them.</summary>
+    int FreeOutsideRooms);
 
 public sealed class MovementFilter
 {

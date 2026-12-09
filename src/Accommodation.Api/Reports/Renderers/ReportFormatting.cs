@@ -16,10 +16,13 @@ internal static class ReportFormatting
         double m => m.ToString(column.Format ?? "#,##0.##", CultureInfo.InvariantCulture),
         int i => i.ToString(column.Format ?? "#,##0", CultureInfo.InvariantCulture),
         long i => i.ToString(column.Format ?? "#,##0", CultureInfo.InvariantCulture),
-        Enum e => SplitPascal(e.ToString()),
+        Enum e => Label(e),
         bool b => b ? "Yes" : "No",
         _ => value.ToString() ?? ""
     };
+
+    /// <summary>Enum members read as their name split into words: "Under maintenance", "In progress", ... (managed lists print their Setup names instead).</summary>
+    public static string Label(Enum e) => SplitPascal(e.ToString());
 
     public static string SplitPascal(string s)
     {

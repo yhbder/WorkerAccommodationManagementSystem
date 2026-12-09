@@ -1,6 +1,7 @@
 @page "/maintenance/preventive/visits/{Id:guid}"
 @attribute [Authorize(Policy = "Maintenance.View")]
 @inject AccommodationApiClient Api
+@inject LookupCatalog Catalog
 @inject ToastService Toasts
 @inject IStringLocalizer<SharedResource> L
 
@@ -35,7 +36,7 @@ else
                     @if (!string.IsNullOrWhiteSpace(v.PlanDescription)) { <p class="fs-5 mb-3">@v.PlanDescription</p> }
                     <dl class="row mb-0 small">
                         <dt class="col-sm-4">@L["Plan"]</dt><dd class="col-sm-8"><a href="/maintenance/preventive/plans/@v.PlanId">@v.PlanTitle</a></dd>
-                        <dt class="col-sm-4">@L["Category"]</dt><dd class="col-sm-8"><i class="bi @StatusCss.Icon(v.Category) me-1" aria-hidden="true"></i>@L[$"MaintenanceCategory.{v.Category}"]</dd>
+                        <dt class="col-sm-4">@L["Category"]</dt><dd class="col-sm-8"><i class="bi @StatusCss.CategoryIcon(v.Category) me-1" aria-hidden="true"></i>@Catalog.Name(LookupKind.MaintenanceCategory, v.Category)</dd>
                         <dt class="col-sm-4">@L["Frequency"]</dt><dd class="col-sm-8"><i class="bi @StatusCss.Icon(v.Frequency) me-1" aria-hidden="true"></i>@FrequencyText</dd>
                         <dt class="col-sm-4">@L["Due"]</dt><dd class="col-sm-8 @(v.IsOverdue ? "text-danger fw-semibold" : "")"><DateText Offset="v.DueAt" Format="g" /></dd>
                         <dt class="col-sm-4">@L["Technician"]</dt><dd class="col-sm-8">@(v.TechnicianName ?? L["Unassigned"])</dd>
@@ -220,6 +221,8 @@ else
 
     protected override async Task OnInitializedAsync()
     {
+        await Catalog.EnsureLoadedAsync();
+
         if (AuthTask is not null) _canEdit = (await AuthTask).User.Can("Maintenance.Edit");
     }
 

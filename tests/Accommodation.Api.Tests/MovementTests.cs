@@ -242,7 +242,10 @@ public sealed class MovementTests(ApiFactory factory)
             Assert.Equal(MovementStatus.Executed, reservation.Status);
             Assert.NotNull(reservation.ReservedUntil);
             Assert.True(reservation.ReservedUntil > DateTimeOffset.UtcNow.AddHours(47));          // default 48 h
-            Assert.Equal(BedStatus.Reserved, (await BedAsync(faisal, "B1", bed.Id)).Status);
+            var reservedBed = await BedAsync(faisal, "B1", bed.Id);
+            Assert.Equal(BedStatus.Reserved, reservedBed.Status);
+            Assert.Equal(worker.FullName, reservedBed.ReservedForName);                 // the tile names who the bed is held for
+            Assert.Equal(worker.EmployeeNumber, reservedBed.ReservedForEmployeeNumber);
 
             using var intruder = await MoveAsync(faisal, MovementType.CheckIn, other.Id, bed.Id);
             Assert.Equal(HttpStatusCode.Conflict, intruder.StatusCode);

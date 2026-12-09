@@ -1,7 +1,10 @@
 using System.Net;
 using Accommodation.Contracts;
 using Accommodation.Contracts.Inventory;
+using Accommodation.Contracts.AccessControl;
+using Accommodation.Contracts.Common;
 using Accommodation.Contracts.Maintenance;
+using Accommodation.Contracts.Movements;
 
 namespace Accommodation.Api.Tests;
 
@@ -93,6 +96,20 @@ public sealed class InventoryResolutionTests(ApiFactory factory)
         Assert.Equal(BedStatus.Available, bedNow.Status);
         Assert.Null(bedNow.WorkerId);
 
+        // D-025: the worker who was registered in the bed left it through a movement, with the door revoke it brings.
+        var former = emptyBed.WorkerId!.Value;
+        var checkOut = (await faisal.GetAsync<PagedResult<MovementDto>>($"api/movements?workerId={former}&take=10")).Items
+            .Single(m => m.Type == MovementType.CheckOut && m.FromBedId == emptyBed.Id);
+        Assert.Equal(MovementStatus.Executed, checkOut.Status);
+        Assert.StartsWith("MV-", checkOut.Number);
+        Assert.Contains("Inventory count", checkOut.Reason);
+        Assert.Contains("worker left", checkOut.Reason);
+        Assert.Equal("Faisal Omar", checkOut.ExecutedBy);
+        var revoke = (await faisal.GetAsync<PagedResult<AccessCommandDto>>($"api/access-control/commands?workerId={former}&take=50")).Items
+            .Single(c => c.MovementId == checkOut.Id);
+        Assert.Equal(AccessCommandType.Revoke, revoke.Type);
+        Assert.Equal(AccessCommandTrigger.CheckOut, revoke.Trigger);
+
         using var replay = await faisal.PostAsync($"api/inventory/reports/{report.Id}/resolve", confirmOnly, key);
         Assert.Equal(HttpStatusCode.OK, replay.StatusCode);
         Assert.True(replay.Headers.Contains("Idempotent-Replayed"));
@@ -120,6 +137,15 @@ public sealed class InventoryResolutionTests(ApiFactory factory)
         Assert.Equal(MaintenanceCategory.Furniture, mr.Category);
         Assert.True(mr.AffectsBedAvailability);
         Assert.Contains(mr.Timeline, e => e.Text.Contains("inventory count", StringComparison.OrdinalIgnoreCase));
+        Assert.Contains(mr.Timeline, e => e.Code == "RaisedFromInventory" && e.Args is [_, _, "@DiscrepancyKind.BedDamaged"]);
+
+        // The discrepancies report shows how each line was closed: the action, who took it and when, the request it opened and the note.
+        using var csvResponse = await faisal.GetAsync($"api/reports/inventory-discrepancies?reportId={report.Id}&format=csv");
+        var csv = (await csvResponse.Content.ReadAsStringAsync()).Replace("\r", "");
+        Assert.Contains("Resolution,Resolved by,Resolved at,Request,Resolution note", csv);
+        Assert.Contains("Raise maintenance,Faisal Omar,", csv);
+        Assert.Contains(raisedLine.MaintenanceRequestNumber!, csv);
+        Assert.Contains("Replace the broken frame", csv);
 
         var list = await faisal.GetAsync<List<InventoryReportDto>>("api/inventory/reports?buildingCode=B1");
         Assert.True(list.Single(r => r.Id == report.Id).Resolved);
@@ -128,6 +154,56 @@ public sealed class InventoryResolutionTests(ApiFactory factory)
         using var again = await faisal.PostAsync($"api/inventory/reports/{report.Id}/resolve", raise);
         Assert.Equal(HttpStatusCode.Conflict, again.StatusCode);
         Assert.Equal("Report already resolved", (await again.ReadProblemAsync()).Title);
+    }
+
+    /// <summary>
+    /// D-025: confirming a bed found occupied by a worker the system had nowhere checks that worker in through the
+    /// movement service, so the Movements page, the worker's profile and the access-control queue all see it.
+    /// </summary>
+    [Fact]
+    public async Task Confirming_a_worker_found_in_an_empty_bed_checks_the_worker_in_with_a_movement_and_a_grant()
+    {
+        var faisal = await factory.AsAsync(TestUsers.Faisal);
+        var found = await faisal.UnhousedWorkerAsync(fresh: true);
+
+        var noor = await factory.AsAsync(TestUsers.Noor);
+        var b1 = await noor.BuildingAsync("B1");
+        var snap = await noor.SnapshotAsync(b1.Id);
+        var bed = snap.Beds.First(b => b.Status == BedStatus.Available && b.WorkerId is null);
+        var observed = snap.Beds.Where(b => b.RoomId == bed.RoomId).Select(b =>
+            b.Id == bed.Id ? new ObservedBed(b.Id, b.Status, BedStatus.Occupied, DiscrepancyKind.BedOccupiedButExpectedEmpty, found.EmployeeNumber, "sleeping here since Monday", null)
+            : new ObservedBed(b.Id, b.Status, b.Status, DiscrepancyKind.None, null, null, null)).ToList();
+        using var submit = await noor.PostAsync("api/inventory/reports",
+            new SubmitInventoryRequest(b1.Id, bed.RoomId, snap.SnapshotAt, DateTimeOffset.UtcNow, observed, null), Guid.NewGuid().ToString());
+        var report = await submit.ReadAsync<InventoryReportDto>();
+        var line = (await faisal.GetAsync<InventoryReportDetailDto>($"api/inventory/reports/{report.Id}")).Lines.Single(l => l.BedId == bed.Id);
+        Assert.Equal(found.EmployeeNumber, line.ObservedWorkerEmployeeNumber);
+
+        using var resolve = await faisal.PostAsync($"api/inventory/reports/{report.Id}/resolve",
+            new ResolveInventoryReportRequest(null, [new ResolveInventoryLineRequest(line.Id, InventoryResolutionAction.Confirmed, "card checked")]), Guid.NewGuid().ToString());
+        var resolved = await resolve.ReadAsync<InventoryReportDetailDto>();
+        Assert.True(resolved.Resolved);
+
+        var bedNow = (await faisal.SnapshotAsync(b1.Id)).Beds.Single(b => b.Id == bed.Id);
+        Assert.Equal(BedStatus.Occupied, bedNow.Status);
+        Assert.Equal(found.Id, bedNow.WorkerId);
+        var worker = await faisal.GetAsync<Accommodation.Contracts.Workers.WorkerDto>($"api/workers/{found.Id}");
+        Assert.Equal(bed.Id, worker.BedId);
+
+        var checkIn = (await faisal.GetAsync<PagedResult<MovementDto>>($"api/movements?workerId={found.Id}&take=10")).Items.Single();
+        Assert.Equal(MovementType.CheckIn, checkIn.Type);
+        Assert.Equal(MovementStatus.Executed, checkIn.Status);
+        Assert.Equal(bed.Id, checkIn.ToBedId);
+        Assert.StartsWith("MV-", checkIn.Number);
+        Assert.Contains("BedOccupiedButExpectedEmpty", checkIn.Reason);
+        Assert.Contains("card checked", checkIn.Reason);
+        Assert.Equal("Faisal Omar", checkIn.ExecutedBy);
+
+        var grant = (await faisal.GetAsync<PagedResult<AccessCommandDto>>($"api/access-control/commands?workerId={found.Id}&take=50")).Items.Single();
+        Assert.Equal(AccessCommandType.Grant, grant.Type);
+        Assert.Equal(AccessCommandTrigger.CheckIn, grant.Trigger);
+        Assert.Equal(checkIn.Id, grant.MovementId);
+        Assert.Equal(checkIn.Number, grant.MovementNumber);
     }
 
     [Fact]

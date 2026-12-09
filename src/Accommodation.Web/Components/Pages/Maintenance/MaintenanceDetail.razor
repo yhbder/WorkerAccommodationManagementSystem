@@ -1,6 +1,7 @@
 @page "/maintenance/{Id:guid}"
 @attribute [Authorize(Policy = "Maintenance.View")]
 @inject AccommodationApiClient Api
+@inject LookupCatalog Catalog
 @inject ToastService Toasts
 @inject IStringLocalizer<SharedResource> L
 
@@ -32,7 +33,7 @@ else
                     <p class="fs-5 mb-3">@r.Description</p>
                     <dl class="row mb-0 small">
                         @if (r.AssetId is { } assetId) { <dt class="col-sm-4">@L["Asset"]</dt><dd class="col-sm-8"><a href="/assets/@assetId" class="text-decoration-none"><span class="ltr">@r.AssetTag</span> · @r.AssetName</a></dd> }
-                        <dt class="col-sm-4">@L["Category"]</dt><dd class="col-sm-8"><i class="bi @StatusCss.Icon(r.Category) me-1" aria-hidden="true"></i>@L[$"MaintenanceCategory.{r.Category}"]</dd>
+                        <dt class="col-sm-4">@L["Category"]</dt><dd class="col-sm-8"><i class="bi @StatusCss.CategoryIcon(r.Category) me-1" aria-hidden="true"></i>@Catalog.Name(LookupKind.MaintenanceCategory, r.Category)</dd>
                         <dt class="col-sm-4">@L["Priority"]</dt><dd class="col-sm-8 @StatusCss.For(r.Priority)">@L[$"MaintenancePriority.{r.Priority}"]</dd>
                         <dt class="col-sm-4">@L["ReportedBy"]</dt><dd class="col-sm-8">@r.ReportedBy · <DateText Offset="r.ReportedAt" Format="g" /></dd>
                         <dt class="col-sm-4">@L["Due"]</dt><dd class="col-sm-8"><DateText Offset="r.DueAt" Format="g" Empty="—" /></dd>
@@ -65,7 +66,7 @@ else
                             <li>
                                 <div class="d-flex flex-wrap gap-2 align-items-center">
                                     @if (e.Status is { } st) { <StatusBadge Maintenance="st" Small="true" /> }
-                                    <span>@e.Text</span>
+                                    <span>@L.EventText(e)</span>
                                 </div>
                                 <div class="small text-body-secondary">@e.By · <DateText Offset="e.At" Format="g" /></div>
                             </li>
@@ -140,6 +141,8 @@ else
 
     protected override async Task OnParametersSetAsync()
     {
+        await Catalog.EnsureLoadedAsync();
+
         _technicians = await Api.GetTechniciansAsync();
         await LoadAsync();
     }

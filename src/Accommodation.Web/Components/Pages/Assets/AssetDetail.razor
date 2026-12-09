@@ -1,6 +1,7 @@
 @page "/assets/{Id:guid}"
 @attribute [Authorize(Policy = "Assets.View")]
 @inject AccommodationApiClient Api
+@inject LookupCatalog Catalog
 @inject NavigationManager Nav
 @inject ToastService Toasts
 @inject AuthenticationStateProvider AuthState
@@ -48,7 +49,7 @@ else
                         <dt class="col-sm-5">@L["AssetTag"]</dt><dd class="col-sm-7 ltr">@a.Tag</dd>
                         <dt class="col-sm-5">@L["Category"]</dt><dd class="col-sm-7"><i class="bi @StatusCss.Icon(a.Category) me-1" aria-hidden="true"></i>@L[$"AssetCategory.{a.Category}"]</dd>
                         <dt class="col-sm-5">@L["Location"]</dt><dd class="col-sm-7"><span class="ltr">@a.BuildingCode@(a.RoomNumber is null ? "" : $" / {a.RoomNumber}")@(a.BedCode is null ? "" : $" / {a.BedCode}")</span> · @a.BuildingName</dd>
-                        <dt class="col-sm-5">@L["Manufacturer"]</dt><dd class="col-sm-7">@(a.Manufacturer ?? "—") <span class="ltr">@a.Model</span></dd>
+                        <dt class="col-sm-5">@L["Manufacturer"]</dt><dd class="col-sm-7">@(a.Manufacturer is null ? "—" : Catalog.Name(LookupKind.AssetManufacturer, a.Manufacturer)) <span class="ltr">@Catalog.Name(LookupKind.AssetModel, a.Model)</span></dd>
                         <dt class="col-sm-5">@L["SerialNumber"]</dt><dd class="col-sm-7 ltr">@(a.SerialNumber ?? "—")</dd>
                         <dt class="col-sm-5">@L["PurchaseDate"]</dt><dd class="col-sm-7"><DateText Date="a.PurchaseDate" Empty="—" /></dd>
                         <dt class="col-sm-5">@L["PurchaseCost"]</dt><dd class="col-sm-7 ltr">@(a.PurchaseCost?.ToString("N2", CultureInfo.CurrentCulture) ?? "—")</dd>
@@ -84,7 +85,7 @@ else
                                             <a class="fw-semibold text-decoration-none ltr" href="/maintenance/@r.Id">@r.Number</a>
                                             <div class="small text-body-secondary text-truncate" style="max-width: 28rem;">@r.Description</div>
                                         </td>
-                                        <td class="text-nowrap"><i class="bi @StatusCss.Icon(r.Category) me-1" aria-hidden="true"></i>@L[$"MaintenanceCategory.{r.Category}"]</td>
+                                        <td class="text-nowrap"><i class="bi @StatusCss.CategoryIcon(r.Category) me-1" aria-hidden="true"></i>@Catalog.Name(LookupKind.MaintenanceCategory, r.Category)</td>
                                         <td>
                                             <StatusBadge Maintenance="r.Status" Small="true" />
                                             @if (r.IsOverdue) { <span class="badge text-bg-danger ms-1">@L["Overdue"]</span> }
@@ -117,6 +118,8 @@ else
 
     protected override async Task OnInitializedAsync()
     {
+        await Catalog.EnsureLoadedAsync();
+
         var user = (await AuthState.GetAuthenticationStateAsync()).User;
         _canEdit = user.Can(Features.Assets, PermissionAction.Edit);
         _canDelete = user.Can(Features.Assets, PermissionAction.Delete);

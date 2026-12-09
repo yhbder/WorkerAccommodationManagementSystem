@@ -665,6 +665,21 @@ partial class _20261208210102_AddAddressesAndEmployerContacts
                 b.ToTable("ContractBuilding");
             });
 
+        modelBuilder.Entity("Accommodation.Api.Data.Entities.ContractRoom", b =>
+            {
+                b.Property<Guid>("ContractId")
+                    .HasColumnType("uniqueidentifier");
+
+                b.Property<Guid>("RoomId")
+                    .HasColumnType("uniqueidentifier");
+
+                b.HasKey("ContractId", "RoomId");
+
+                b.HasIndex("RoomId");
+
+                b.ToTable("ContractRooms");
+            });
+
         modelBuilder.Entity("Accommodation.Api.Data.Entities.Employer", b =>
             {
                 b.Property<Guid>("Id")
@@ -783,7 +798,13 @@ partial class _20261208210102_AddAddressesAndEmployerContacts
                     .ValueGeneratedOnAdd()
                     .HasColumnType("uniqueidentifier");
 
+                b.Property<int?>("BedsPerRoom")
+                    .HasColumnType("int");
+
                 b.Property<int>("ContractedBeds")
+                    .HasColumnType("int");
+
+                b.Property<int>("ContractedRooms")
                     .HasColumnType("int");
 
                 b.Property<Guid?>("CreatedByUserId")
@@ -820,6 +841,11 @@ partial class _20261208210102_AddAddressesAndEmployerContacts
 
                 b.Property<DateOnly>("StartDate")
                     .HasColumnType("date");
+
+                b.Property<string>("Unit")
+                    .IsRequired()
+                    .HasMaxLength(30)
+                    .HasColumnType("nvarchar(30)");
 
                 b.HasKey("Id");
 
@@ -1031,11 +1057,76 @@ partial class _20261208210102_AddAddressesAndEmployerContacts
                 b.ToTable("InventoryReportLines");
             });
 
+        modelBuilder.Entity("Accommodation.Api.Data.Entities.LookupItem", b =>
+            {
+                b.Property<Guid>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uniqueidentifier");
+
+                b.Property<string>("Code")
+                    .IsRequired()
+                    .HasMaxLength(100)
+                    .HasColumnType("nvarchar(100)");
+
+                b.Property<Guid?>("CreatedByUserId")
+                    .HasColumnType("uniqueidentifier");
+
+                b.Property<DateTime>("CreatedOnUtc")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("datetime2")
+                    .HasDefaultValueSql("SYSUTCDATETIME()");
+
+                b.Property<bool>("IsActive")
+                    .HasColumnType("bit");
+
+                b.Property<bool>("IsBuiltIn")
+                    .HasColumnType("bit");
+
+                b.Property<string>("Kind")
+                    .IsRequired()
+                    .HasMaxLength(30)
+                    .HasColumnType("nvarchar(30)");
+
+                b.Property<Guid?>("ModifiedByUserId")
+                    .HasColumnType("uniqueidentifier");
+
+                b.Property<DateTime?>("ModifiedOnUtc")
+                    .HasColumnType("datetime2");
+
+                b.Property<string>("Name")
+                    .IsRequired()
+                    .HasMaxLength(100)
+                    .HasColumnType("nvarchar(100)");
+
+                b.Property<string>("NameAr")
+                    .HasMaxLength(100)
+                    .HasColumnType("nvarchar(100)");
+
+                b.Property<Guid?>("ParentId")
+                    .HasColumnType("uniqueidentifier");
+
+                b.Property<int>("SortOrder")
+                    .HasColumnType("int");
+
+                b.HasKey("Id");
+
+                b.HasIndex("ParentId");
+
+                b.HasIndex("Kind", "Code")
+                    .IsUnique();
+
+                b.ToTable("LookupItems");
+            });
+
         modelBuilder.Entity("Accommodation.Api.Data.Entities.MaintenanceEvent", b =>
             {
                 b.Property<Guid>("Id")
                     .ValueGeneratedOnAdd()
                     .HasColumnType("uniqueidentifier");
+
+                b.Property<string>("Args")
+                    .HasMaxLength(2000)
+                    .HasColumnType("nvarchar(2000)");
 
                 b.Property<DateTimeOffset>("At")
                     .HasColumnType("datetimeoffset");
@@ -1047,6 +1138,10 @@ partial class _20261208210102_AddAddressesAndEmployerContacts
 
                 b.Property<Guid?>("ByUserId")
                     .HasColumnType("uniqueidentifier");
+
+                b.Property<string>("Code")
+                    .HasMaxLength(60)
+                    .HasColumnType("nvarchar(60)");
 
                 b.Property<Guid?>("CreatedByUserId")
                     .HasColumnType("uniqueidentifier");
@@ -1330,10 +1425,18 @@ partial class _20261208210102_AddAddressesAndEmployerContacts
                     .ValueGeneratedOnAdd()
                     .HasColumnType("uniqueidentifier");
 
+                b.Property<string>("Args")
+                    .HasMaxLength(2000)
+                    .HasColumnType("nvarchar(2000)");
+
                 b.Property<string>("Body")
                     .IsRequired()
                     .HasMaxLength(2000)
                     .HasColumnType("nvarchar(2000)");
+
+                b.Property<string>("Code")
+                    .HasMaxLength(60)
+                    .HasColumnType("nvarchar(60)");
 
                 b.Property<DateTimeOffset>("CreatedAt")
                     .HasColumnType("datetimeoffset");
@@ -2310,6 +2413,25 @@ partial class _20261208210102_AddAddressesAndEmployerContacts
                 b.Navigation("Contract");
             });
 
+        modelBuilder.Entity("Accommodation.Api.Data.Entities.ContractRoom", b =>
+            {
+                b.HasOne("Accommodation.Api.Data.Entities.EmployerContract", "Contract")
+                    .WithMany("Rooms")
+                    .HasForeignKey("ContractId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+
+                b.HasOne("Accommodation.Api.Data.Entities.Room", "Room")
+                    .WithMany()
+                    .HasForeignKey("RoomId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired();
+
+                b.Navigation("Contract");
+
+                b.Navigation("Room");
+            });
+
         modelBuilder.Entity("Accommodation.Api.Data.Entities.Employer", b =>
             {
                 b.OwnsOne("Accommodation.Api.Data.Entities.Address", "Address", b1 =>
@@ -2458,6 +2580,16 @@ partial class _20261208210102_AddAddressesAndEmployerContacts
                 b.Navigation("MaintenanceRequest");
 
                 b.Navigation("Report");
+            });
+
+        modelBuilder.Entity("Accommodation.Api.Data.Entities.LookupItem", b =>
+            {
+                b.HasOne("Accommodation.Api.Data.Entities.LookupItem", "Parent")
+                    .WithMany()
+                    .HasForeignKey("ParentId")
+                    .OnDelete(DeleteBehavior.Restrict);
+
+                b.Navigation("Parent");
             });
 
         modelBuilder.Entity("Accommodation.Api.Data.Entities.MaintenanceEvent", b =>
@@ -2737,6 +2869,7 @@ partial class _20261208210102_AddAddressesAndEmployerContacts
             {
                 b.Navigation("Buildings");
 
+                b.Navigation("Rooms");
             });
 
         modelBuilder.Entity("Accommodation.Api.Data.Entities.Floor", b =>

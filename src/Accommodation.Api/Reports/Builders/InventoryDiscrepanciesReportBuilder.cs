@@ -51,7 +51,7 @@ public sealed class InventoryDiscrepanciesReportBuilder(AppDbContext db, Buildin
         if (reportId is not null && reports.Count == 0) throw ApiProblemException.NotFound("Inventory report not found");
 
         var ids = reports.Select(x => x.Id).ToList();
-        var lines = await db.InventoryReportLines.AsNoTracking()
+        var lines = await db.InventoryReportLines.AsNoTracking().Include(l => l.MaintenanceRequest)
             .Where(l => ids.Contains(l.ReportId) && (l.Discrepancy != DiscrepancyKind.None || l.ExpectedStatus != l.ObservedStatus))
             .Join(db.Beds.Include(b => b.Room), l => l.BedId, b => b.Id, (l, b) => new { Line = l, Bed = b })
             .ToListAsync(ct);
@@ -89,14 +89,17 @@ public sealed class InventoryDiscrepanciesReportBuilder(AppDbContext db, Buildin
             Columns =
             [
                 new("Counted at", Width: 1.3, Format: "yyyy-MM-dd HH:mm"), new("Building", Width: 0.8), new("Room", Width: 0.7), new("Bed", Width: 0.5),
-                new("Expected", Width: 1.1), new("Observed", Width: 1.1), new("Discrepancy", Width: 1.8), new("Observed worker", Width: 1.1), new("Note", Width: 2)
+                new("Expected", Width: 1.1), new("Observed", Width: 1.1), new("Discrepancy", Width: 1.8), new("Observed worker", Width: 1.1), new("Note", Width: 2),
+                // How the office closed the line: the action, who took it and when, the request it opened, and the resolution note.
+                new("Resolution", Width: 1.1), new("Resolved by", Width: 1.2), new("Resolved at", Width: 1.3, Format: "yyyy-MM-dd HH:mm"), new("Request", Width: 1.0), new("Resolution note", Width: 2)
             ]
         };
         foreach (var x in lines.OrderByDescending(x => byReport[x.Line.ReportId].CountedAt).ThenBy(x => x.Bed.Room.Number).ThenBy(x => x.Bed.Code))
         {
             var rep = byReport[x.Line.ReportId];
             detail.Rows.Add([rep.CountedAt, rep.Building.Code, x.Bed.Room.Number, x.Bed.Code, x.Line.ExpectedStatus, x.Line.ObservedStatus,
-                x.Line.Discrepancy, x.Line.ObservedWorkerEmployeeNumber, x.Line.Note]);
+                x.Line.Discrepancy, x.Line.ObservedWorkerEmployeeNumber, x.Line.Note,
+                x.Line.Resolved ? (object?)x.Line.ResolutionAction ?? "Resolved" : "Open", x.Line.ResolvedByName, x.Line.ResolvedAt, x.Line.MaintenanceRequest?.Number, x.Line.ResolutionNote]);
         }
         doc.Sections.Add(detail);
         return doc;

@@ -1,0 +1,275 @@
+@page "/setup/{Slug}"
+@attribute [Authorize(Policy = "Setup.View")]
+@inject AccommodationApiClient Api
+@inject LookupCatalog Catalog
+@inject ToastService Toasts
+@inject AuthenticationStateProvider AuthState
+@inject IStringLocalizer<SharedResource> L
+
+@*
+    One reference list (nationalities, worker categories, room types, maintenance request categories, asset
+    manufacturers or asset models). The code is what the data stores and is fixed once created; the names are what
+    the screens show. Built-in items and items in use can be retired but not deleted.
+*@
+@if (_screen is null || _screen.Kind is null)
+{
+    <PageHeader Title="@L["Setup"]" BackHref="/setup" />
+    <EmptyState Icon="bi-question-circle" Title="@L["PageNotFound"]" />
+}
+else
+{
+    <PageHeader Title="@L[_screen.TitleKey]" Subtitle="@(_screen.HintKey is null ? null : L[_screen.HintKey])" BackHref="/setup">
+        <Actions>
+            @if (_canEdit)
+            {
+                <button type="button" class="btn btn-primary" @onclick="() => Open(null)"><i class="bi bi-plus-lg me-1" aria-hidden="true"></i>@L["NewItem"]</button>
+            }
+        </Actions>
+    </PageHeader>
+
+    <SetupTabs Section="SetupSections.SectionOf(_screen)" />
+
+    @if (_items is null)
+    {
+        <Loading />
+    }
+    else if (!_result!.Ok)
+    {
+        <ApiError Status="_result.Status" Message="@_result.Message" OnRetry="LoadAsync" />
+    }
+    else
+    {
+        <div class="card mb-3">
+            <div class="card-body filter-bar">
+                <div>
+                    <label class="form-label small" for="search">@L["Search"]</label>
+                    <input id="search" class="form-control" @bind="_search" @bind:event="oninput" placeholder="@L["Search"]" />
+                </div>
+                @if (Kind == LookupKind.AssetModel)
+                {
+                    <div>
+                        <label class="form-label small" for="maker">@L["Manufacturer"]</label>
+                        <select id="maker" class="form-select" @bind="_parentFilter">
+                            <option value="">@L["All"]</option>
+                            @foreach (var m in Catalog.Items(LookupKind.AssetManufacturer, activeOnly: false)) { <option value="@m.Code">@LookupCatalog.NameOf(m)</option> }
+                        </select>
+                    </div>
+                }
+                <div class="form-check form-switch align-self-end mb-2">
+                    <input id="retired" class="form-check-input" type="checkbox" @bind="_showRetired" />
+                    <label class="form-check-label" for="retired">@L["ShowRetired"]</label>
+                </div>
+            </div>
+        </div>
+
+        @if (Visible.Count == 0)
+        {
+            <EmptyState Icon="@_screen.Icon" Title="@L["NoItems"]" Text="@L["NoItemsHint"]" />
+        }
+        else
+        {
+            <div class="card table-card">
+                <div class="table-responsive">
+                    <table class="table table-hover align-middle mb-0">
+                        <thead>
+                            <tr>
+                                <th>@L["Code"]</th>
+                                <th>@L["Name"]</th>
+                                <th>@L["ArabicName"]</th>
+                                @if (Kind == LookupKind.AssetModel) { <th>@L["Manufacturer"]</th> }
+                                <th class="text-end">@L["SortOrder"]</th>
+                                <th class="text-end">@L["InUse"]</th>
+                                <th>@L["Status"]</th>
+                                <th></th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var x in Visible)
+                            {
+                                <tr class="@(x.IsActive ? "" : "text-body-secondary")">
+                                    <td class="ltr fw-semibold">@x.Code @if (x.IsBuiltIn) { <span class="badge text-bg-secondary ms-1">@L["BuiltIn"]</span> }</td>
+                                    <td>@x.Name</td>
+                                    <td dir="rtl" class="text-start">@(x.NameAr ?? "—")</td>
+                                    @if (Kind == LookupKind.AssetModel) { <td class="ltr">@(x.ParentCode ?? "—")</td> }
+                                    <td class="text-end ltr">@x.SortOrder</td>
+                                    <td class="text-end ltr">@x.UsageCount</td>
+                                    <td><StatusBadge Active="x.IsActive" Small="true" /></td>
+                                    <td class="text-end text-nowrap">
+                                        @if (_canEdit)
+                                        {
+                                            <button type="button" class="btn btn-outline-primary btn-sm" @onclick="() => Open(x)" title="@L["Edit"]"><i class="bi bi-pencil" aria-hidden="true"></i></button>
+                                        }
+                                        @if (_canDelete && !x.IsBuiltIn && x.UsageCount == 0)
+                                        {
+                                            <button type="button" class="btn btn-outline-danger btn-sm ms-1" @onclick="() => DeleteAsync(x)" title="@L["Delete"]"><i class="bi bi-trash" aria-hidden="true"></i></button>
+                                        }
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        }
+    }
+
+    <Modal Open="_open" OpenChanged="v => _open = v" Title="@(_id is null ? L["NewItem"] : L["EditItem"])">
+        <ChildContent>
+            <EditForm EditContext="_ctx" OnValidSubmit="SaveAsync" FormName="lookup-item" id="lookup-item-form">
+                <DataAnnotationsValidator />
+                <div class="row g-3">
+                    <div class="col-md-5">
+                        <label class="form-label" for="l-code">@L["Code"]</label>
+                        <InputText id="l-code" class="form-control ltr" @bind-Value="Model.Code" disabled="@(_id is not null)" />
+                        <div class="form-text">@(_id is null ? L[IsWordCoded ? "CodeHint.Word" : "CodeHint.Text"] : L["CodeFixed"])</div>
+                        <ValidationMessage For="() => Model.Code" />
+                    </div>
+                    <div class="col-md-7">
+                        <label class="form-label" for="l-name">@L["Name"]</label>
+                        <InputText id="l-name" class="form-control" @bind-Value="Model.Name" />
+                        <ValidationMessage For="() => Model.Name" />
+                    </div>
+                    <div class="col-md-7">
+                        <label class="form-label" for="l-namear">@L["ArabicName"] <span class="text-body-secondary small">(@L["Optional"])</span></label>
+                        <InputText id="l-namear" class="form-control" dir="rtl" @bind-Value="Model.NameAr" />
+                        <ValidationMessage For="() => Model.NameAr" />
+                    </div>
+                    <div class="col-md-5">
+                        <label class="form-label" for="l-order">@L["SortOrder"]</label>
+                        <InputNumber id="l-order" class="form-control ltr" @bind-Value="Model.SortOrder" min="0" max="100000" />
+                        <div class="form-text">@L["SortOrderHint"]</div>
+                        <ValidationMessage For="() => Model.SortOrder" />
+                    </div>
+                    @if (Kind == LookupKind.AssetModel)
+                    {
+                        <div class="col-md-7">
+                            <label class="form-label" for="l-parent">@L["Manufacturer"]</label>
+                            <InputSelect id="l-parent" class="form-select" @bind-Value="Model.ParentId">
+                                <option value="">@L["Select"]…</option>
+                                @foreach (var m in Catalog.Items(LookupKind.AssetManufacturer, keep: _editing?.ParentCode)) { <option value="@m.Id">@LookupCatalog.NameOf(m)</option> }
+                            </InputSelect>
+                            <ValidationMessage For="() => Model.ParentId" />
+                        </div>
+                    }
+                    <div class="col-md-5 align-self-end">
+                        <div class="form-check form-switch"><InputCheckbox id="l-active" class="form-check-input" @bind-Value="Model.IsActive" /><label class="form-check-label" for="l-active">@L["Active"]</label></div>
+                        <div class="form-text">@L["RetiredHint"]</div>
+                    </div>
+                </div>
+                @if (_error is not null) { <div class="alert alert-danger py-2 mt-3 mb-0">@_error</div> }
+            </EditForm>
+        </ChildContent>
+        <Footer>
+            <button type="button" class="btn btn-outline-secondary" @onclick="() => _open = false">@L["Cancel"]</button>
+            <button type="submit" form="lookup-item-form" class="btn btn-primary" disabled="@_busy">
+                @if (_busy) { <span class="spinner-border spinner-border-sm me-2"></span> }
+                @L["Save"]
+            </button>
+        </Footer>
+    </Modal>
+
+    <ConfirmDialog @ref="_confirm" />
+}
+
+@code {
+    [Parameter] public string Slug { get; set; } = "";
+
+    private SetupScreen? _screen;
+    private List<LookupItemDto>? _items;
+    private ApiResult<List<LookupItemDto>>? _result;
+    private bool _canEdit, _canDelete, _open, _busy, _showRetired;
+    private string _search = "", _parentFilter = "";
+    private Guid? _id;
+    private LookupItemDto? _editing;
+    private string? _error;
+    private ConfirmDialog? _confirm;
+    private ItemModel Model { get; set; } = new();
+    private EditContext _ctx = new(new ItemModel());
+
+    private LookupKind Kind => _screen!.Kind!.Value;
+    private bool IsWordCoded => Kind is LookupKind.RoomType or LookupKind.WorkerCategory or LookupKind.MaintenanceCategory;
+
+    private List<LookupItemDto> Visible => (_items ?? [])
+        .Where(x => _showRetired || x.IsActive)
+        .Where(x => _parentFilter.Length == 0 || string.Equals(x.ParentCode, _parentFilter, StringComparison.OrdinalIgnoreCase))
+        .Where(x => _search.Length == 0
+                    || x.Code.Contains(_search, StringComparison.OrdinalIgnoreCase)
+                    || x.Name.Contains(_search, StringComparison.OrdinalIgnoreCase)
+                    || (x.NameAr?.Contains(_search, StringComparison.OrdinalIgnoreCase) ?? false))
+        .ToList();
+
+    protected override async Task OnInitializedAsync()
+    {
+        var user = (await AuthState.GetAuthenticationStateAsync()).User;
+        _canEdit = user.Can(Features.Setup, PermissionAction.Edit);
+        _canDelete = user.Can(Features.Setup, PermissionAction.Delete);
+        await Catalog.EnsureLoadedAsync();
+    }
+
+    protected override async Task OnParametersSetAsync()
+    {
+        _screen = SetupSections.Find(Slug);
+        if (_screen?.Kind is null) return;
+        _items = null; _search = ""; _parentFilter = "";
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        _result = await Api.GetLookupsAsync(Kind);
+        _items = _result.Ok ? _result.Value : [];
+    }
+
+    private void Open(LookupItemDto? x)
+    {
+        _id = x?.Id; _editing = x; _error = null;
+        Model = x is null
+            ? new ItemModel { SortOrder = ((_items ?? []).Select(i => i.SortOrder).DefaultIfEmpty(0).Max() / 10 + 1) * 10, ParentId = _parentFilter.Length == 0 ? null : Catalog.Find(LookupKind.AssetManufacturer, _parentFilter)?.Id }
+            : new ItemModel { Code = x.Code, Name = x.Name, NameAr = x.NameAr, SortOrder = x.SortOrder, IsActive = x.IsActive, ParentId = x.ParentId };
+        _ctx = new EditContext(Model);
+        _open = true;
+    }
+
+    private async Task SaveAsync()
+    {
+        _busy = true; _error = null;
+        var request = new SaveLookupItemRequest(Model.Code.Trim(), Model.Name.Trim(), string.IsNullOrWhiteSpace(Model.NameAr) ? null : Model.NameAr.Trim(), Model.SortOrder, Model.IsActive, Model.ParentId);
+        var r = _id is null ? await Api.CreateLookupAsync(Kind, request) : await Api.UpdateLookupAsync(Kind, _id.Value, request);
+        _busy = false;
+        if (!r.Ok) { _error = r.Message; return; }
+        _open = false;
+        Toasts.Success(L["ItemSaved"]);
+        await LoadAsync();
+        await Catalog.RefreshAsync();
+    }
+
+    private async Task DeleteAsync(LookupItemDto x)
+    {
+        if (_confirm is null || !await _confirm.ShowAsync(L["Delete"], string.Format(L["DeleteItemConfirm"], x.Code, x.Name), L["Delete"], danger: true)) return;
+        var r = await Api.DeleteLookupAsync(Kind, x.Id);
+        if (!r.Ok) { Toasts.Error(r.Message ?? L["Error"]); return; }
+        Toasts.Success(L["ItemDeleted"]);
+        await LoadAsync();
+        await Catalog.RefreshAsync();
+    }
+
+    public sealed class ItemModel
+    {
+        [Required(ErrorMessageResourceType = typeof(ValidationText), ErrorMessageResourceName = nameof(ValidationText.Required))]
+        [MaxLength(100, ErrorMessageResourceType = typeof(ValidationText), ErrorMessageResourceName = nameof(ValidationText.MaxLength))]
+        public string Code { get; set; } = "";
+
+        [Required(ErrorMessageResourceType = typeof(ValidationText), ErrorMessageResourceName = nameof(ValidationText.Required))]
+        [MaxLength(100, ErrorMessageResourceType = typeof(ValidationText), ErrorMessageResourceName = nameof(ValidationText.MaxLength))]
+        public string Name { get; set; } = "";
+
+        [MaxLength(100, ErrorMessageResourceType = typeof(ValidationText), ErrorMessageResourceName = nameof(ValidationText.MaxLength))]
+        public string? NameAr { get; set; }
+
+        [Range(0, 100000, ErrorMessageResourceType = typeof(ValidationText), ErrorMessageResourceName = nameof(ValidationText.Range))]
+        public int SortOrder { get; set; }
+
+        public bool IsActive { get; set; } = true;
+        public Guid? ParentId { get; set; }
+    }
+}

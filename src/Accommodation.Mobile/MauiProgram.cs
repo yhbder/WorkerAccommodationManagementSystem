@@ -1,10 +1,11 @@
-﻿using Accommodation.Mobile.Services.Api;
+using Accommodation.Mobile.Services.Api;
 using Accommodation.Mobile.Services.Auth;
 using Accommodation.Mobile.Services.Authorization;
 using Accommodation.Mobile.Services.Data;
 using Accommodation.Mobile.Services.Device;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Components.Authorization;
+using Microsoft.Extensions.Localization;
 using Microsoft.Extensions.Logging;
 using ZXing.Net.Maui.Controls;
 
@@ -44,6 +45,8 @@ public static class MauiProgram
         // ApiBaseAddressHandler re-targets every request when the choice changes afterwards.
         builder.Services.AddSingleton<ApiEnvironmentService>();
         builder.Services.AddTransient<ApiBaseAddressHandler>();
+        builder.Services.AddSingleton<ApiReachability>();      // "did the server answer?" for the offline strip and the lists
+        builder.Services.AddTransient<ReachabilityHandler>();
         builder.Services.AddSingleton<ITokenStore, SecureTokenStore>();
         builder.Services.AddSingleton<AuthSession>();
         builder.Services.AddTransient<AuthHeaderHandler>();
@@ -53,6 +56,7 @@ public static class MauiProgram
                 c.Timeout = TimeSpan.FromSeconds(30);
             })
             .ConfigurePrimaryHttpMessageHandler(CreatePrimaryHandler)
+            .AddHttpMessageHandler<ReachabilityHandler>()
             .AddHttpMessageHandler<ApiBaseAddressHandler>()
             .AddHttpMessageHandler<AuthHeaderHandler>();
         // Plain client used by the auth flow itself (login / refresh) - no bearer handler.
@@ -62,6 +66,7 @@ public static class MauiProgram
                 c.Timeout = TimeSpan.FromSeconds(15);     // sign-in should fail fast when the API is unreachable
             })
             .ConfigurePrimaryHttpMessageHandler(CreatePrimaryHandler)
+            .AddHttpMessageHandler<ReachabilityHandler>()
             .AddHttpMessageHandler<ApiBaseAddressHandler>();
 
         // --- Auth & authorization (no server middleware in Hybrid) ----------
@@ -75,11 +80,16 @@ public static class MauiProgram
         // --- Localization --------------------------------------------------
         builder.Services.AddLocalization();
         builder.Services.AddSingleton<CultureService>();
+        builder.Services.AddSingleton<TranslationStore>();     // the office-edited texts (Setup › Localization), cached for offline
+        builder.Services.AddSingleton(typeof(IStringLocalizer<>), typeof(ServerStringLocalizer<>));
 
         // --- Offline data (LocalDb is also what ApiEnvironmentService wipes on a server switch) ---
         builder.Services.AddSingleton<LocalDb>();
         builder.Services.AddSingleton<SyncQueue>();
         builder.Services.AddSingleton<InventoryStore>();
+        builder.Services.AddSingleton<JsonCache>();
+        builder.Services.AddSingleton<MaintenanceStore>();
+        builder.Services.AddSingleton<LookupStore>();          // office-managed lists (categories, room types), cached for offline names
         builder.Services.AddSingleton<PreventiveStore>();
 
         // --- UI / device services ---------------------------------------------

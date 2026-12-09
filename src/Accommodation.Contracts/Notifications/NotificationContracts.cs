@@ -34,7 +34,11 @@ public sealed record NotificationDto(
     string? Link,
     DateTimeOffset CreatedAt,
     DateTimeOffset? ReadAt,
-    NotificationEmailStatus EmailStatus);
+    NotificationEmailStatus EmailStatus,
+    /// <summary>Message code the office app localises (resource N.{Code}.Title / N.{Code}.Body); null for free text. Title and Body stay the English fallback.</summary>
+    string? Code = null,
+    /// <summary>Format arguments for the code; an argument of the form "@Enum.Member" is an enum label the client localises.</summary>
+    IReadOnlyList<string>? Args = null);
 
 public sealed record UnreadCountDto(int Unread);
 

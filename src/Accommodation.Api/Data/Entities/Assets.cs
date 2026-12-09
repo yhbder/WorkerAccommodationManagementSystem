@@ -15,6 +15,7 @@ public sealed class Asset : AuditableEntity
     public string Name { get; set; } = "";
     public AssetCategory Category { get; set; }
     public string? SerialNumber { get; set; }
+    /// <summary>Codes from Setup › Asset manufacturers and Setup › Asset models (the model belongs to the manufacturer).</summary>
     public string? Manufacturer { get; set; }
     public string? Model { get; set; }
     public DateOnly? PurchaseDate { get; set; }

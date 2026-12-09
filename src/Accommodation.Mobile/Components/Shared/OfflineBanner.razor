@@ -1,18 +1,30 @@
 @implements IDisposable
 @inject IConnectivity Net
+@inject ApiReachability Reach
 @inject SyncQueue Sync
 @inject InventoryStore Inventory
 @inject IStringLocalizer<SharedResource> L
 
-@* One strip under the app bar: offline state, "showing saved data from ...", and the pending write queue. *@
-@if (Net.NetworkAccess != NetworkAccess.Internet)
+@*
+    One strip under the app bar. Priority (dry-run defect D-021): the device cannot reach the server (no network, or a
+    network whose API does not answer) > changes waiting to be sent > the screen is showing saved data. The pending
+    count is always part of the strip when the queue is not empty, and every variant links to the sync page.
+*@
+@if (Offline)
 {
-    <div class="offline-banner">
+    <a class="offline-banner text-decoration-none" href="/more/sync">
         <i class="bi bi-cloud-slash" aria-hidden="true"></i>
-        <span>@L["Offline"]@(Inventory.LastFromCache && Inventory.LastAsOfUtc is { } at ? $" · {L["CachedDataFrom", TimeText.Ago(at, L)]}" : "")</span>
-        @if (_pending > 0) { <span class="ms-auto">@L["Pending"]: @_pending</span> }
-        else { <span class="ms-auto">@L["ChangesWillSync"]</span> }
-    </div>
+        <span>@(Net.NetworkAccess != NetworkAccess.Internet ? L["Offline"] : L["ServerUnreachable"])@SavedSuffix</span>
+        <span class="ms-auto">@(_pending > 0 ? $"{L["Pending"]}: {_pending}" : L["ChangesWillSync"])</span>
+    </a>
+}
+else if (_pending > 0)
+{
+    <a class="offline-banner text-decoration-none" href="/more/sync">
+        <i class="bi @(Sync.IsFlushing ? "bi-arrow-repeat" : "bi-cloud-arrow-up")" aria-hidden="true"></i>
+        <span>@(Sync.IsFlushing ? L["Syncing"] : L["Pending"]): @_pending@SavedSuffix</span>
+        <i class="bi bi-chevron-right chevron ms-auto" aria-hidden="true"></i>
+    </a>
 }
 else if (Inventory.LastFromCache && Inventory.LastAsOfUtc is { } at)
 {
@@ -21,27 +33,25 @@ else if (Inventory.LastFromCache && Inventory.LastAsOfUtc is { } at)
         <span>@L["CachedDataFrom", TimeText.Ago(at, L)]</span>
     </div>
 }
-else if (_pending > 0)
-{
-    <a class="offline-banner text-decoration-none" href="/more/sync">
-        <i class="bi @(Sync.IsFlushing ? "bi-arrow-repeat" : "bi-cloud-arrow-up")" aria-hidden="true"></i>
-        <span>@(Sync.IsFlushing ? L["Syncing"] : L["Pending"]): @_pending</span>
-        <i class="bi bi-chevron-right chevron ms-auto" aria-hidden="true"></i>
-    </a>
-}
 
 @code {
     private int _pending;
 
+    private bool Offline => Net.NetworkAccess != NetworkAccess.Internet || Reach.Unreachable;
+
+    private string SavedSuffix => Inventory.LastFromCache && Inventory.LastAsOfUtc is { } at ? $" · {L["CachedDataFrom", TimeText.Ago(at, L)]}" : "";
+
     protected override async Task OnInitializedAsync()
     {
         Net.ConnectivityChanged += OnNetChanged;
+        Reach.Changed += OnReachChanged;
         Sync.Changed += OnSyncChanged;
         Inventory.FreshnessChanged += OnFreshnessChanged;
         await RefreshAsync();
     }
 
     private void OnNetChanged(object? s, ConnectivityChangedEventArgs e) => _ = InvokeAsync(RefreshAsync);
+    private void OnReachChanged() => _ = InvokeAsync(RefreshAsync);
     private void OnSyncChanged() => _ = InvokeAsync(RefreshAsync);
     private void OnFreshnessChanged() => _ = InvokeAsync(StateHasChanged);
 
@@ -54,6 +64,7 @@ else if (_pending > 0)
     public void Dispose()
     {
         Net.ConnectivityChanged -= OnNetChanged;
+        Reach.Changed -= OnReachChanged;
         Sync.Changed -= OnSyncChanged;
         Inventory.FreshnessChanged -= OnFreshnessChanged;
     }

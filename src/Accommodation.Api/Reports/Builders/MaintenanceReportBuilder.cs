@@ -1,12 +1,14 @@
 using Accommodation.Api.Auth;
 using Accommodation.Api.Data;
 using Accommodation.Contracts;
+using Accommodation.Api.Infrastructure;
+using Accommodation.Contracts.Setup;
 using Microsoft.EntityFrameworkCore;
 
 namespace Accommodation.Api.Reports.Builders;
 
 /// <summary>Maintenance requests with the same filters as the list endpoint, plus a reported-at date range.</summary>
-public sealed class MaintenanceReportBuilder(AppDbContext db, BuildingScope scope) : IReportBuilder
+public sealed class MaintenanceReportBuilder(AppDbContext db, BuildingScope scope, LookupService lookups) : IReportBuilder
 {
     public string Name => "maintenance";
     public string Title => "Maintenance requests";
@@ -63,6 +65,7 @@ public sealed class MaintenanceReportBuilder(AppDbContext db, BuildingScope scop
             GeneratedAt = r.Now,
             GeneratedBy = r.User.DisplayName()
         };
+        var categories = await lookups.NamesAsync(LookupKind.MaintenanceCategory, ct);
         var open = items.Count(x => x.IsOpen);
         doc.Facts.Add(new("Requests", items.Count.ToString()));
         doc.Facts.Add(new("Open", open.ToString()));
@@ -82,7 +85,7 @@ public sealed class MaintenanceReportBuilder(AppDbContext db, BuildingScope scop
             ]
         };
         foreach (var x in items)
-            section.Rows.Add([x.Number, x.Building.Code, x.Room?.Number, x.Bed?.Code, x.Asset?.Tag, x.Category, x.Priority, x.Status,
+            section.Rows.Add([x.Number, x.Building.Code, x.Room?.Number, x.Bed?.Code, x.Asset?.Tag, categories.GetValueOrDefault(x.Category, x.Category), x.Priority, x.Status,
                 x.ReportedAt, x.DueAt, Endpoints.Mapping.IsOverdue(x, r.Now) ? "Yes" : "", x.Technician?.FullName, x.Cost, x.Description]);
         doc.Sections.Add(section);
 

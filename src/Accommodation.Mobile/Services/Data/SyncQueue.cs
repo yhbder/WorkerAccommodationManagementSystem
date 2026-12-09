@@ -34,12 +34,38 @@ public sealed class SyncQueue
     private readonly SemaphoreSlim _flushGate = new(1, 1);
     private const int MaxAttempts = 8;
 
-    public SyncQueue(LocalDb db, AccommodationApiClient api, IConnectivity net)
+    public SyncQueue(LocalDb db, AccommodationApiClient api, IConnectivity net, ApiReachability reachability)
     {
         _db = db;
         _api = api;
         _net = net;
         _net.ConnectivityChanged += (_, e) => { if (e.NetworkAccess == NetworkAccess.Internet) _ = FlushAsync(); };
+        // The API answering again (any page load got through) is the moment to send what queued up while it was down.
+        reachability.Changed += () => { if (!reachability.Unreachable) _ = FlushAsync(); };
+        _ = RetryLoopAsync();
+    }
+
+    /// <summary>
+    /// A queued operation is otherwise only retried on a network change, a new enqueue or a tap on Sync now; with the
+    /// network up and the API down nothing would move. Try again every 45 s while something is waiting.
+    /// </summary>
+    private async Task RetryLoopAsync()
+    {
+        using var timer = new PeriodicTimer(TimeSpan.FromSeconds(45));
+        while (await timer.WaitForNextTickAsync())
+        {
+            try { if (await PendingCountAsync() > 0) await FlushAsync(); } catch { /* next tick */ }
+        }
+    }
+
+    /// <summary>True while a queued operation of this kind refers to the record (its id is in the payload).</summary>
+    public async Task<bool> HasPendingForAsync(string kind, Guid id)
+    {
+        var c = await _db.TryGetAsync();
+        if (c is null) return false;
+        var needle = id.ToString();
+        var ops = await c.Table<PendingOperation>().Where(o => o.Kind == kind).ToListAsync();
+        return ops.Any(o => o.PayloadJson.Contains(needle, StringComparison.OrdinalIgnoreCase));
     }
 
     public event Action? Changed;

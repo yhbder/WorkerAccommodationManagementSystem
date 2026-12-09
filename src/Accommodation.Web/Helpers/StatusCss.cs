@@ -142,7 +142,8 @@ public static class StatusCss
         _ => "text-body-secondary"
     };
 
-    public static string Icon(MaintenanceCategory c) => c switch
+    /// <summary>Icon of a maintenance category code; office-added categories get the generic wrench.</summary>
+    public static string CategoryIcon(string category) => category switch
     {
         MaintenanceCategory.Electrical => "bi-lightning-charge",
         MaintenanceCategory.Plumbing => "bi-droplet",

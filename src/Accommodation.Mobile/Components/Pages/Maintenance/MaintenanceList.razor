@@ -3,11 +3,15 @@
 @implements IDisposable
 @inject AccommodationApiClient Api
 @inject InventoryStore Inventory
+@inject MaintenanceStore Requests
 @inject PreventiveStore Preventive
+@inject ApiReachability Reach
+@inject SyncQueue Sync
 @inject ViewportService Viewport
 @inject IConnectivity Net
 @inject AuthenticationStateProvider AuthState
 @inject NavigationManager Nav
+@inject LookupStore Lookups
 @inject IStringLocalizer<SharedResource> L
 
 <AppBar Title="@L["Maintenance"]">
@@ -47,6 +51,12 @@
     {
         <Skeleton />
     }
+    else if (_visits.Count == 0 && _loadFailed)
+    {
+        <EmptyState Icon="bi-cloud-slash" Title="@L["LoadFailed"]" Text="@(_offline ? L["OfflineListHint"] : L["LoadFailedHint"])">
+            <button type="button" class="btn btn-primary" @onclick="LoadAsync">@L["Retry"]</button>
+        </EmptyState>
+    }
     else if (_visits.Count == 0 && _mine && !HasFilters && !_offline)
     {
         <EmptyState Icon="bi-calendar-check" Title="@L["NoPreventiveAssigned"]" Text="@L["NoPreventiveAssignedHint"]">
@@ -64,7 +74,7 @@
                 <PropertyColumn Property="@(v => v.PlanTitle)" Title="@L["Plan"]" Sortable="true" />
                 <PropertyColumn Property="@(v => v.BuildingCode)" Title="@L["Building"]" Sortable="true" />
                 <TemplateColumn Title="@L["Room"]"><span class="ltr">@(context.RoomNumber ?? context.AssetTag)</span></TemplateColumn>
-                <TemplateColumn Title="@L["Category"]">@L[$"MaintenanceCategory.{context.Category}"]</TemplateColumn>
+                <TemplateColumn Title="@L["Category"]">@Lookups.Name(LookupKind.MaintenanceCategory, context.Category)</TemplateColumn>
                 <TemplateColumn Title="@L["Due"]"><span class="@(context.IsOverdue ? "text-danger fw-semibold" : "")">@context.DueAt.LocalDateTime.ToString("d", CultureInfo.CurrentCulture)</span></TemplateColumn>
                 <TemplateColumn Title="@L["Checklist"]"><span class="ltr">@context.ChecklistDone/@context.ChecklistTotal</span></TemplateColumn>
                 <TemplateColumn Title="@L["Status"]"><StatusChip Preventive="context.Status" Small="true" /></TemplateColumn>
@@ -86,7 +96,7 @@
                     <Primary>@v.PlanTitle</Primary>
                     <Secondary>
                         <span class="ltr">@v.BuildingCode@(v.RoomNumber is null ? "" : $" / {v.RoomNumber}")@(v.AssetTag is null ? "" : $" · {v.AssetTag}")</span>
-                        · @L[$"MaintenanceCategory.{v.Category}"]
+                        · @Lookups.Name(LookupKind.MaintenanceCategory, v.Category)
                         · @L["Due"] @v.DueAt.LocalDateTime.ToString("d", CultureInfo.CurrentCulture)
                         @if (v.IsOverdue) { <span class="text-danger fw-semibold"> · @L["Overdue"]</span> }
                         @if (v.ChecklistTotal > 0) { <span class="ltr"> · @v.ChecklistDone/@v.ChecklistTotal</span> }
@@ -104,6 +114,13 @@
 else if (_items is null)
 {
     <Skeleton />
+}
+else if (_items.Count == 0 && _loadFailed)
+{
+    @* The server did not answer and nothing is cached for this filter: never show it as "no work" (dry-run defect D-022). *@
+    <EmptyState Icon="bi-cloud-slash" Title="@L["LoadFailed"]" Text="@(_offline ? L["OfflineListHint"] : L["LoadFailedHint"])">
+        <button type="button" class="btn btn-primary" @onclick="LoadAsync">@L["Retry"]</button>
+    </EmptyState>
 }
 else if (_items.Count == 0 && _mine && !HasFilters && !_offline)
 {
@@ -123,7 +140,7 @@ else if (Viewport.IsWide)
             <PropertyColumn Property="@(r => r.Number)" Title="@L["Request"]" Sortable="true" />
             <PropertyColumn Property="@(r => r.BuildingCode)" Title="@L["Building"]" Sortable="true" />
             <PropertyColumn Property="@(r => r.RoomNumber)" Title="@L["Room"]" />
-            <TemplateColumn Title="@L["Category"]">@L[$"MaintenanceCategory.{context.Category}"]</TemplateColumn>
+            <TemplateColumn Title="@L["Category"]">@Lookups.Name(LookupKind.MaintenanceCategory, context.Category)</TemplateColumn>
             <TemplateColumn Title="@L["Priority"]"><span class="@StatusCss.For(context.Priority)">@L[$"MaintenancePriority.{context.Priority}"]</span></TemplateColumn>
             <TemplateColumn Title="@L["Status"]"><StatusChip Maintenance="context.Status" Small="true" /></TemplateColumn>
             <PropertyColumn Property="@(r => r.DueAt)" Title="@L["Due"]" Format="d" Sortable="true" />
@@ -142,7 +159,7 @@ else
         {
             <ListItem Href="@($"/maintenance/{r.Id}")">
                 <Leading><span class="avatar"><i class="bi @StatusCss.Icon(r.Category)"></i></span></Leading>
-                <Primary><span class="ltr">@r.Number</span> · @r.Description</Primary>
+                <Primary><span dir="@Bidi.Dir(r.Description)"><span class="ltr">@r.Number</span> · @r.Description</span></Primary>
                 <Secondary>
                     <span class="ltr">@r.BuildingCode@(r.RoomNumber is null ? "" : $" / {r.RoomNumber}")</span>
                     · @L[$"MaintenancePriority.{r.Priority}"]
@@ -211,7 +228,10 @@ else
     private List<MaintenanceListItemDto>? _items;
     private List<PreventiveOccurrenceListItemDto>? _visits;
     private List<CachedBuilding> _buildings = [];
-    private bool _loading, _offline, _hasMore, _filtersOpen, _overdueOnly, _preventive, _mine, _fromCache, _initialised;
+    private bool _loading, _offline, _loadFailed, _hasMore, _filtersOpen, _overdueOnly, _preventive, _mine, _fromCache, _initialised, _flushing;
+
+    /// <summary>No network, or a network whose API does not answer (D-022).</summary>
+    private bool Disconnected => Net.NetworkAccess != NetworkAccess.Internet || Reach.Unreachable;
     private DateTime? _cachedAtUtc;
     private int _dueCount;
     private string _status = "", _pStatus = "", _buildingCode = "";
@@ -222,7 +242,9 @@ else
 
     protected override async Task OnInitializedAsync()
     {
+        await Lookups.EnsureLoadedAsync();
         Viewport.Changed += OnViewportChanged;
+        Sync.Changed += OnSyncChanged;
         // Technicians land on their own work; everyone else (clerks, managers) is never assigned anything, so start on All.
         var user = (await AuthState.GetAuthenticationStateAsync()).User;
         _mine = user.IsTechnician();
@@ -246,6 +268,20 @@ else
     }
 
     private void OnViewportChanged() => _ = InvokeAsync(StateHasChanged);
+
+    /// <summary>
+    /// A flush that has just finished may have changed rows this list fetched while the queue was still being sent
+    /// (the server answers the list before it has applied the queued status), so reload once the flush is over (D-023).
+    /// </summary>
+    private void OnSyncChanged() => _ = InvokeAsync(async () =>
+    {
+        if (Sync.IsFlushing) { _flushing = true; return; }
+        if (!_flushing || !_initialised) return;
+        _flushing = false;
+        if (_loading) return;
+        await LoadAsync();
+        StateHasChanged();
+    });
 
     private void SwitchTab(bool preventive)
     {
@@ -285,27 +321,32 @@ else
 
     private async Task LoadAsync()
     {
-        _loading = true; _offline = false; _fromCache = false; _cachedAtUtc = null;
+        _loading = true; _offline = false; _loadFailed = false; _fromCache = false; _cachedAtUtc = null;
         try
         {
+            LoadInfo info;
             if (_preventive)
             {
                 _pFilter.AssignedToMe = _mine; _pFilter.Skip = 0;
-                var (page, info) = await Preventive.GetOccurrencesAsync(_pFilter);
+                var (page, pageInfo) = await Preventive.GetOccurrencesAsync(_pFilter);
+                info = pageInfo;
                 _visits = page.Items.ToList();
                 _hasMore = page.Items.Count + page.Skip < page.TotalCount;
-                _fromCache = info.FromCache; _cachedAtUtc = info.AsOfUtc;
-                _offline = info.FromCache && Net.NetworkAccess != NetworkAccess.Internet;
             }
             else
             {
                 _filter.AssignedToMe = _mine; _filter.Skip = 0;
-                var page = await Api.GetMaintenanceAsync(_filter);
+                var (page, pageInfo) = await Requests.GetRequestsAsync(_filter);
+                info = pageInfo;
                 _items = page.Items.ToList();
                 _hasMore = page.Items.Count + page.Skip < page.TotalCount;
             }
+            // Served from the cache: say how old it is. Nothing live and nothing cached: the call failed, not "no work".
+            _fromCache = info.FromCache && info.AsOfUtc is not null; _cachedAtUtc = info.AsOfUtc;
+            _loadFailed = info.FromCache && info.AsOfUtc is null;
+            _offline = info.FromCache && Disconnected;
         }
-        catch (Exception) { _items ??= []; _visits ??= []; _offline = Net.NetworkAccess != NetworkAccess.Internet; }
+        catch (Exception) { _items ??= []; _visits ??= []; _loadFailed = true; _offline = Disconnected; }
         finally { _loading = false; }
     }
 
@@ -324,7 +365,7 @@ else
             else
             {
                 _filter.Skip = _items!.Count;
-                var page = await Api.GetMaintenanceAsync(_filter);
+                var (page, _) = await Requests.GetRequestsAsync(_filter);
                 _items.AddRange(page.Items);
                 _hasMore = _items.Count < page.TotalCount;
             }
@@ -346,5 +387,9 @@ else
         catch { /* offline: no badge */ }
     }
 
-    public void Dispose() => Viewport.Changed -= OnViewportChanged;
+    public void Dispose()
+    {
+        Viewport.Changed -= OnViewportChanged;
+        Sync.Changed -= OnSyncChanged;
+    }
 }

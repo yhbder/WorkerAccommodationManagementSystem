@@ -281,7 +281,7 @@ public sealed class ImportTests(ApiFactory factory)
         var today = DateOnly.FromDateTime(DateTime.UtcNow);
 
         var created = await ImportAsync(faisal, ImportDataset.Assets, Workbook(false, ("Assets", headers,
-            [[tag, "Imported water heater", "Plumbing", null, "B1", "102", null, "WH-1", "Ariston", "Pro1", today.AddYears(-1), 950.5m, today.AddYears(1), null]])));
+            [[tag, "Imported water heater", "Plumbing", null, "B1", "102", null, "WH-1", "Ariston", "pro1 r 80", today.AddYears(-1), 950.5m, today.AddYears(1), null]])));
         Assert.True(created.Committed, string.Join(" | ", created.Rows.Select(r => r.Message)));
         Assert.Equal(1, created.Created);
         var asset = Assert.Single((await faisal.GetAsync<PagedResult<Accommodation.Contracts.Assets.AssetDto>>($"api/assets?search={tag}")).Items);

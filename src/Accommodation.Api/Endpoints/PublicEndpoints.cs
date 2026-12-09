@@ -5,6 +5,7 @@ using Accommodation.Api.Infrastructure;
 using Accommodation.Contracts;
 using Accommodation.Contracts.Maintenance;
 using Accommodation.Contracts.Public;
+using Accommodation.Contracts.Setup;
 using Microsoft.EntityFrameworkCore;
 
 namespace Accommodation.Api.Endpoints;
@@ -32,6 +33,8 @@ public static class PublicEndpoints
         var g = app.MapGroup("api/public").WithTags("Public QR form").AllowAnonymous().RequireRateLimiting(RateLimitPolicy);
         g.MapGet("rooms/{token}", RoomAsync).WithSummary("Confirms the room behind a QR token: building, room, floor and bed codes.");
         g.MapPost("rooms/{token}/issues", ReportAsync).WithSummary("Reports a fault in the room; returns the request number as a receipt.");
+        g.MapGet("maintenance-categories", CategoriesAsync)
+            .WithSummary("The active maintenance request categories (Setup list) for the public form's dropdown.");
         g.MapGet("app-version", AppVersion).WithTags("Public QR form", "Client logs")
             .WithSummary("Minimum and latest field-app version and where to get it (section MobileApp). The app checks at start-up; anonymous, same rate limit.");
         return app;
@@ -48,6 +51,12 @@ public static class PublicEndpoints
             string.IsNullOrWhiteSpace(o.Message) ? null : o.Message.Trim()));
     }
 
+    private static async Task<IResult> CategoriesAsync(AppDbContext db, CancellationToken ct) =>
+        Results.Ok(await db.LookupItems.AsNoTracking().Where(x => x.Kind == LookupKind.MaintenanceCategory && x.IsActive)
+            .OrderBy(x => x.SortOrder).ThenBy(x => x.Name)
+            .Select(x => new LookupItemDto(x.Id, x.Kind, x.Code, x.Name, x.NameAr, x.SortOrder, x.IsActive, x.IsBuiltIn, null, null, 0))
+            .ToListAsync(ct));
+
     private static async Task<IResult> RoomAsync(string token, AppDbContext db, CancellationToken ct)
     {
         var room = await FindRoomAsync(token, db, ct);
@@ -55,8 +64,9 @@ public static class PublicEndpoints
     }
 
     private static async Task<IResult> ReportAsync(string token, PublicIssueRequest request, AppDbContext db, AttachmentStorage storage,
-        Microsoft.Extensions.Options.IOptions<PublicFormOptions> options, TimeProvider clock, CancellationToken ct)
+        Microsoft.Extensions.Options.IOptions<PublicFormOptions> options, TimeProvider clock, LookupService lookups, CancellationToken ct)
     {
+        var category = (await lookups.ResolveAsync(LookupKind.MaintenanceCategory, request.Category, nameof(request.Category), required: true, ct))!;
         // A report that puts a bed under maintenance locks that bed row first (see RowLocks).
         return await db.WithLockedBedsAsync(async c =>
         {
@@ -104,14 +114,14 @@ public static class PublicEndpoints
 
         var now = clock.GetUtcNow();
         var reporter = name is null ? "QR report (anonymous)" : $"QR: {name}";
-        var priority = request.Category is MaintenanceCategory.Electrical or MaintenanceCategory.Plumbing ? MaintenancePriority.High : MaintenancePriority.Normal;
+        var priority = category is MaintenanceCategory.Electrical or MaintenanceCategory.Plumbing ? MaintenancePriority.High : MaintenancePriority.Normal;
         var mr = new MaintenanceRequest
         {
             Id = Guid.NewGuid(),
             BuildingId = room.BuildingId,
             RoomId = room.Id,
             BedId = bed?.Id,
-            Category = request.Category,
+            Category = category,
             Priority = priority,
             Status = MaintenanceStatus.New,
             Description = phone is null ? description : $"{description}\n\nContact: {phone}",
@@ -121,12 +131,12 @@ public static class PublicEndpoints
             DueAt = now + MaintenanceEndpoints.SlaFor(priority),
             AffectsBedAvailability = request.AffectsBed && bed is not null
         };
-        mr.Events.Add(new MaintenanceEvent { Id = Guid.NewGuid(), At = now, ByUserId = null, ByName = reporter, Status = MaintenanceStatus.New, Text = "Reported through the room QR code" });
+        mr.Events.Add(MaintenanceEvents.ReportedViaQr(now, reporter));
         if (mr.AffectsBedAvailability && bed is not null && bed.Status is BedStatus.Available or BedStatus.Reserved)
         {
             bed.Status = BedStatus.UnderMaintenance;
             bed.StatusChangedAt = now;
-            mr.Events.Add(new MaintenanceEvent { Id = Guid.NewGuid(), At = now, ByUserId = null, ByName = reporter, Text = $"Bed {bed.Code} set to Under maintenance" });
+            mr.Events.Add(MaintenanceEvents.BedUnderMaintenance(now, null, reporter, bed.Code));
         }
         db.MaintenanceRequests.Add(mr);
 

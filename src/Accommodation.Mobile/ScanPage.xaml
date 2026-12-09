@@ -6,7 +6,8 @@
              Title="Scan"
              BackgroundColor="Black">
 
-    <Grid>
+    <!-- The grid carries its own black so the controls stay readable even where the page background is ignored (D-020). -->
+    <Grid BackgroundColor="Black">
         <zxing:CameraBarcodeReaderView x:Name="Reader"
                                        BarcodesDetected="OnBarcodesDetected"
                                        IsTorchOn="{Binding Source={x:Reference TorchSwitch}, Path=IsToggled}" />
@@ -22,7 +23,7 @@
                 <Label Text="Torch" TextColor="White" VerticalOptions="Center" />
                 <Switch x:Name="TorchSwitch" />
             </HorizontalStackLayout>
-            <Button Text="Cancel" Clicked="OnCancel" BackgroundColor="#33FFFFFF" TextColor="White" CornerRadius="24" HeightRequest="48" />
+            <Button Text="Cancel" Clicked="OnCancel" BackgroundColor="#CC333333" TextColor="White" BorderColor="White" BorderWidth="1" CornerRadius="24" HeightRequest="48" />
         </VerticalStackLayout>
     </Grid>
 </ContentPage>

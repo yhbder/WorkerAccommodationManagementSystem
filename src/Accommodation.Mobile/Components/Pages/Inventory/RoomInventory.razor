@@ -44,7 +44,7 @@ else
 
             <div class="px-3">
                 <label class="form-label" for="roomnote">@L["Note"]</label>
-                <textarea id="roomnote" class="form-control" rows="2" @bind="_roomNote"></textarea>
+                <textarea id="roomnote" class="form-control" rows="2" dir="auto" @bind="_roomNote"></textarea>
             </div>
         </div>
 
@@ -104,7 +104,7 @@ else
 
         <div class="mb-3">
             <label class="form-label" for="bednote">@L["Note"]</label>
-            <textarea id="bednote" class="form-control" rows="2" @bind="_note"></textarea>
+            <textarea id="bednote" class="form-control" rows="2" dir="auto" @bind="_note"></textarea>
         </div>
 
         <button type="button" class="btn btn-primary btn-lg w-100" @onclick="SaveBedAsync">@L["Save"]</button>

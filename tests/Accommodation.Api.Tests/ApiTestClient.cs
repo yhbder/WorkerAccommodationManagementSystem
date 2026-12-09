@@ -81,6 +81,26 @@ public static class ApiTestClient
     public static Task<BuildingSnapshotDto> SnapshotAsync(this HttpClient http, Guid buildingId) =>
         http.GetAsync<BuildingSnapshotDto>($"api/inventory/buildings/{buildingId}/snapshot");
 
+    /// <summary>
+    /// A worker without a bed to move around. The seeded pool of unhoused workers is shared by every test class and
+    /// a test that fails before its check-out keeps one, so when the pool is empty a new worker is created instead.
+    /// W19001 holds the seeded reservation and is never borrowed. <paramref name="fresh"/> always creates one, for a test
+    /// that needs a worker without history (an access command still pending from an earlier check-in is deduplicated).
+    /// </summary>
+    public static async Task<Accommodation.Contracts.Workers.WorkerDto> UnhousedWorkerAsync(this HttpClient http, string employerCode = "ALR", bool fresh = false)
+    {
+        if (!fresh)
+        {
+            var workers = await http.GetAsync<Accommodation.Contracts.Common.PagedResult<Accommodation.Contracts.Workers.WorkerDto>>("api/workers?take=200");
+            if (workers.Items.LastOrDefault(w => w.BedId is null && w.EmployeeNumber != "W19001") is { } spare) return spare;
+        }
+        var employer = (await http.GetAsync<List<Accommodation.Contracts.Workers.EmployerDto>>("api/employers")).Single(e => e.Code == employerCode);
+        var number = $"UH{Guid.NewGuid():N}"[..12];
+        using var resp = await http.PostAsync("api/workers",
+            new Accommodation.Contracts.Workers.SaveWorkerRequest(employer.Id, number, $"Spare {number}", "Indian", $"27{Random.Shared.NextInt64(10_000_000, 99_999_999)}", null, null), Guid.NewGuid().ToString());
+        return await resp.ReadAsync<Accommodation.Contracts.Workers.WorkerDto>();
+    }
+
     /// <summary>Decodes the JWT payload the way MauiAuthStateProvider does (no signature check).</summary>
     public static JsonDocument JwtPayload(string jwt)
     {

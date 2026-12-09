@@ -1,4 +1,5 @@
 @inject AccommodationApiClient Api
+@inject LookupCatalog Catalog
 @inject ToastService Toasts
 @inject IStringLocalizer<SharedResource> L
 
@@ -28,7 +29,10 @@
                 </div>
                 <div class="col-md-6">
                     <label class="form-label" for="w-nat">@L["Nationality"] <span class="text-body-secondary small">(@L["Optional"])</span></label>
-                    <InputText id="w-nat" class="form-control" @bind-Value="Model.Nationality" />
+                    <InputSelect id="w-nat" class="form-select" @bind-Value="Model.Nationality">
+                        <option value="">—</option>
+                        @foreach (var n in Catalog.Items(LookupKind.Nationality, keep: Model.Nationality)) { <option value="@n.Code">@LookupCatalog.NameOf(n)</option> }
+                    </InputSelect>
                 </div>
                 <div class="col-md-6">
                     <label class="form-label" for="w-id">@L["NationalId"]</label>
@@ -52,7 +56,7 @@
                     <label class="form-label" for="w-cat">@L["Category"] <span class="text-body-secondary small">(@L["Optional"])</span></label>
                     <InputSelect id="w-cat" class="form-select" @bind-Value="Model.Category">
                         <option value="">—</option>
-                        @foreach (var c in Enum.GetValues<WorkerCategory>()) { <option value="@c">@L[$"WorkerCategory.{c}"]</option> }
+                        @foreach (var c in Catalog.Items(LookupKind.WorkerCategory, keep: Model.Category)) { <option value="@c.Code">@LookupCatalog.NameOf(c)</option> }
                     </InputSelect>
                 </div>
                 <div class="col-md-4">
@@ -84,6 +88,8 @@
     private string? _error;
     private WorkerModel Model { get; set; } = new();
     private EditContext _ctx = new(new WorkerModel());
+
+    protected override Task OnInitializedAsync() => Catalog.EnsureLoadedAsync();
 
     public void Open(WorkerDto? worker)
     {
@@ -138,7 +144,7 @@
         public string? Phone { get; set; }
         public DateOnly? ExpectedCheckOut { get; set; }
         public DateOnly? NationalIdExpiry { get; set; }
-        public WorkerCategory? Category { get; set; }
+        public string? Category { get; set; }
         public WorkShift? Shift { get; set; }
     }
 }

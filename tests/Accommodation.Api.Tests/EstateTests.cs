@@ -138,7 +138,7 @@ public sealed class EstateTests(ApiFactory factory)
         await (await faisal.PostAsync($"api/estate/buildings/{building.Id}/beds/bulk", new BulkBedsRequest(null, null, null), Guid.NewGuid().ToString())).ReadAsync<BulkBedsResult>();
         var beds = (await faisal.SnapshotAsync(building.Id)).Beds;
 
-        async Task<WorkerDto> HouseAsync(Guid employerId, WorkerCategory category, WorkShift shift, Guid bedId)
+        async Task<WorkerDto> HouseAsync(Guid employerId, string category, WorkShift shift, Guid bedId)
         {
             var number = $"RC{Guid.NewGuid():N}"[..12];
             var w = await (await faisal.PostAsync("api/workers", new SaveWorkerRequest(employerId, number, $"Reco {number}", null, $"27{Random.Shared.NextInt64(10_000_000, 99_999_999)}", null, null, null, category, shift), Guid.NewGuid().ToString())).ReadAsync<WorkerDto>();

@@ -192,6 +192,28 @@ public sealed class MovementService(AppDbContext db, BuildingScope scope, Contra
             return beds.Count;
         }, ct);
 
+    /// <summary>
+    /// Records a movement an inventory count has proved (dry-run defect D-025): the worker found in a bed is checked
+    /// into it, the worker registered in a bed found empty is checked out of it. Runs inside the caller's transaction
+    /// (the report's beds are already locked), needs no approval and is executed at once, so it writes the same
+    /// movement row, audit entry and access-control command as a movement raised from the Movements page. An
+    /// employer without a contracted bed left is still a conflict under the Block policy; under Warn the check-in is
+    /// marked over contract with the count as the exception reason.
+    /// </summary>
+    public async Task<Movement> RecordFromInventoryAsync(MovementType type, Guid workerId, Guid? toBedId, string reason, DateTimeOffset now, CancellationToken ct)
+    {
+        if (type is not (MovementType.CheckIn or MovementType.CheckOut))
+            throw new ArgumentOutOfRangeException(nameof(type), type, "An inventory count records check-ins and check-outs only.");
+        var settings = await contracts.SettingsAsync(ct);
+        var (m, ctx) = await BuildAsync(type, workerId, toBedId, reason, type == MovementType.CheckIn ? reason : null, null,
+            false, false, null, null, null, settings, new Dictionary<Guid, int>(), now, ct);
+        m.RequiresApproval = false;                       // the count is the evidence; there is nothing left to approve
+        m.Number = (await NextNumberAsync(now, 1, ct))[0];
+        db.Movements.Add(m);
+        await ApplyAsync(m, ctx, now, ct);
+        return m;
+    }
+
     // ---- Building a movement ---------------------------------------------------------------------
 
     private sealed record Context(Worker Worker, Bed? Current, Bed? Target);
@@ -241,17 +263,24 @@ public sealed class MovementService(AppDbContext db, BuildingScope scope, Contra
         {
             var employerId = ctx.Worker.EmployerId;
             var cap = await contracts.CapacityAsync(employerId, DateOnly.FromDateTime(now.UtcDateTime), ct);
-            var already = pendingAdds.GetValueOrDefault(employerId);
-            if (cap.Free - already <= 0)
+            // A bed in a room contracted to the employer is its own and never over contract; only a bed outside those
+            // rooms draws on the employer's bed and room-count contracts.
+            if (!cap.IsOwnRoom(ctx.Target!.RoomId))
             {
-                var detail = $"{ctx.Worker.Employer.Name} has {cap.Contracted} contracted bed(s) in force, {cap.Occupied} occupied and {cap.Reserved} reserved.";
-                if (settings.OverContractPolicy == OverContractPolicy.Block)
-                    throw ApiProblemException.Conflict("Employer has no contracted bed left", detail);
-                if (m.ExceptionReason is null)
-                    throw ApiProblemException.Validation("ExceptionReason", $"The employer has no contracted bed left ({detail}) Give a reason for the exception; it will need approval.");
-                m.OverContract = true;
+                var already = pendingAdds.GetValueOrDefault(employerId);
+                if (cap.FreeOutsideRooms - already <= 0)
+                {
+                    var detail = cap.RoomIds.Count == 0
+                        ? $"{ctx.Worker.Employer.Name} has {cap.Contracted} contracted bed(s) in force, {cap.Occupied} occupied and {cap.Reserved} reserved."
+                        : $"Bed {Location(ctx.Target)} is outside the {cap.RoomIds.Count} room(s) contracted to {ctx.Worker.Employer.Name}, whose other contracts leave no bed: {cap.Contracted - cap.RoomBeds} contracted bed(s) outside those rooms, {cap.UsedOutsideRooms} in use.";
+                    if (settings.OverContractPolicy == OverContractPolicy.Block)
+                        throw ApiProblemException.Conflict("Employer has no contracted bed left", detail);
+                    if (m.ExceptionReason is null)
+                        throw ApiProblemException.Validation("ExceptionReason", $"The employer has no contracted bed left ({detail}) Give a reason for the exception; it will need approval.");
+                    m.OverContract = true;
+                }
+                pendingAdds[employerId] = already + 1;
             }
-            pendingAdds[employerId] = already + 1;
         }
         m.RequiresApproval = m.OverContract || settings.RequiresApproval(type);
         return (m, ctx);
@@ -317,6 +346,14 @@ public sealed class MovementService(AppDbContext db, BuildingScope scope, Contra
             case MovementType.MoveOut:
                 if (!worker.IsActive && current is null) throw ApiProblemException.Conflict("Worker already moved out");
                 break;
+        }
+        // A room contracted to another employer by specific rooms is that employer's alone while the contract runs.
+        if (target is not null && m.Type is MovementType.Reservation or MovementType.CheckIn or MovementType.Transfer)
+        {
+            var holder = await contracts.RoomHolderAsync(target.RoomId, worker.EmployerId, DateOnly.FromDateTime(clock.GetUtcNow().UtcDateTime), ct);
+            if (holder is not null)
+                throw ApiProblemException.Conflict("Room is contracted to another employer",
+                    $"Room {target.Room.Building.Code}/{target.Room.Number} is contracted to {holder.Employer.Name} ({holder.Number}, until {holder.EndDate:yyyy-MM-dd}); {worker.FullName} works for {worker.Employer.Name}.");
         }
         return new Context(worker, current, target);
     }

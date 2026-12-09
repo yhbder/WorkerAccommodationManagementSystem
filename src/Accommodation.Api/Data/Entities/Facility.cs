@@ -43,7 +43,8 @@ public sealed class Room : AuditableEntity
     public Guid BuildingId { get; set; }
     public Building Building { get; set; } = null!;
     public string Number { get; set; } = "";
-    public RoomType Type { get; set; } = RoomType.Standard;
+    /// <summary>A room-type code from Setup › Room types (built-in codes in <see cref="RoomType"/>).</summary>
+    public string Type { get; set; } = RoomType.Standard;
     public int Capacity { get; set; }
     /// <summary>Opaque token printed as a QR code on the door; resolved by GET api/rooms/by-qr/{token}.</summary>
     public string QrToken { get; set; } = "";
@@ -129,6 +130,7 @@ public sealed class Worker : AuditableEntity
     public Employer Employer { get; set; } = null!;
     public string EmployeeNumber { get; set; } = "";
     public string FullName { get; set; } = "";
+    /// <summary>A code from Setup › Nationalities.</summary>
     public string? Nationality { get; set; }
     /// <summary>National ID / Iqama. Returned masked unless the caller holds Workers.ViewSensitive.</summary>
     public string NationalId { get; set; } = "";
@@ -137,7 +139,8 @@ public sealed class Worker : AuditableEntity
     public DateOnly? ExpectedCheckOut { get; set; }
     /// <summary>Expiry of the national ID / Iqama; the sweep warns before it and flags it once passed.</summary>
     public DateOnly? NationalIdExpiry { get; set; }
-    public WorkerCategory? Category { get; set; }
+    /// <summary>A code from Setup › Worker categories (built-in codes in <see cref="WorkerCategory"/>).</summary>
+    public string? Category { get; set; }
     public WorkShift? Shift { get; set; }
     public bool IsActive { get; set; } = true;
 }

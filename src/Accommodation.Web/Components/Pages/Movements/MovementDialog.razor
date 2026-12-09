@@ -69,13 +69,13 @@
             {
                 <div class="mt-3">
                     <div class="form-label">@L["TargetBed"] @if (_location is not null) { <span class="ltr fw-semibold">· @_location</span> }</div>
-                    <BedSelector @ref="_beds" Buildings="Buildings" WorkerId="_worker.Id" BedId="_bedId" BedIdChanged="v => _bedId = v" LocationChanged="v => _location = v" />
+                    <BedSelector @ref="_beds" Buildings="Buildings" WorkerId="_worker.Id" BedId="_bedId" BedIdChanged="v => _bedId = v" RoomIdChanged="v => _roomId = v" LocationChanged="v => _location = v" />
                 </div>
             }
 
             @if (_capacity is { } cap && AddsOccupancy)
             {
-                var over = cap.FreeContractedBeds <= 0;
+                var over = IsOver;
                 <div class="alert @(!over ? "alert-light border" : cap.Policy == OverContractPolicy.Block ? "alert-danger" : "alert-warning") py-2 mt-3 mb-0">
                     <div class="small">
                         <i class="bi bi-file-earmark-text me-1" aria-hidden="true"></i><strong>@cap.EmployerName</strong>:
@@ -83,7 +83,9 @@
                         @L["BedStatus.Occupied"] <span class="ltr">@cap.OccupiedBeds</span> ·
                         @L["BedStatus.Reserved"] <span class="ltr">@cap.ReservedBeds</span> ·
                         @L["FreeContractedBeds"] <span class="ltr">@cap.FreeContractedBeds</span>
+                        @if (cap.ContractedRoomIds.Count > 0) { <text> · </text>@L["ContractedRooms"] <span class="ltr">@cap.ContractedRoomIds.Count</span> }
                     </div>
+                    @if (over && cap.ContractedRoomIds.Count > 0) { <div class="mt-1">@string.Format(L["OutsideContractedRooms"], cap.EmployerName)</div> }
                     @if (over) { <div class="mt-1">@(cap.Policy == OverContractPolicy.Block ? L["OverContractBlocked"] : L["OverContractWarning"])</div> }
                 </div>
                 @if (over && cap.Policy == OverContractPolicy.Warn)
@@ -148,22 +150,27 @@
     private string _reason = "", _exceptionReason = "", _inspectionNotes = "";
     private string? _error;
     private EmployerCapacityDto? _capacity;
+    private Guid? _roomId;
 
     private IEnumerable<MovementType> AllowedTypes => _worker?.BedId is null
         ? [MovementType.Reservation, MovementType.CheckIn, MovementType.MoveOut]
         : [MovementType.Transfer, MovementType.CheckOut, MovementType.MoveOut];
     private bool NeedsBed => _type is MovementType.Reservation or MovementType.CheckIn or MovementType.Transfer;
     private bool AddsOccupancy => _type is MovementType.Reservation or MovementType.CheckIn;
+    /// <summary>Over contract: no contracted bed left outside the employer's own rooms, and the chosen bed is not in one of them.</summary>
+    private bool IsOver => AddsOccupancy && _capacity is { } cap
+        && !(_roomId is { } rid && cap.ContractedRoomIds.Contains(rid))
+        && cap.FreeOutsideRooms <= 0;
     private bool CanSubmit =>
         !_busy && _worker is not null && (!NeedsBed || _bedId is not null)
-        && !(AddsOccupancy && _capacity is { FreeContractedBeds: <= 0, Policy: OverContractPolicy.Block })
-        && !(AddsOccupancy && _capacity is { FreeContractedBeds: <= 0 } && string.IsNullOrWhiteSpace(_exceptionReason));
+        && !(IsOver && _capacity!.Policy == OverContractPolicy.Block)
+        && !(IsOver && string.IsNullOrWhiteSpace(_exceptionReason));
 
     /// <summary>Opens the dialog; with a worker the type defaults to check-in (no bed) or transfer (has a bed).</summary>
     public async Task OpenAsync(WorkerDto? worker = null, MovementType? type = null)
     {
         _worker = worker; _lockWorker = worker is not null; _search = ""; _matches = []; _searched = false;
-        _bedId = null; _location = null; _reservedUntil = null; _reason = ""; _exceptionReason = ""; _inspectionNotes = "";
+        _bedId = null; _roomId = null; _location = null; _reservedUntil = null; _reason = ""; _exceptionReason = ""; _inspectionNotes = "";
         _error = null; _capacity = null; _key = true; _card = true; _inspectionPassed = true;
         _type = type ?? (worker?.BedId is null ? MovementType.CheckIn : MovementType.Transfer);
         _open = true;
@@ -185,18 +192,18 @@
 
     private async Task PickAsync(WorkerDto w)
     {
-        _worker = w; _matches = []; _bedId = null; _location = null;
+        _worker = w; _matches = []; _bedId = null; _roomId = null; _location = null;
         _type = w.BedId is null ? MovementType.CheckIn : MovementType.Transfer;
         _beds?.Reset();
         await LoadCapacityAsync();
     }
 
-    private void ClearWorker() { _worker = null; _capacity = null; _bedId = null; _location = null; }
+    private void ClearWorker() { _worker = null; _capacity = null; _bedId = null; _roomId = null; _location = null; }
 
     private async Task OnTypeChangedAsync(ChangeEventArgs e)
     {
         _type = Enum.TryParse<MovementType>(e.Value?.ToString(), out var t) ? t : _type;
-        _bedId = null; _location = null;
+        _bedId = null; _roomId = null; _location = null;
         _beds?.Reset();
         await LoadCapacityAsync();
     }

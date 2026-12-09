@@ -124,6 +124,8 @@ erDiagram
     Employers ||--o{ EmployerContracts : signs
     EmployerContracts ||--o{ ContractBuilding : "allocated in"
     Buildings ||--o{ ContractBuilding : ""
+    EmployerContracts ||--o{ ContractRooms : "specific rooms"
+    Rooms ||--o{ ContractRooms : ""
     Workers ||--o{ Movements : "subject of"
     Beds o|--o{ Movements : "from bed"
     Beds o|--o{ Movements : "to bed"
@@ -204,7 +206,10 @@ erDiagram
         string Number UK
         date StartDate
         date EndDate
+        string Unit
         int ContractedBeds
+        int ContractedRooms
+        int BedsPerRoom
         bool IsActive
     }
     MaintenanceRequests {
@@ -255,10 +260,12 @@ erDiagram
 | Area | Table | Entity file | Notes |
 |---|---|---|---|
 | Accommodation | `Sites`, `Buildings`, `Floors`, `Rooms`, `Beds` | `Entities/Facility.cs` | Unique codes per level; `Rooms.QrToken` unique (printed QR); `Beds.WorkerId` filtered unique index guarantees one bed per worker at the database. Room state is derived from its beds. Maintained through `api/estate` (section 3): a room never holds more beds than its `Capacity`, and a bed or room with an occupant, a reservation or any history cannot be deleted. |
-| Contracts | `EmployerContracts`, `ContractBuilding` | `Entities/Movements.cs` | Contract number unique; buildings allocation is informational, occupancy is counted per employer estate-wide. |
-| Workers and employers | `Employers`, `Workers` | `Entities/Facility.cs` | `Workers.EmployeeNumber` unique. `Workers.NationalIdExpiry` (date, optional), `Category` (`WorkerCategory`) and `Shift` (`WorkShift`) feed the identity-expiry sweep and bed recommendations. `Employers` carries the legacy contact columns (`ContactName`, `ContactPhone`, `ContactEmail`, kept in step with the primary row of `EmployerContacts`) and a cached contract summary (`ContractedBeds`, `ContractStart`, `ContractEnd`) refreshed by `ContractService`. |
+| Setup | `LookupItems` | `Entities/Setup.cs` (model `Data/SetupModel.cs`) | The office-managed reference lists, one table for six kinds (`Kind`: Nationality, WorkerCategory, RoomType, MaintenanceCategory, AssetManufacturer, AssetModel): `Code` (unique per kind, fixed once created, stored on the business rows), `Name`, `NameAr`, `SortOrder`, `IsActive` (a retired item leaves the dropdowns, rows keep it), `IsBuiltIn` (the codes the API gives behaviour to: `RoomType.Supervisor/Isolation` in bed scoring, `MaintenanceCategory.Electrical/Plumbing` priority from the QR form, `WorkerCategory.Supervisor`; constants in `Contracts/Enums.cs`, never deletable), `ParentId` (an asset model's manufacturer). `Rooms.Type`, `Workers.Nationality`/`Category`, `MaintenanceRequests.Category`, `PreventivePlans.Category`, `Assets.Manufacturer`/`Model` hold codes and are validated against the active items by every writer (API, QR form, import); reports print the names. Seeded by `DbSeeder.SeedLookupsAsync` (built-ins with Arabic names, 36 nationalities, demo makes and models) which also adopts any value already present in the data (upgrade safety). Migration `20261208200208_AddSetupLookups.cs`. |
+| Localization | `LocalizationResources` | `Entities/Setup.cs` (model `Data/SetupModel.cs`) | Every user-facing text of both apps: `Key` (unique; the resource key the code asks for, reused wherever the meaning is the same), `English`, `Arabic` (null = not translated, the clients show English), `DefaultEnglish` / `DefaultArabic` (what the release shipped) and `IsCustomized`. `Infrastructure/LocalizationSeeder.cs` runs at every start-up in every environment: the office and field apps' `SharedResource.resx` / `.ar.resx` are embedded in the API assembly (project file, `Type="Non-Resx"`), new keys are added, untouched rows follow a release's new wording, edited rows keep their text and only their defaults move; a field-app key whose English differs from the office's is stored as `Mobile:Key`. Migration `20261208210522_AddLocalizationResources.cs`. |
+| Workers and employers | `Employers`, `Workers` | `Entities/Facility.cs` | `Workers.EmployeeNumber` unique. `Workers.NationalIdExpiry` (date, optional), `Category` (a `WorkerCategory` code from `LookupItems`) and `Shift` (`WorkShift`) feed the identity-expiry sweep and bed recommendations. `Employers` carries the legacy contact columns (`ContactName`, `ContactPhone`, `ContactEmail`, kept in step with the primary row of `EmployerContacts`) and a cached contract summary (`ContractedBeds`, `ContractStart`, `ContractEnd`) refreshed by `ContractService`. |
 | Addresses | columns on `Buildings`, `Employers`, `EmployerContacts` | `Entities/Facility.cs` (`Address`, model `Data/AddressModel.cs`) | Owned value object shared by the three tables, mapped to `AddressLine` (Google formatted address, 500), `ShortAddress` (Saudi National Address Short Address, 4 letters + 4 digits, typed by hand and never derived from the map), `Latitude`, `Longitude`, `PlaceId`. Always materialised (required owned type), every field optional. `Infrastructure/AddressValidation.cs` validates and copies it; the audit interceptor folds its changes into the owner's entry as `address.line`, `address.shortAddress`, … |
 | Employer contacts | `EmployerContacts` | `Entities/Facility.cs` (model `Data/AddressModel.cs`) | People at an employer: `FullName`, `JobTitle`, `Mobile` (stored as typed; Saudi mobile or international + form accepted), `Email`, an `Address`, `IsPrimary`. Index on `EmployerId`; filtered unique index `IX_EmployerContacts_EmployerId_Primary` (`WHERE IsPrimary = 1`) guarantees one primary per employer. Cascade-deleted with the employer. Migration `AddAddressesAndEmployerContacts`. |
+| Contracts | `EmployerContracts`, `ContractBuilding`, `ContractRooms` | `Entities/Movements.cs` | Contract number unique. `Unit` is `Beds`, `Rooms` (a number of rooms × `BedsPerRoom`) or `SpecificRooms` (the rows in `ContractRooms`); whatever the unit, `ContractedBeds` holds the beds the contract gives, recomputed on save and in the daily pass, so every capacity figure sums one column. Buildings allocation is informational; occupancy is counted per employer estate-wide, except that the rooms of a `SpecificRooms` contract are that employer's alone while it is in force. |
 | Movements | `Movements`, `SystemSettings` | `Entities/Movements.cs` | Append-only history; a wrong movement is corrected by a new one. `SystemSettings` is one row (approval switches, reservation expiry hours, over-contract policy, contract warning days, identity expiry warning days — `NationalIdExpiryWarningDays`, default 30 — access-control mode). |
 | Maintenance | `MaintenanceRequests`, `MaintenanceEvents`, `Attachments` | `Entities/Maintenance.cs` | Events are the status trail. Attachments are linked by `EntityType`/`EntityId` (requests, inventory lines, worker documents). Worker documents (`EntityType = WorkerDocument`) are written under the private sibling of the attachments root (`AttachmentStorage.PrivateRootFullPath`, `<RootPath>-private`), which the static-file middleware never serves. |
 | Assets | `Assets` | `Entities/Assets.cs` | Unique `Tag`; `UnderMaintenance` set automatically while a request is open. |
@@ -332,6 +339,42 @@ counts) are refused with 409.
 | POST *idem* | `api/estate/buildings/{id}/beds/bulk` | `Inventory.Edit` | Bulk bed creation for a room, a floor or the whole building; continues each room's code pattern (A, B, C or 1, 2, 3), never past room capacity |
 | GET | `api/beds/recommend?workerId=&buildingId=&take=` | `Inventory.View` | Free beds ranked for a worker: same employer in the room, same worker category and shift, rooms already partly filled before empty ones; penalties for mixing employers or shifts and for supervisor and isolation rooms |
 
+### Setup (`Endpoints/SetupEndpoints.cs`, `Infrastructure/LookupService.cs`; DTOs in `src/Accommodation.Contracts/Setup/SetupContracts.cs`)
+
+The reference lists of section 2.2's `LookupItems`. Any signed-in user reads them (the apps fill their dropdowns and
+translate codes to names from one call); `Setup.Edit` changes them, `Setup.Delete` deletes. `{kind}` is the
+`LookupKind` name. A value sent to any writer (room type, nationality, worker category, maintenance category,
+manufacturer, model) may be the code, the English name or the Arabic name of an **active** item, matched
+case-insensitively; the canonical code is stored. An unknown value is a 400 naming the Setup screen to add it under
+("Unknown room type: 'Penthouse'. Add it under Setup › Room types first. Known: …").
+
+| Method | Route | Permission | Purpose |
+|---|---|---|---|
+| GET | `api/setup/lookups` | signed in | Every list, retired items included (`LookupItemDto`: code, name, Arabic name, sort order, active, built-in, parent) |
+| GET | `api/setup/lookups/{kind}` | signed in | One list with `UsageCount` per item (rows that store the code) |
+| POST *idem* | `api/setup/lookups/{kind}` | `Setup.Edit` | Create (`SaveLookupItemRequest`); codes of the three built-in kinds are one word `[A-Za-z][A-Za-z0-9_-]*` (max 30), nationalities free text (max 60), makes and models free text (max 100); a model needs `ParentId` = a manufacturer; 409 on a duplicate code |
+| PUT | `api/setup/lookups/{kind}/{id}` | `Setup.Edit` | Rename, translate, reorder, retire or reactivate; the code is ignored (fixed); a model in use cannot move to another manufacturer (409) |
+| DELETE | `api/setup/lookups/{kind}/{id}` | `Setup.Delete` | 204; 409 for a built-in item, an item in use (with the count) or a manufacturer that still has models |
+| GET | `api/public/maintenance-categories` | anonymous | The active maintenance categories for the public QR form (`PublicEndpoints.cs`) |
+
+### Localization (`Endpoints/LocalizationEndpoints.cs`; DTOs in `src/Accommodation.Contracts/Setup/LocalizationContracts.cs`)
+
+The editable texts of section 2.2's `LocalizationResources`. The bundle is anonymous because the sign-in page and
+the public QR form need their labels before anyone is signed in; it carries an ETag (`Version`: row count and
+latest change) and answers 304 to a matching `If-None-Match`, so the office app polls it once a minute and the
+field app every few minutes at no cost. Clients: `Services/Ui/LocalizationStore.cs` + `DbStringLocalizer<T>` in the
+office app (registered in place of the resx `IStringLocalizer<T>`; the static `Helpers/ValidationText.cs` messages
+read the `Validation.*` keys from the same store), `Services/Data/TranslationStore.cs` + `ServerStringLocalizer<T>`
+in the field app (JSON-cached for offline starts; looks up `Mobile:Key` before `Key`). In both, Arabic falls back to
+the English text when empty and a key the bundle does not hold falls back to the embedded resx.
+
+| Method | Route | Permission | Purpose |
+|---|---|---|---|
+| GET | `api/localization` | anonymous | `LocalizationBundleDto`: version + every key with its English and Arabic text; `ETag`, `Cache-Control: no-cache`, 304 on `If-None-Match` |
+| GET | `api/setup/localization?search=&missingArabic=&customized=&skip=&take=` | `Setup.View` | Paged `LocalizationResourceDto` (text, shipped text, customized flag); `search` matches the key, the English or the Arabic text |
+| PUT | `api/setup/localization/{key}` | `Setup.Edit` | `SaveLocalizationRequest(English, Arabic)`; English required (it is the fallback), both at most 4000 characters, every `{n}` placeholder of the shipped text must stay in both; sets `IsCustomized` |
+| POST | `api/setup/localization/{key}/reset` | `Setup.Edit` | Back to the shipped texts, `IsCustomized` off |
+
 ### Workers and employers (`Endpoints/WorkerAdminEndpoints.cs`, `Endpoints/WorkerDocumentEndpoints.cs`, `Endpoints/ContractEndpoints.cs`)
 
 | Method | Route | Permission | Purpose |
@@ -354,9 +397,9 @@ counts) are refused with 409.
 | GET | `api/contracts` | `Contracts.View` | Contracts with contracted vs used beds (`employerId`, `includeInactive`, `expiringWithinDays`, or `expiringOnly=true` for the configured warning window) |
 | GET | `api/contracts/expiring` | `Contracts.View` | Contracts ending within N days (default: configured window, 60) with the affected workers |
 | GET | `api/contracts/{id}` | `Contracts.View` | One contract |
-| POST *idem* / PUT | `api/contracts`, `api/contracts/{id}` | `Contracts.Edit` | Create / update |
+| POST *idem* / PUT | `api/contracts`, `api/contracts/{id}` | `Contracts.Edit` | Create / update; `Unit` = `Beds` (`ContractedBeds`), `Rooms` (`ContractedRooms` × `BedsPerRoom`) or `SpecificRooms` (`RoomIds`; 409 "Room already contracted" when a room is in another active contract for any day of the period) |
 | DELETE | `api/contracts/{id}` | `Contracts.Delete` | Terminate (kept for history) |
-| GET | `api/movements/capacity/{employerId}` | `Movements.View` | Contracted vs occupied and reserved beds and the over-contract policy |
+| GET | `api/movements/capacity/{employerId}` | `Movements.View` | Contracted vs occupied and reserved beds, the over-contract policy, the employer's contracted room ids and the beds it may still take outside them |
 
 ### Movements (`Endpoints/MovementEndpoints.cs`)
 
@@ -504,6 +547,10 @@ is the read-only rendering (line, Short Address badge, maps link). The audit log
 | `/contracts` | `Contracts/Contracts.razor` (+ `ContractEditor.razor`, `EmployerEditor.razor`) | `Contracts.View` | Employers with contact person (primary contact with badge, maps link), contracts, expiring contracts with affected workers |
 | `/access-control`, `/access-control/groups` | `AccessControl/AccessCommands.razor`, `AccessGroups.razor` | `AccessControl.View` | Command log with retry / complete / cancel; door groups |
 | `/reports` | `Reports/Reports.razor` (+ `ReportParameterFields.razor`, `ReportSchedules.razor`, `ReportScheduleEditor.razor`) | `Reports.View` | Run PDF/XLSX/CSV; scheduled deliveries |
+| `/setup` | `Setup/SetupHome.razor` | `Setup.View` | Cards for the four sections (`Helpers/SetupSections.cs`): Workers setup (Nationalities, Employers, Worker categories), Accommodation setup (Room types), Maintenance setup (Maintenance request categories), Asset setup (Asset manufacturers, Asset models) |
+| `/setup/nationalities`, `/setup/worker-categories`, `/setup/room-types`, `/setup/maintenance-categories`, `/setup/asset-manufacturers`, `/setup/asset-models` | `Setup/LookupList.razor` (+ `Shared/SetupTabs.razor`) | `Setup.View` (save `Setup.Edit`, delete `Setup.Delete`) | One reference list: search, show retired, manufacturer filter for models; code (locked after creation), name, Arabic name, sort order, in-use count, built-in / retired badges; modal editor; delete only when unused and not built-in. Dropdowns elsewhere read the lists through `Services/Ui/LookupCatalog.cs` (`Name(kind, code)` picks the Arabic name under `ar`) |
+| `/setup/employers` | `Setup/SetupEmployers.razor` (reuses `Contracts/EmployerEditor.razor`) | `Setup.View` (save `Contracts.Edit`) | Employers with contacts (primary contact column with name, title, mobile, e-mail and **Primary** badge; address column with Short Address and maps link), contract summary and active workers; link to `/contracts?employerId=` |
+| `/setup/localization` | `Setup/Localization.razor` (section "System setup" in `Helpers/SetupSections.cs`) | `Setup.View` (save / reset `Setup.Edit`) | Every text of the apps: search by key, English or Arabic, filters "Missing Arabic" and "Edited", 50 per page; editor with the key locked, English and Arabic (RTL) text areas, the shipped wording and a reset; a save reloads the process-wide `LocalizationStore` so the office app shows the new wording from the next render |
 | `/admin/users`, `/admin/users/new`, `/admin/users/{id}` | `Admin/Users.razor`, `Admin/UserEdit.razor` | `Users.View` | Users, roles, building access, suspension, validity, per-user audit |
 | `/admin/roles`, `/admin/roles/new`, `/admin/roles/{id}` | `Admin/Roles.razor`, `Admin/RoleEdit.razor` | `Roles.View` | Roles and permission matrix |
 | `/admin/audit` | `Admin/AuditLog.razor` | `Users.View` | Estate-wide audit log |
@@ -529,6 +576,10 @@ Shell: bottom tabs on phones, rail on tablets, sidebar on desktop (`Components/L
 | `/scan` | `Scan.razor` (+ `ScanPage.xaml`) | `Maintenance.View` | Room QR scan → room → new request or inventory |
 | `/more`, `/more/sync`, `/more/reports` | `More/More.razor`, `SyncStatus.razor`, `Reports.razor` | signed in / `Reports.Export` | Language (EN/AR, RTL), theme, Hijri, sync queue, report download |
 
+Texts: every `L["Key"]` goes through `ServerStringLocalizer<T>`, which serves the office-edited wording from
+`TranslationStore` (loaded at start-up in `Routes.razor`, JSON-cached, re-checked every two minutes) and falls back
+to the embedded resx; the shell re-renders when a newer bundle arrives.
+
 ---
 
 ## 5. Roles and permissions matrix (as seeded)
@@ -551,6 +602,7 @@ effective permission set is the union. Building scope is per user (`AllBuildings
 | Contracts | * | View, Edit, Export | — | — |
 | Reports | * | View, Export | View, Export | View, Export |
 | AccessControl | * | View, Edit, Export | — | — |
+| Setup | * | View, Edit, Export | — (reads the lists and texts) | — (reads the lists and texts) |
 | Users | * | — | — | — |
 | Roles | * | — | — | — |
 | Settings | * | — | — | — |
@@ -680,6 +732,25 @@ occupy or hold (reservations count). For a Reservation or CheckIn that would exc
 (`Movements/MovementDialog.razor`). The contract expiry warning window (`ContractExpiryWarningDays`, default 60)
 drives `GET api/contracts/expiring`, the dashboard's "contracts nearing expiry" and the daily notification sweep.
 
+**Contracts by rooms** (`ContractUnit`, 8 December 2026). A contract by a *number of rooms* is a bed contract in
+disguise: `ContractedBeds = ContractedRooms × BedsPerRoom`, counted estate-wide like any other. A contract by
+*specific rooms* lists the rooms (`ContractRooms`); its `ContractedBeds` is the number of beds in them, and while it
+is in force those rooms belong to the employer:
+
+* a Reservation, CheckIn or Transfer of another employer's worker into one of them is refused with 409 "Room is
+  contracted to another employer" (`MovementService.LoadAndCheckAsync`, `ContractService.RoomHolderAsync`), whatever
+  the over-contract policy, and `GET api/beds/recommend` never proposes such a room (its own rooms score +80 for the
+  employer's workers, reason `ContractedRoom`);
+* a bed inside the employer's own rooms is never over contract; a bed outside them draws on the employer's bed and
+  room-count contracts only (`Capacity.FreeOutsideRooms = Contracted − RoomBeds − UsedOutsideRooms`), so with no other
+  contract it is an exception under `Warn` and refused under `Block`;
+* a room is in one active contract at a time for overlapping periods, for any employer (409 "Room already
+  contracted" on save and on import);
+* the daily pass recomputes `ContractedBeds` of the room contracts from the beds now in their rooms before the
+  employer summaries (`ContractService.RefreshAllSummariesAsync`).
+
+`tests/Accommodation.Api.Tests/ContractRoomTests.cs` covers both units.
+
 ### 6.6 Maintenance and inventory workflows (for completeness)
 
 * Corrective request: `New → Assigned → InProgress → Completed`, with `OnHold` and `Cancelled`; 409 on an invalid
@@ -772,6 +843,16 @@ worker and expiry date to users holding `Workers.Edit` in the worker's building,
 scheduled report delivered. Dedupe keys make the sweeps idempotent. The web app shows the bell and `/notifications`;
 e-mail links are made absolute with `Notifications:WebBaseUrl`.
 
+**Language of server-generated texts** (dry-run defect D-017). Notification titles and bodies and the maintenance
+timeline entries are written by the API, which does not know the language the reader will use. Each such text is
+therefore stored twice: as an English sentence (`Title`/`Body`, `MaintenanceEvent.Text`), which e-mails, old rows and
+clients that do not know a code fall back to, and as a message code with a JSON argument list (`Code`/`Args`,
+`Infrastructure/ServerText.cs`, factory `MaintenanceEvents`). The office app renders the code from its own resources
+(`N.{Code}.Title`, `N.{Code}.Body`, `E.{Code}`; `Helpers/ServerText.cs`): an argument of the form `@Enum.Member` is
+localised through the enum's resource, and a `.One` variant of the resource is used when the first argument is `1`,
+which is how "1 check-in movement awaits approval" and "3 check-in movements await approval" agree in number (D-012).
+A user's own note (a status change with a note, a decision note) is free text and is shown as written.
+
 ### 7.4 Not in scope of the initial release (per the prompt)
 
 Billing and ZATCA, spare-parts inventory and purchasing, employer portal, automated HR integration, additional
@@ -790,11 +871,11 @@ downloadable from the web pages `Admin/DataMigration.razor` (all datasets) and `
 
 | Dataset | Sheet columns (summary) | Target tables |
 |---|---|---|
-| Accommodation structure | Site code/name/city; building code/name; floor number/name; room number, type, capacity; bed code | `Sites`, `Buildings`, `Floors`, `Rooms`, `Beds` (room `QrToken` generated) |
-| Employers and contracts | Employer code/name; contract number, start, end, contracted beds, allocated building codes | `Employers`, `EmployerContracts`, `ContractBuilding` |
-| Workers and current assignments | Employee number, full name, nationality, national ID / Iqama, "National ID expiry", phone, employer code, expected check-out, "Category" (Labour, Skilled, Supervisor, Driver, Staff, Other), "Shift" (Day, Night, Rotating), building / room / bed of the current bed | `Workers`, `Beds.WorkerId` (+ an executed `CheckIn` movement with reason "Migrated from Excel"; no access-control command is queued, the daily reconciliation covers migrated occupants) |
-| Assets | Tag, name, category, serial, manufacturer, model, purchase date and cost, warranty end, building / room / bed, status | `Assets` |
-| Open maintenance requests | Building / room / bed, category, priority, description, reported at, due at, technician employee number, cost | `MaintenanceRequests` + first `MaintenanceEvent` |
+| Accommodation structure | Site code/name/city; building code/name; floor number/name; room number, type (a Setup › Room types code or name), capacity; bed code | `Sites`, `Buildings`, `Floors`, `Rooms`, `Beds` (room `QrToken` generated) |
+| Employers and contracts | Employer code/name; contract number, start, end, "Unit" (Beds, Rooms or Specific rooms), contracted beds (by beds), "Contracted rooms" and "Beds per room" (by rooms), "Rooms" as building code/room number pairs (by specific rooms), allocated building codes | `Employers`, `EmployerContracts`, `ContractBuilding`, `ContractRooms`. The template carries no address or contact people: those are entered on the Employer form (address card, contacts) after the import |
+| Workers and current assignments | Employee number, full name, nationality, national ID / Iqama, "National ID expiry", phone, employer code, expected check-out, "Category" (a Setup › Worker categories code or name; built-in Labour, Skilled, Supervisor, Driver, Staff, Other), "Shift" (Day, Night, Rotating), building / room / bed of the current bed | `Workers`, `Beds.WorkerId` (+ an executed `CheckIn` movement with reason "Migrated from Excel"; no access-control command is queued, the daily reconciliation covers migrated occupants) |
+| Assets | Tag, name, category, serial, manufacturer and model (Setup › Asset manufacturers / models; the model must belong to the manufacturer), purchase date and cost, warranty end, building / room / bed, status | `Assets` |
+| Open maintenance requests | Building / room / bed, category (Setup › Maintenance request categories), priority, description, reported at, due at, technician employee number, cost | `MaintenanceRequests` + first `MaintenanceEvent` |
 
 ### 8.2 Import rules (`Infrastructure/Import/ImportService.cs`, `Endpoints/ImportEndpoints.cs`)
 
@@ -810,6 +891,10 @@ downloadable from the web pages `Admin/DataMigration.razor` (all datasets) and `
   uniqueness (409). Housing a worker counts against the employer's contracted beds exactly like a check-in, so
   employers and contracts are imported before workers.
 * Lookups are by business code (building code, room number, bed code, employer code, employee number), never by GUID.
+* Reference values (room type, nationality, worker category, maintenance category, manufacturer, model) must be
+  the code or the English or Arabic name of an active item of the Setup lists (`LookupService`); the row error names
+  the screen to add a missing item under, so a new nationality or category is added once in Setup and the file is
+  re-checked. The nationality and the worker category are optional in the Workers sheet.
 * Movement (`MV-`) and request (`MR-`) numbers for the rows of an import are reserved up front from the same
   counters the live screens use (`NumberSequences`), on a connection of their own that commits at once, so a
   running import never makes a check-in or a new request wait; a dry run, a rejected import or rows that do not
@@ -820,7 +905,8 @@ downloadable from the web pages `Admin/DataMigration.razor` (all datasets) and `
 ### 8.3 Trial migration and cutover checklist
 
 1. Agree the source extracts and their formats (see Open decisions) and fill the five templates from them.
-2. Load the **test environment** (`test-db` / `test-api` launch profiles locally, or the staging site) in order:
+2. Load the **test environment** (`test-db` / `test-api` launch profiles locally, or the staging site published with
+   `deploy/publish.ps1 -Environment Staging` and started the first time with `Seed__DemoData=false`, section 8.4) in order:
    structure → employers and contracts → workers and assignments → assets → open requests.
 3. For each dataset run the dry run, fix the file until it has zero errors, then run for real.
 4. **Reconcile counts by building**: beds per state, workers housed per building and per employer, contracted vs
@@ -828,13 +914,47 @@ downloadable from the web pages `Admin/DataMigration.razor` (all datasets) and `
    `GET api/dashboard/summary` and the `occupancy`, `workers`, `contracts` and `maintenance` reports.
 5. Walk the bed map of two buildings room by room with the camp team; run one mobile inventory count per building
    and resolve the discrepancies — the result is the first acceptance of the migrated data.
-6. Freeze movements in the old process; take the final extracts; repeat steps 3–4 on the production database
-   (`Seed:DemoData` off, `Seed:Enabled` on for the first administrator only, then off).
-7. Print the room QR labels (`/inventory/{id}/qr-labels`) and distribute; create users, roles and building
+6. **Pre-cutover full backup.** Before the production import, take a full set of the production database and its
+   (still empty) attachments folders with `deploy/Backup-Accommodation.ps1 -WithLog` so that a failed or wrong final
+   import is undone with `deploy/Restore-Accommodation.ps1 -Replace` instead of by hand (`docs/backup-restore.md`,
+   section 4.2). Keep this set outside the retention window until the go-live set exists.
+7. Freeze movements in the old process; take the final extracts; repeat steps 3–4 on the production database
+   (`Seed:DemoData` off — the Production publish and the API both refuse it — `Seed:Enabled` on for the first
+   administrator only, then off). The production sites run the build that passed UAT, promoted with
+   `deploy/publish.ps1 -Environment Production -PromoteFrom <staging folder>` (section 8.4).
+8. Print the room QR labels (`/inventory/{id}/qr-labels`) and distribute; create users, roles and building
    access; set Administration › Settings (approvals, reservation hours, over-contract policy, contract and identity
    warning days, access-control mode). Later changes to the estate are made under Inventory › Estate setup
    (`/inventory/estate`), not by re-importing.
-8. Back up the database and the attachments folder; test the restore on the test server; go live.
+9. **Go-live backup and post-restore check.** Take the go-live set (`Backup-Accommodation.ps1 -WithLog`), restore it
+   side by side on the test SQL instance (`Restore-Accommodation.ps1 -CheckDb`, `docs/backup-restore.md` section 4.1),
+   start a test API against the copy and run the post-restore check (section 5 there: health, sign-in, dashboard
+   figures against the reconciled counts of step 4, one photo, one worker document). Register the daily task
+   (`Register-AccommodationBackupTask.ps1`), confirm the first `OK` line in `backup.log`; go live.
+
+### 8.4 Staging and production environments
+
+Two environments, each with its own API and web sites, SQL database, attachment and key-ring folders and
+`Jwt__SigningKey`. Both run the same binaries; only `ASPNETCORE_ENVIRONMENT` and the settings it selects differ.
+
+| | Staging | Production |
+|---|---|---|
+| Publish folder | `artifacts/publish/staging/{api,web}` (`deploy/publish.ps1 -Environment Staging`) | `artifacts/publish/production/{api,web}` (`-Environment Production`, normally `-PromoteFrom` the staging folder) |
+| Environment | `ASPNETCORE_ENVIRONMENT=Staging` in the generated `web.config` | `ASPNETCORE_ENVIRONMENT=Production` in the generated `web.config` |
+| Settings files | `appsettings.json` + `appsettings.Staging.json` (repo, shipped): seed and demo estate on, real MFA code, mail to the pickup folder, both dispatchers on with the stub access-control provider, ASP.NET Core request logging at Information; web `Api:BaseUrl` placeholder | `appsettings.json` + `appsettings.Production.json` (from `deploy/*.appsettings.Production.example.json`): seed off after the first administrator, SMTP relay, vendor access control, ASP.NET Core logging at Warning; `appsettings.Staging.json` is not shipped |
+| From the host (environment variables) | API: `ConnectionStrings__Default`, `Jwt__SigningKey`, `Attachments__RootPath` (absolute), `Notifications__WebBaseUrl`, `Seed__Users__<n>__Password`; web: `Api__BaseUrl`, `DataProtection__KeysPath` | the same, plus `Email__Password`, `AccessControl__ApiKey`, and for the first start only `Seed__Enabled=true` and `Seed__Users__0__Password` |
+| Field app | "Staging" in the server picker | "Production" in the server picker (default of a Release build) |
+
+Fail-fast: in Staging and Production the API stops at startup with an `InvalidOperationException` naming every missing
+setting among `ConnectionStrings:Default`, `Jwt:SigningKey`, an absolute `Attachments:RootPath` and a non-placeholder
+`Notifications:WebBaseUrl` (`*.example.*` hosts count as placeholders); in Production it also refuses `Seed:DemoData`
+and `Auth:MfaAcceptAnyCode`. The web app refuses a missing or placeholder `Api:BaseUrl`. `appsettings.json` carries no
+connection string and no API address; Development's are in `appsettings.Development.json`.
+
+Promotion: a build that passed UAT on staging is promoted with `-PromoteFrom`, which copies the staging folders
+unchanged, drops `appsettings.Staging.json`, rewrites the environment in `web.config` and refuses the result if the
+API settings would seed demo data or accept any MFA code. The build identifier (`1.0.0+<commit>`, the product version
+of `Accommodation.Api.dll`) is printed and is the same on both sides.
 
 ---
 
@@ -855,7 +975,7 @@ downloadable from the web pages `Admin/DataMigration.razor` (all datasets) and `
 | 9 — Production readiness | Real MFA: e-mailed one-time code, hashed, 10 min, 5 attempts (`Auth:MfaAcceptAnyCode` only in Development, warning elsewhere); password-reset mail and `/reset-password` page; refresh refused after account expiry; `Auth`, `Email`, `Notifications`, `AccessControl` sections in the production template; `README.md` covers `Email__Password`, `Notifications__WebBaseUrl`, `AccessControl__ApiKey`, the MFA requirement, a backup job, a restore drill and the test/production separation. Arabic in PDF reports: `Reports/Renderers/ArabicShaper.cs` shapes letters into presentation forms (lam-alef ligatures, diacritics kept) and reorders right-to-left runs for MigraDoc, which draws glyphs left to right; `PdfRenderer` applies it to every text and right-aligns Arabic cells (`ArabicShaperTests`). Sign-in hardening: an account locks for `Auth:LockoutMinutes` (15) after `Auth:LockoutAttempts` (5) wrong passwords (423 with a `locked` flag and `retryAfterSeconds`; the wrong-password answer itself stays 401 so accounts cannot be probed; audit `AccountLocked`; a good password or an administrator reset clears it), and `api/auth/login|mfa|forgot-password|reset-password` share a sliding-window limit of `Auth:RequestsPerMinute` (20) per client address (429, `Retry-After: 60`) — `LockoutTests`. Deployment rehearsed end to end on a developer machine with the published Release builds in the Production environment (migrations, first-administrator seed, mailed MFA, dashboard, PDF report, attachment, restart with seeding off); the steps are the "Rehearsal checklist" in `README.md`; the web key ring is DPAPI-protected on Windows (`DataProtection:ProtectKeysWithDpapi`). **Remaining:** production SMTP values filled in; real access-control vendor contract in `HttpAccessControlProvider`; font resolver for Linux hosting (Arial carries the Arabic glyphs on Windows) | **Mostly delivered** (`SecurityTests`, `ArabicShaperTests`, `LockoutTests`) |
 | 9b — Volume and concurrency checks | Realistic estate loaded through the import templates (25 buildings, 6,000 beds, 5,000 workers, 3,000 assets, 500 requests); every interactive call timed under 110 ms warm; the long PDF reports were quadratic in MigraDoc and are now chunked (section 11). 25 simultaneous users for five minutes: an isolation level leaking onto pooled connections, a whole-row building update under every maintenance and inventory write, and serializable deadlocks on the movement number index were found and fixed (isolation reset interceptor, plain idempotency insert, read-committed movements with ordered row locks, `NumberSequences` counters, in-memory report sorts, two list indexes); afterwards no failures, p95 under 350 ms for every interactive call and 303 requests/s in a burst (section 11.1) | **Delivered** (`PdfRendererTests`, `ConcurrencyTests`) |
 | 10 — Mobile distribution | Named API environments (Development / Staging / Production) with build-time hosts and a server picker on the sign-in page that signs out and wipes the device cache on switch; crash capture (AppDomain, unobserved tasks, platform handlers, Blazor `ErrorBoundary`) to a crash file posted on the next start to `POST api/client-logs`, logged at Error and listed for administrators; version gate (`GET api/public/app-version`, `MobileApp` section) with a blocking update page and a daily banner, fail-open offline; per-platform publish and signing commands, secret handling, MDM-versus-store options and a first-device checklist in `docs/mobile-distribution.md`. **Remaining:** signing material and real host names, CPC's platform/MDM decision, Android/iOS verification of the crash hooks | **In progress** (environments, picker, crash and update strategy delivered and verified on Windows; no release package yet; `ClientLogTests`) |
-| 11 — UAT and go-live | `docs/uat-runbook.md`: staging setup, T01–T16 as scripted steps with expected results against the real routes and controls, bilingual/RTL/Hijri checklist, sign-off page and defect log. The three gaps writing it exposed are closed: `/movements/{id}` opens the Movements page with that movement's detail dialog (the target of notification and access-command links); the dashboard tile and the Contracts page's "Expiring only" switch follow the contract-expiry setting (`expiringOnly` on `api/contracts`, `ContractExpiryWarningDays` on the dashboard summary, `ContractExpiryWindowTests`); the asset register and daily access reports have Arabic names. Dry run of 8 December 2026 (runbook section 6): T01–T16 and the bilingual checklist executed end to end on a local staging setup from the built binaries; all office steps pass after nine web fixes made during the run (D-001 to D-009: a discarded "Reserved until" value, a missing access-denied page, a reset page that called a policy rejection an invalid link, and six cosmetic/Arabic defects); ten S3 defects stay open in the runbook's defect log (D-010 to D-019); twenty step-level corrections were made to the runbook text. Not exercised: the field-app steps (the Windows build started and reached the API but was not driven), a real mail relay and the access-control vendor platform. **Remaining:** run it on the staging site with the migrated trial data and the field devices; close D-010 to D-019; training; cutover checklist (section 8.3); daily backups and tested restore; separate test and production environments | **Runbook delivered and dry-run on a local staging setup**; execution on the real staging site not started |
+| 11 — UAT and go-live | `docs/uat-runbook.md`: staging setup, T01–T16 as scripted steps with expected results against the real routes and controls, bilingual/RTL/Hijri checklist, sign-off page and defect log. The three gaps writing it exposed are closed: `/movements/{id}` opens the Movements page with that movement's detail dialog (the target of notification and access-command links); the dashboard tile and the Contracts page's "Expiring only" switch follow the contract-expiry setting (`expiringOnly` on `api/contracts`, `ContractExpiryWarningDays` on the dashboard summary, `ContractExpiryWindowTests`); the asset register and daily access reports have Arabic names. Dry run of 8 December 2026 (runbook section 6): T01–T16 and the bilingual checklist executed end to end on a local staging setup from the built binaries; all office steps pass after nine web fixes made during the run (D-001 to D-009: a discarded "Reserved until" value, a missing access-denied page, a reset page that called a policy rejection an invalid link, and six cosmetic/Arabic defects); the ten S3 defects it logged (D-010 to D-019) were closed the same day (bed-picker counts, the access KPI, report labels and columns, audit filter entries, bulk-dialog field, QuickGrid padding rows, reserved-for names, and server texts rendered in the user's language, see 7.3); twenty step-level corrections were made to the runbook text. The field-app steps (T10 step 5, T11 step 9, T12 step 7, T14 steps 1–5, B15) were then driven on the Windows build of the field app in a phone-sized window, with the API stopped to rehearse the offline queue and the idempotent replay: all pass; the pass logged five mobile defects (D-020 to D-024: no camera preview on Windows, the offline strip hiding the pending count, an empty state instead of an offline hint when the API is unreachable, no pending marker on a request changed offline, and a bidi glitch for English text in the Arabic UI), all closed the same day (a typed room code where the platform has no camera, an offline strip that also covers an unreachable API and carries the pending count, cached request lists, a queued change applied at once with a "Pending sync" chip, bidi-safe free text and localised role names and timeline entries, each checked by hand on the Windows build); a sixth defect found while writing the user guides, D-025 (Confirm count placed a worker in a bed without a movement or an access grant), was closed the same day: the confirmation goes through `MovementService.RecordFromInventoryAsync`, so a worker found in a bed is checked in with a movement and a Grant and a worker missing from a bed is checked out with a movement and a Revoke (`InventoryResolutionTests`). Not exercised: scanning on a device with a camera, a snapshot older than 24 h, true flight mode, device photos, the Android and iOS builds, a real mail relay and the access-control vendor platform. Daily backups and the tested restore are delivered: `deploy/Backup-Accommodation.ps1`, `Restore-Accommodation.ps1` and `Register-AccommodationBackupTask.ps1`, rehearsed end to end on LocalDB on 8 December 2026, with the procedure, permissions, incident restore and quarterly test in `docs/backup-restore.md`. Separate test and production environments are delivered: `appsettings.Staging.json` in the API and web app, `deploy/publish.ps1 -Environment Staging|Production` with separate folders, the environment written into `web.config`, a `-PromoteFrom` promotion of the tested build and a refusal to publish Production with demo data, and a startup check that names every host-supplied setting missing in Staging or Production (section 8.4). User guides are delivered: `docs/user-guide-office.md` (the office app, task by task per role) and `docs/user-guide-field.md` (the field app: sign-in, inventory counts, scanning, maintenance, working offline), with screenshots under `docs/images/guide/`. **Remaining:** run it on the staging site with the migrated trial data and the field devices; cutover checklist (section 8.3) | **Runbook delivered and dry-run on a local staging setup**; execution on the real staging site not started |
 
 Items outside the initial release (billing/ZATCA, spare parts, employer portal, HR integration, more access-control
 platforms, inspection rounds) are not scheduled.

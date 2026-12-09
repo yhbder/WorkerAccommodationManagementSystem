@@ -1,5 +1,6 @@
 using Accommodation.Api.Auth;
 using Accommodation.Api.Data;
+using Accommodation.Api.Data.Entities;
 using Accommodation.Api.Infrastructure;
 using Accommodation.Contracts.Employers;
 using Microsoft.EntityFrameworkCore;
@@ -28,7 +29,8 @@ public sealed class ContractsReportBuilder(AppDbContext db, ContractService cont
         var today = DateOnly.FromDateTime(r.Now.UtcDateTime);
         var settings = await contracts.SettingsAsync(ct);
 
-        var q = db.EmployerContracts.AsNoTracking().Include(c => c.Employer).Include(c => c.Buildings).ThenInclude(b => b.Building).AsQueryable();
+        var q = db.EmployerContracts.AsNoTracking().Include(c => c.Employer).Include(c => c.Buildings).ThenInclude(b => b.Building)
+            .Include(c => c.Rooms).ThenInclude(r => r.Room).ThenInclude(r => r.Building).AsQueryable();
         if (employer is not null) q = q.Where(c => c.Employer.Code == employer);
         if (!includeInactive) q = q.Where(c => c.IsActive && c.EndDate >= today);
         if (expiringWithin is { } days) { var limit = today.AddDays(days); q = q.Where(c => c.IsActive && c.EndDate >= today && c.EndDate <= limit); }
@@ -64,7 +66,7 @@ public sealed class ContractsReportBuilder(AppDbContext db, ContractService cont
             [
                 new("Employer", Width: 1.6), new("Code", Width: 0.6), new("Contract", Width: 1.0),
                 new("Start", Width: 0.9, Format: "yyyy-MM-dd"), new("End", Width: 0.9, Format: "yyyy-MM-dd"), new("Days left", ReportAlign.Right, 0.7),
-                new("State", Width: 0.9), new("Contracted", ReportAlign.Right, 0.8), new("Buildings", Width: 0.9),
+                new("State", Width: 0.9), new("Contracted", ReportAlign.Right, 0.8), new("Basis", Width: 1.3), new("Buildings", Width: 0.9),
                 new("In force", ReportAlign.Right, 0.7), new("Occupied", ReportAlign.Right, 0.7), new("Reserved", ReportAlign.Right, 0.7), new("Gap", ReportAlign.Right, 0.6),
                 new("Notes", Width: 1.6)
             ]
@@ -73,12 +75,20 @@ public sealed class ContractsReportBuilder(AppDbContext db, ContractService cont
         {
             var cap = caps[c.EmployerId];
             section.Rows.Add([c.Employer.Name, c.Employer.Code, c.Number, c.StartDate, c.EndDate, c.EndDate.DayNumber - today.DayNumber,
-                states[c.Id], c.ContractedBeds, string.Join(", ", c.Buildings.Select(b => b.Building.Code).OrderBy(x => x)),
+                states[c.Id], c.ContractedBeds, Basis(c), string.Join(", ", c.Buildings.Select(b => b.Building.Code).OrderBy(x => x)),
                 cap.Contracted, cap.Occupied, cap.Reserved, cap.Contracted - cap.Occupied, c.Notes]);
         }
         doc.Sections.Add(section);
         return doc;
     }
+
+    /// <summary>"Beds", "10 rooms × 4 beds" or "3 rooms: B1/101, B1/102, B1/103".</summary>
+    private static string Basis(EmployerContract c) => c.Unit switch
+    {
+        ContractUnit.Rooms => $"{c.ContractedRooms} rooms × {c.BedsPerRoom} beds",
+        ContractUnit.SpecificRooms => $"{c.ContractedRooms} room(s): {string.Join(", ", c.Rooms.OrderBy(r => r.Room.Building.Code).ThenBy(r => r.Room.Number).Select(r => $"{r.Room.Building.Code}/{r.Room.Number}"))}",
+        _ => "Beds"
+    };
 
     internal static int? ParseInt(ReportRequest r, string key)
     {

@@ -15,7 +15,7 @@ public sealed record MaintenanceRequestDto(
     Guid? AssetId,
     string? AssetTag,
     string? AssetName,
-    MaintenanceCategory Category,
+    string Category,
     MaintenancePriority Priority,
     MaintenanceStatus Status,
     string Description,
@@ -34,14 +34,18 @@ public sealed record MaintenanceEventDto(
     DateTimeOffset At,
     string By,
     MaintenanceStatus? Status,
-    string Text);
+    string Text,
+    /// <summary>Message code the office app localises (resource E.{Code}); null for a free-text note. Text stays the English fallback.</summary>
+    string? Code = null,
+    /// <summary>Format arguments for the code; "@Enum.Member" arguments are enum labels the client localises.</summary>
+    IReadOnlyList<string>? Args = null);
 
 public sealed record MaintenanceListItemDto(
     Guid Id,
     string Number,
     string BuildingCode,
     string? RoomNumber,
-    MaintenanceCategory Category,
+    string Category,
     MaintenancePriority Priority,
     MaintenanceStatus Status,
     string Description,
@@ -54,7 +58,7 @@ public sealed record CreateMaintenanceRequest(
     Guid BuildingId,
     Guid? RoomId,
     Guid? BedId,
-    MaintenanceCategory Category,
+    string Category,
     MaintenancePriority Priority,
     string Description,
     bool AffectsBedAvailability,

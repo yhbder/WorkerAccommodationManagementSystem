@@ -337,6 +337,7 @@
   <data name="Entity.Role" xml:space="preserve"><value>دور</value></data>
   <data name="Entity.Permission" xml:space="preserve"><value>صلاحية</value></data>
   <data name="Entity.Worker" xml:space="preserve"><value>عامل</value></data>
+  <data name="Entity.LookupItem" xml:space="preserve"><value>عنصر قائمة إعداد</value></data>
   <data name="Entity.Employer" xml:space="preserve"><value>جهة عمل</value></data>
   <data name="Entity.Site" xml:space="preserve"><value>موقع</value></data>
   <data name="Entity.Building" xml:space="preserve"><value>مبنى</value></data>
@@ -552,6 +553,20 @@
   <data name="ContractedBedsInForce" xml:space="preserve"><value>الأسرّة المتعاقد عليها السارية</value></data>
   <data name="ContractualGap" xml:space="preserve"><value>الفجوة التعاقدية</value></data>
   <data name="ContractualGapHint" xml:space="preserve"><value>المتعاقد عليها − المشغولة</value></data>
+  <data name="ContractUnit" xml:space="preserve"><value>العقد حسب</value></data>
+  <data name="ContractUnit.Beds" xml:space="preserve"><value>الأسرّة (عدد من الأسرّة)</value></data>
+  <data name="ContractUnit.Rooms" xml:space="preserve"><value>الغرف (عدد من الغرف)</value></data>
+  <data name="ContractUnit.SpecificRooms" xml:space="preserve"><value>غرف محددة</value></data>
+  <data name="ContractedRooms" xml:space="preserve"><value>الغرف المتعاقد عليها</value></data>
+  <data name="RoomsTimesBeds" xml:space="preserve"><value>= {0} سريراً متعاقداً عليه</value></data>
+  <data name="ContractedRoomsHint" xml:space="preserve"><value>تكون الغرف لجهة العمل وحدها طوال سريان العقد، وأسرّتها هي الأسرّة المتعاقد عليها. اختر مبنى ثم حدد غرفه.</value></data>
+  <data name="BedsCount" xml:space="preserve"><value>{0} سرير</value></data>
+  <data name="RoomsSummary" xml:space="preserve"><value>{0} غرفة · {1} سرير</value></data>
+  <data name="NoRoomsSelected" xml:space="preserve"><value>لم تُحدَّد غرفة بعد</value></data>
+  <data name="Remove" xml:space="preserve"><value>إزالة</value></data>
+  <data name="ContractBasis.Rooms" xml:space="preserve"><value>{0} غرفة × {1} سرير</value></data>
+  <data name="ContractBasis.SpecificRooms" xml:space="preserve"><value>{0} غرفة محددة</value></data>
+  <data name="OutsideContractedRooms" xml:space="preserve"><value>هذا السرير خارج الغرف المتعاقد عليها لـ {0}.</value></data>
   <data name="Terminate" xml:space="preserve"><value>إنهاء</value></data>
   <data name="TerminateContractConfirm" xml:space="preserve"><value>إنهاء العقد {0} الخاص بـ {1}؟ يُحتفظ به في السجل وتنخفض الأسرّة المتعاقد عليها لجهة العمل وفقاً لذلك.</value></data>
   <data name="ContractSaved" xml:space="preserve"><value>تم حفظ العقد</value></data>
@@ -899,6 +914,7 @@
   <data name="BedReason.EmptyRoom" xml:space="preserve"><value>غرفة فارغة</value></data>
   <data name="BedReason.SupervisorRoom" xml:space="preserve"><value>غرفة مشرفين</value></data>
   <data name="BedReason.IsolationRoom" xml:space="preserve"><value>غرفة عزل</value></data>
+  <data name="BedReason.ContractedRoom" xml:space="preserve"><value>غرفة متعاقد عليها لـ {1}</value></data>
   <data name="Dataset.Structure.Hint" xml:space="preserve"><value>المواقع والمباني والطوابق والغرف والأسرّة. صف لكل سرير؛ يُنشأ ما فوقه عند غيابه ويُحدَّث عند وجود الرموز. لا يُضبط الإشغال هنا (انظر العمال).</value></data>
   <data name="Dataset.Employers.Hint" xml:space="preserve"><value>جهات العمل وعقود إسكانها (المدة، الأسرّة المتعاقد عليها، المباني المخصصة). تُحدَّث جهات العمل وأرقام العقود الموجودة.</value></data>
   <data name="Dataset.Workers.Hint" xml:space="preserve"><value>العمال ببياناتهم الأساسية، ومع سرير الإقامة الحالي إن وُجد. الصف الذي يحمل رقم موظف موجوداً يُربط بذلك العامل بدلاً من إنشاء نسخة مكررة. تُرفض أرقام الهوية المكررة.</value></data>
@@ -906,6 +922,140 @@
   <data name="Dataset.Maintenance.Hint" xml:space="preserve"><value>طلبات الصيانة التصحيحية المفتوحة عند الانتقال. يصبح كل صف طلباً برقم MR-yyyy-nnnn؛ ويُتخطى الصف الذي يكرر طلباً مفتوحاً لنفس الغرفة والوصف.</value></data>
   <data name="Login.AccountLocked" xml:space="preserve"><value>كلمات مرور خاطئة كثيرة: الحساب مقفل لفترة قصيرة. حاول لاحقاً أو اطلب من المسؤول إعادة تعيين كلمة المرور.</value></data>
   <data name="Login.TooManyAttempts" xml:space="preserve"><value>محاولات كثيرة من هذا الاتصال. انتظر دقيقة ثم حاول مجدداً.</value></data>
+
+  <!-- Dry run 8 Dec 2026, D-014 -->
+  <data name="Audit.AccountLocked" xml:space="preserve"><value>قفل الحساب</value></data>
+  <data name="Audit.PasswordResetRequested" xml:space="preserve"><value>طلب إعادة تعيين كلمة المرور</value></data>
+  <data name="Audit.PasswordReset" xml:space="preserve"><value>إعادة تعيين كلمة المرور</value></data>
+  <data name="Audit.PasswordResetFailed" xml:space="preserve"><value>فشل إعادة تعيين كلمة المرور</value></data>
+  <data name="Audit.DataImported" xml:space="preserve"><value>استيراد بيانات</value></data>
+  <data name="Audit.ViewSensitive" xml:space="preserve"><value>عرض بيانات حساسة</value></data>
+  <data name="Entity.EmployerContract" xml:space="preserve"><value>عقد جهة عمل</value></data>
+  <data name="Entity.Movement" xml:space="preserve"><value>حركة</value></data>
+  <data name="Entity.Asset" xml:space="preserve"><value>أصل</value></data>
+  <data name="Entity.MaintenanceEvent" xml:space="preserve"><value>حدث في سجل الصيانة</value></data>
+  <data name="Entity.AccessGroup" xml:space="preserve"><value>مجموعة وصول</value></data>
+  <data name="Entity.AccessCommand" xml:space="preserve"><value>أمر وصول</value></data>
+  <data name="Entity.Notification" xml:space="preserve"><value>إشعار</value></data>
+  <data name="Entity.ReportSchedule" xml:space="preserve"><value>جدولة تقرير</value></data>
+  <data name="Entity.SystemSettings" xml:space="preserve"><value>الإعدادات</value></data>
+
+  <!-- D-019 -->
+  <data name="ReservedFor" xml:space="preserve"><value>محجوز لـ {0}</value></data>
+
+  <!-- D-012 / D-017: النصوص المولَّدة في الخادم -->
+  <data name="MovementVerb.Approved" xml:space="preserve"><value>تمت الموافقة عليها</value></data>
+  <data name="MovementVerb.Rejected" xml:space="preserve"><value>رُفضت</value></data>
+  <data name="MovementVerb.Cancelled" xml:space="preserve"><value>أُلغيت</value></data>
+  <data name="N.RequestAssigned.Title" xml:space="preserve"><value>{0} أُسند إليك</value></data>
+  <data name="N.RequestAssigned.Body" xml:space="preserve"><value>{1}: {2} الأولوية {3}، الاستحقاق {4}.</value></data>
+  <data name="N.MovementApprovalRequested.Title" xml:space="preserve"><value>{0} بانتظار الموافقة</value></data>
+  <data name="N.MovementApprovalRequested.Body" xml:space="preserve"><value>{1} للعامل {2} ({3})، من {4} إلى {5}، بطلب من {6}.</value></data>
+  <data name="N.MovementApprovalRequested.OverContract.Title" xml:space="preserve"><value>{0} بانتظار الموافقة</value></data>
+  <data name="N.MovementApprovalRequested.OverContract.Body" xml:space="preserve"><value>{1} للعامل {2} ({3})، من {4} إلى {5}، بطلب من {6}. جهة العمل تجاوزت عدد الأسرّة المتعاقد عليها.</value></data>
+  <data name="N.BulkApprovalRequested.Title" xml:space="preserve"><value>{0} حركات {1} بانتظار الموافقة</value></data>
+  <data name="N.BulkApprovalRequested.Title.One" xml:space="preserve"><value>حركة {1} واحدة بانتظار الموافقة</value></data>
+  <data name="N.BulkApprovalRequested.Body" xml:space="preserve"><value>مجموعة من {0} حركات {1} تبدأ بـ {2} بطلب من {3}.</value></data>
+  <data name="N.BulkApprovalRequested.Body.One" xml:space="preserve"><value>حركة {1} ({2}) بطلب من {3}.</value></data>
+  <data name="N.MovementDecided.Title" xml:space="preserve"><value>{0} {1}</value></data>
+  <data name="N.MovementDecided.Body" xml:space="preserve"><value>{2} للعامل {3}، من {4} إلى {5}، {1} بواسطة {6}.</value></data>
+  <data name="N.MovementDecided.Note.Title" xml:space="preserve"><value>{0} {1}</value></data>
+  <data name="N.MovementDecided.Note.Body" xml:space="preserve"><value>{2} للعامل {3}، من {4} إلى {5}، {1} بواسطة {6}. ملاحظة: {7}</value></data>
+  <data name="N.ReservationExpired.Title" xml:space="preserve"><value>انتهى الحجز {0}</value></data>
+  <data name="N.ReservationExpired.Body" xml:space="preserve"><value>أُفرج عن السرير المحجوز للعامل {1} في {2}؛ لم يسجل العامل دخوله قبل {3}.</value></data>
+  <data name="N.ReservationExpiring.Title" xml:space="preserve"><value>الحجز {0} ينتهي قريباً</value></data>
+  <data name="N.ReservationExpiring.Body" xml:space="preserve"><value>يُفرج عن السرير المحجوز للعامل {1} في {2} عند {3} ما لم يسجل العامل دخوله.</value></data>
+  <data name="N.RequestOverdue.Title" xml:space="preserve"><value>{0} متأخر</value></data>
+  <data name="N.RequestOverdue.Body" xml:space="preserve"><value>{1}: {2} الاستحقاق {3}، ما يزال {4}.</value></data>
+  <data name="N.PreventiveVisitOverdue.Title" xml:space="preserve"><value>زيارة وقائية متأخرة: {0}</value></data>
+  <data name="N.PreventiveVisitOverdue.Body" xml:space="preserve"><value>{1}: الزيارة المستحقة في {2} لم تُنجز.</value></data>
+  <data name="N.ContractExpiring.Title" xml:space="preserve"><value>العقد {1} ينتهي خلال {0} أيام</value></data>
+  <data name="N.ContractExpiring.Title.One" xml:space="preserve"><value>العقد {1} ينتهي خلال يوم واحد</value></data>
+  <data name="N.ContractExpiring.Body" xml:space="preserve"><value>{2}: {3} أسرّة متعاقد عليها حتى {4}. جدّد العقد أو خطط لتسجيل الخروج.</value></data>
+  <data name="N.ContractExpired.Title" xml:space="preserve"><value>انتهى العقد {0}</value></data>
+  <data name="N.ContractExpired.Body" xml:space="preserve"><value>{1}: انتهى العقد في {2}؛ لم يعد للعمال المقيمين سرير متعاقد عليه.</value></data>
+  <data name="N.IdentityExpiring.Title" xml:space="preserve"><value>هوية {1} تنتهي خلال {0} أيام</value></data>
+  <data name="N.IdentityExpiring.Title.One" xml:space="preserve"><value>هوية {1} تنتهي خلال يوم واحد</value></data>
+  <data name="N.IdentityExpiring.Body" xml:space="preserve"><value>{1} ({2}، {3}): الهوية الوطنية / الإقامة سارية حتى {4}. جدّدها أو خطط لتسجيل الخروج.</value></data>
+  <data name="N.IdentityExpired.Title" xml:space="preserve"><value>انتهت هوية {1}</value></data>
+  <data name="N.IdentityExpired.Body" xml:space="preserve"><value>{1} ({2}، {3}): انتهت الهوية الوطنية / الإقامة في {4}. جدّدها أو خطط لتسجيل الخروج.</value></data>
+  <data name="E.Created" xml:space="preserve"><value>أُنشئ الطلب</value></data>
+  <data name="E.ReportedViaQr" xml:space="preserve"><value>أُبلغ عنه عبر رمز QR للغرفة</value></data>
+  <data name="E.RaisedFromInventory" xml:space="preserve"><value>نشأ من جرد الغرفة {0} بتاريخ {1} ({2})</value></data>
+  <data name="E.RaisedFromPreventive" xml:space="preserve"><value>نشأ من زيارة وقائية: {0}</value></data>
+  <data name="E.Assigned" xml:space="preserve"><value>أُسند إلى {0}</value></data>
+  <data name="E.StatusChanged" xml:space="preserve"><value>تغيّرت الحالة إلى {0}</value></data>
+  <data name="E.BedUnderMaintenance" xml:space="preserve"><value>السرير {0} أصبح تحت الصيانة</value></data>
+  <data name="E.BedBackTo" xml:space="preserve"><value>السرير {0} عاد إلى {1}</value></data>
+  <data name="E.AssetUnderMaintenance" xml:space="preserve"><value>الأصل {0} أصبح تحت الصيانة</value></data>
+  <data name="E.AssetBackInService" xml:space="preserve"><value>الأصل {0} عاد إلى الخدمة</value></data>
+  <data name="AccommodationSetup" xml:space="preserve"><value>إعداد السكن</value></data>
+  <data name="ActiveWorkers" xml:space="preserve"><value>العمال النشطون</value></data>
+  <data name="ArabicName" xml:space="preserve"><value>الاسم بالعربية</value></data>
+  <data name="AssetManufacturers" xml:space="preserve"><value>الشركات المصنّعة للأصول</value></data>
+  <data name="AssetModels" xml:space="preserve"><value>موديلات الأصول</value></data>
+  <data name="AssetSetup" xml:space="preserve"><value>إعداد الأصول</value></data>
+  <data name="BuiltIn" xml:space="preserve"><value>أساسي</value></data>
+  <data name="CodeFixed" xml:space="preserve"><value>لا يمكن تغيير الرمز؛ أعد تسمية العنصر بدلاً من ذلك</value></data>
+  <data name="CodeHint.Text" xml:space="preserve"><value>يُخزَّن على السجلات ويُستخدم في ملفات الاستيراد؛ لا يمكن تغييره لاحقًا</value></data>
+  <data name="CodeHint.Word" xml:space="preserve"><value>كلمة واحدة من حروف وأرقام فقط (مثل PestControl)؛ يُخزَّن على السجلات ويُستخدم في ملفات الاستيراد ولا يمكن تغييره لاحقًا</value></data>
+  <data name="DeleteItemConfirm" xml:space="preserve"><value>حذف {0} ({1})؟ لا شيء يستخدمه؛ لا يمكن التراجع عن ذلك.</value></data>
+  <data name="EditItem" xml:space="preserve"><value>تعديل العنصر</value></data>
+  <data name="InUse" xml:space="preserve"><value>مستخدم</value></data>
+  <data name="ItemDeleted" xml:space="preserve"><value>تم حذف العنصر</value></data>
+  <data name="ItemSaved" xml:space="preserve"><value>تم حفظ العنصر</value></data>
+  <data name="MaintenanceCategories" xml:space="preserve"><value>فئات طلبات الصيانة</value></data>
+  <data name="MaintenanceSetup" xml:space="preserve"><value>إعداد الصيانة</value></data>
+  <data name="Nationalities" xml:space="preserve"><value>الجنسيات</value></data>
+  <data name="NewItem" xml:space="preserve"><value>عنصر جديد</value></data>
+  <data name="NoEmployers" xml:space="preserve"><value>لا يوجد أصحاب عمل بعد</value></data>
+  <data name="NoItems" xml:space="preserve"><value>لا توجد عناصر</value></data>
+  <data name="NoItemsHint" xml:space="preserve"><value>أضف العنصر الأول بالزر أعلاه</value></data>
+  <data name="PageNotFound" xml:space="preserve"><value>شاشة الإعداد هذه غير موجودة</value></data>
+  <data name="RetiredHint" xml:space="preserve"><value>العنصر الموقوف يختفي من القوائم؛ والسجلات التي تستخدمه تحتفظ به</value></data>
+  <data name="RoomTypes" xml:space="preserve"><value>أنواع الغرف</value></data>
+  <data name="Setup" xml:space="preserve"><value>الإعداد</value></data>
+  <data name="SetupHint.AssetManufacturer" xml:space="preserve"><value>الشركات المصنّعة للمعدات في سجل الأصول</value></data>
+  <data name="SetupHint.AssetModel" xml:space="preserve"><value>موديلات كل شركة مصنّعة؛ يختار الأصل الشركة أولاً ثم أحد موديلاتها</value></data>
+  <data name="SetupHint.Employers" xml:space="preserve"><value>الشركات المتعاقدة التي يسكن عمالها في المجمع؛ تُدار عقودها من شاشة العقود</value></data>
+  <data name="SetupHint.MaintenanceCategory" xml:space="preserve"><value>فئات الطلبات التصحيحية وخطط الصيانة الوقائية ونموذج QR العام؛ الكهرباء والسباكة تبدأ بأولوية عالية من نموذج QR</value></data>
+  <data name="SetupHint.Nationality" xml:space="preserve"><value>الجنسيات التي يمكن إسنادها للعامل؛ يقبل استيراد العمال هذه الرموز أو الأسماء</value></data>
+  <data name="SetupHint.RoomType" xml:space="preserve"><value>الأنواع التي يمكن أن تكون عليها الغرفة؛ غرف المشرفين والعزل تُقيَّم بشكل مختلف عند التوصية بالأسرّة</value></data>
+  <data name="SetupHint.WorkerCategory" xml:space="preserve"><value>فئات لتجميع العمال والتوصية بالأسرّة؛ فئة مشرف توافق غرف المشرفين</value></data>
+  <data name="SetupSubtitle" xml:space="preserve"><value>القوائم المرجعية التي تختار منها الشاشات الأخرى: من هم العمال، وما هي الغرف، وما الذي تتم صيانته</value></data>
+  <data name="ShowRetired" xml:space="preserve"><value>إظهار الموقوفة</value></data>
+  <data name="SortOrder" xml:space="preserve"><value>ترتيب العرض</value></data>
+  <data name="SortOrderHint" xml:space="preserve"><value>تُعرض القوائم من الرقم الأصغر إلى الأكبر</value></data>
+  <data name="WorkerCategories" xml:space="preserve"><value>فئات العمال</value></data>
+  <data name="WorkersSetup" xml:space="preserve"><value>إعداد العمال</value></data>
+  <data name="Arabic" xml:space="preserve"><value>العربية</value></data>
+  <data name="Customized" xml:space="preserve"><value>معدَّل</value></data>
+  <data name="EditText" xml:space="preserve"><value>تعديل النص</value></data>
+  <data name="English" xml:space="preserve"><value>الإنجليزية</value></data>
+  <data name="Entity.LocalizationResource" xml:space="preserve"><value>نص ترجمة</value></data>
+  <data name="KeyHint" xml:space="preserve"><value>المفتاح هو ما يطلبه التطبيق؛ وهو نفسه حيثما كان للنص المعنى ذاته ولا يمكن تغييره</value></data>
+  <data name="Localization" xml:space="preserve"><value>الترجمة</value></data>
+  <data name="LocalizationNote" xml:space="preserve"><value>يظهر التغيير في تطبيق المكتب فورًا ويصل إلى الخوادم الأخرى وتطبيق الميدان خلال دقيقة. يُستخدم النص الإنجليزي ما دام النص العربي فارغًا.</value></data>
+  <data name="MissingArabic" xml:space="preserve"><value>بدون ترجمة عربية</value></data>
+  <data name="Next" xml:space="preserve"><value>التالي</value></data>
+  <data name="NoResults" xml:space="preserve"><value>لا توجد نتائج</value></data>
+  <data name="PlaceholderHint" xml:space="preserve"><value>أبقِ العناصر النائبة {0}؛ يملؤها التطبيق.</value></data>
+  <data name="Previous" xml:space="preserve"><value>السابق</value></data>
+  <data name="ResetTextConfirm" xml:space="preserve"><value>إعادة {0} إلى النص الذي صدر مع التطبيق؟</value></data>
+  <data name="ResetToDefault" xml:space="preserve"><value>إعادة النص الأصلي</value></data>
+  <data name="SearchKeyOrText" xml:space="preserve"><value>المفتاح أو النص الإنجليزي أو العربي</value></data>
+  <data name="SetupHint.Localization" xml:space="preserve"><value>كل تسمية وزر ورسالة ونص إشعار في التطبيقات بالإنجليزية والعربية؛ عدّل النص مرة واحدة فيتغير في كل مكان يُستخدم فيه</value></data>
+  <data name="ShippedText" xml:space="preserve"><value>النص الأصلي</value></data>
+  <data name="ShowingRange" xml:space="preserve"><value>عرض {0}–{1} من {2}</value></data>
+  <data name="SystemSetup" xml:space="preserve"><value>إعداد النظام</value></data>
+  <data name="TextReset" xml:space="preserve"><value>تمت إعادة النص الأصلي</value></data>
+  <data name="TextSaved" xml:space="preserve"><value>تم حفظ النص</value></data>
+  <data name="Validation.Email" xml:space="preserve"><value>أدخل بريدًا إلكترونيًا صحيحًا</value></data>
+  <data name="Validation.MaxLength" xml:space="preserve"><value>النص طويل جدًا</value></data>
+  <data name="Validation.PasswordLength" xml:space="preserve"><value>كلمة المرور يجب أن تكون 8 أحرف على الأقل</value></data>
+  <data name="Validation.PasswordsDiffer" xml:space="preserve"><value>كلمتا المرور غير متطابقتين</value></data>
+  <data name="Validation.Range" xml:space="preserve"><value>القيمة خارج النطاق المسموح</value></data>
+  <data name="Validation.Required" xml:space="preserve"><value>هذا الحقل مطلوب</value></data>
   <data name="Address" xml:space="preserve"><value>العنوان</value></data>
   <data name="AddressLine" xml:space="preserve"><value>العنوان (كما يظهر في خرائط Google)</value></data>
   <data name="AddressCardHint" xml:space="preserve"><value>اختر مكانًا من البحث أو انقر على الخريطة أو اسحب الدبوس؛ يُحفظ العنوان والإحداثيات مع السجل. يُكتب العنوان المختصر على حدة.</value></data>

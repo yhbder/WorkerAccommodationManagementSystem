@@ -1,9 +1,13 @@
 @page "/maintenance/{Id:guid}"
 @attribute [Authorize(Policy = "Maintenance.View")]
+@implements IDisposable
 @inject AccommodationApiClient Api
+@inject MaintenanceStore Store
 @inject SyncQueue Sync
 @inject ToastService Toasts
 @inject IConnectivity Net
+@inject ApiReachability Reach
+@inject LookupStore Lookups
 @inject IStringLocalizer<SharedResource> L
 
 <AppBar Title="@(_req is null ? L["Request"] : _req.Number)" Subtitle="@(_req is null ? null : $"{_req.BuildingCode}{(_req.RoomNumber is null ? "" : $" / {_req.RoomNumber}")}")" ShowBack="true" BackHref="/maintenance">
@@ -23,30 +27,40 @@
 }
 else if (_req is null)
 {
-    <EmptyState Icon="bi-cloud-slash" Title="@L["LoadFailed"]" Text="@(Net.NetworkAccess != NetworkAccess.Internet ? L["OfflineListHint"] : null)">
+    <EmptyState Icon="bi-cloud-slash" Title="@L["LoadFailed"]" Text="@(Offline ? L["OfflineListHint"] : L["LoadFailedHint"])">
         <button type="button" class="btn btn-primary" @onclick="LoadAsync">@L["Retry"]</button>
     </EmptyState>
 }
 else
 {
     <div class="page-pad">
+        @if (_fromCache && _cachedAtUtc is { } at)
+        {
+            <div class="small text-body-secondary mb-2"><i class="bi bi-clock-history me-1" aria-hidden="true"></i>@L["CachedDataFrom", TimeText.Ago(at, L)]</div>
+        }
+
         <div class="d-flex align-items-center gap-2 mb-3 flex-wrap">
             <StatusChip Maintenance="_req.Status" />
+            @if (_pendingSync)
+            {
+                @* A status change queued on the device (dry-run defect D-023): shown until the queue has sent it. *@
+                <span class="chip" style="--chip: var(--bs-warning)" title="@L["PendingSyncHint"]"><i class="bi bi-cloud-arrow-up"></i> @L["PendingSync"]</span>
+            }
             <span class="chip @StatusCss.For(_req.Priority)" style="--chip: currentColor">@L[$"MaintenancePriority.{_req.Priority}"]</span>
             @if (_req.IsOverdue) { <span class="chip" style="--chip: var(--bs-danger)"><i class="bi bi-exclamation-triangle"></i> @L["Overdue"]</span> }
             @if (_req.AffectsBedAvailability) { <span class="chip status-maintenance"><i class="bi bi-tools"></i> @L["AffectsBedAvailability"]</span> }
         </div>
 
-        <p class="fs-5 mb-3">@_req.Description</p>
+        <p class="fs-5 mb-3" dir="auto">@_req.Description</p>
 
         <dl class="row small mb-3">
-            <dt class="col-5 text-body-secondary">@L["Category"]</dt><dd class="col-7"><i class="bi @StatusCss.Icon(_req.Category) me-1"></i>@L[$"MaintenanceCategory.{_req.Category}"]</dd>
-            @if (_req.AssetTag is not null) { <dt class="col-5 text-body-secondary">@L["Asset"]</dt><dd class="col-7"><span class="ltr">@_req.AssetTag</span> · @_req.AssetName</dd> }
-            <dt class="col-5 text-body-secondary">@L["Building"]</dt><dd class="col-7">@_req.BuildingName <span class="ltr text-body-secondary">(@_req.BuildingCode)</span></dd>
+            <dt class="col-5 text-body-secondary">@L["Category"]</dt><dd class="col-7"><i class="bi @StatusCss.Icon(_req.Category) me-1"></i>@Lookups.Name(LookupKind.MaintenanceCategory, _req.Category)</dd>
+            @if (_req.AssetTag is not null) { <dt class="col-5 text-body-secondary">@L["Asset"]</dt><dd class="col-7"><span dir="@Bidi.Dir(_req.AssetName)"><span class="ltr">@_req.AssetTag</span> · @_req.AssetName</span></dd> }
+            <dt class="col-5 text-body-secondary">@L["Building"]</dt><dd class="col-7"><span dir="auto">@_req.BuildingName</span> <span class="ltr text-body-secondary">(@_req.BuildingCode)</span></dd>
             @if (_req.RoomNumber is not null) { <dt class="col-5 text-body-secondary">@L["Room"]</dt><dd class="col-7 ltr">@_req.RoomNumber @(_req.BedCode is null ? "" : $"/ {_req.BedCode}")</dd> }
-            <dt class="col-5 text-body-secondary">@L["Reported"]</dt><dd class="col-7">@_req.ReportedAt.LocalDateTime.ToString("g", CultureInfo.CurrentCulture)<HijriDate Value="_req.ReportedAt.LocalDateTime" /> @if (_req.ReportedBy is not null) { <span class="text-body-secondary">· @_req.ReportedBy</span> }</dd>
+            <dt class="col-5 text-body-secondary">@L["Reported"]</dt><dd class="col-7">@_req.ReportedAt.LocalDateTime.ToString("g", CultureInfo.CurrentCulture)<HijriDate Value="_req.ReportedAt.LocalDateTime" /> @if (_req.ReportedBy is not null) { <span class="text-body-secondary" dir="auto">· @_req.ReportedBy</span> }</dd>
             @if (_req.DueAt is not null) { <dt class="col-5 text-body-secondary">@L["Due"]</dt><dd class="col-7 @(_req.IsOverdue ? "text-danger" : "")">@_req.DueAt.Value.LocalDateTime.ToString("g", CultureInfo.CurrentCulture)<HijriDate Value="_req.DueAt.Value.LocalDateTime" /></dd> }
-            <dt class="col-5 text-body-secondary">@L["Technician"]</dt><dd class="col-7">@(_req.TechnicianName ?? L["Unassigned"])</dd>
+            <dt class="col-5 text-body-secondary">@L["Technician"]</dt><dd class="col-7" dir="auto">@(_req.TechnicianName ?? L["Unassigned"])</dd>
             @if (_req.Cost is not null) { <dt class="col-5 text-body-secondary">@L["Cost"]</dt><dd class="col-7 ltr">@_req.Cost.Value.ToString("N2", CultureInfo.CurrentCulture)</dd> }
         </dl>
 
@@ -66,8 +80,8 @@ else
             @foreach (var e in _req.Timeline.OrderByDescending(e => e.At))
             {
                 <li>
-                    <div class="small text-body-secondary">@e.At.LocalDateTime.ToString("g", CultureInfo.CurrentCulture) · @e.By</div>
-                    <div>@if (e.Status is not null) { <StatusChip Maintenance="e.Status" Small="true" /> } @e.Text</div>
+                    <div class="small text-body-secondary">@e.At.LocalDateTime.ToString("g", CultureInfo.CurrentCulture) · <span dir="auto">@e.By</span></div>
+                    <div>@if (e.Status is not null) { <StatusChip Maintenance="e.Status" Small="true" /> } <span dir="auto">@L.EventText(e)</span></div>
                 </li>
             }
         </ul>
@@ -100,7 +114,7 @@ else
     }
     <div class="mb-3">
         <label class="form-label" for="stnote">@L["Note"]</label>
-        <textarea id="stnote" class="form-control" rows="3" @bind="_statusNote"></textarea>
+        <textarea id="stnote" class="form-control" rows="3" dir="auto" @bind="_statusNote"></textarea>
     </div>
     <PhotoStrip @bind-Value="_photos" Max="3" />
     <button type="button" class="btn btn-primary btn-lg w-100 mt-3" @onclick="SaveStatusAsync" disabled="@_busy">
@@ -112,7 +126,8 @@ else
     [Parameter] public Guid Id { get; set; }
 
     private MaintenanceRequestDto? _req;
-    private bool _loading, _busy, _statusOpen;
+    private bool _loading, _busy, _statusOpen, _fromCache, _pendingSync;
+    private DateTime? _cachedAtUtc;
     private MaintenanceStatus _newStatus = MaintenanceStatus.InProgress;
     private string _technicianId = "";
     private decimal? _cost;
@@ -120,15 +135,35 @@ else
     private List<CapturedPhoto> _photos = [];
     private List<LookupDto> _technicians = [];
 
+    /// <summary>No network, or a network whose API does not answer: both mean "queue it" to the user.</summary>
+    private bool Offline => Net.NetworkAccess != NetworkAccess.Internet || Reach.Unreachable;
+
+    protected override void OnInitialized() => Sync.Changed += OnSyncChanged;
+
+    protected override Task OnInitializedAsync() => Lookups.EnsureLoadedAsync();
+
     protected override Task OnParametersSetAsync() => LoadAsync();
 
     private async Task LoadAsync()
     {
         _loading = true;
-        try { _req = await Api.GetMaintenanceAsync(Id); }
-        catch (Exception) { /* offline */ }
+        try
+        {
+            var (item, info) = await Store.GetRequestAsync(Id);
+            if (item is not null) { _req = item; _fromCache = info.FromCache; _cachedAtUtc = info.AsOfUtc; }
+            _pendingSync = await Sync.HasPendingForAsync(SyncQueue.Kinds.MaintenanceStatus, Id);
+        }
+        catch (Exception) { /* nothing live and nothing cached: the Retry state */ }
         finally { _loading = false; }
     }
+
+    /// <summary>The queue sent (or dropped) this request's change: show what the server now holds.</summary>
+    private void OnSyncChanged() => _ = InvokeAsync(async () =>
+    {
+        if (!_pendingSync || await Sync.HasPendingForAsync(SyncQueue.Kinds.MaintenanceStatus, Id)) return;
+        await LoadAsync();
+        StateHasChanged();
+    });
 
     private async Task OpenStatusSheet()
     {
@@ -150,7 +185,7 @@ else
         try
         {
             var attachmentIds = new List<Guid>();
-            if (_photos.Count > 0 && Net.NetworkAccess == NetworkAccess.Internet)
+            if (_photos.Count > 0 && !Offline)
             {
                 foreach (var p in _photos)
                 {
@@ -163,22 +198,27 @@ else
                 Toasts.Show(L["PhotosNeedConnection"], ToastKind.Warning);
             }
 
-            var request = new ChangeMaintenanceStatusRequest(_newStatus,
-                Guid.TryParse(_technicianId, out var tid) ? tid : null, _statusNote, _cost, attachmentIds.Count > 0 ? attachmentIds : null);
+            var technicianId = Guid.TryParse(_technicianId, out var tid) ? tid : (Guid?)null;
+            var request = new ChangeMaintenanceStatusRequest(_newStatus, technicianId, _statusNote, _cost, attachmentIds.Count > 0 ? attachmentIds : null);
 
             var opId = Guid.NewGuid();
-            var result = Net.NetworkAccess == NetworkAccess.Internet
-                ? await Api.ChangeMaintenanceStatusAsync(_req.Id, request, opId)
-                : ApiResult<MaintenanceRequestDto>.Offline();
+            var result = Offline ? ApiResult<MaintenanceRequestDto>.Offline() : await Api.ChangeMaintenanceStatusAsync(_req.Id, request, opId);
 
             if (result.Ok)
             {
                 _req = result.Value ?? _req;
+                _fromCache = false; _cachedAtUtc = null;
+                await Store.RememberAsync(_req);
                 Toasts.Success(L["StatusUpdated"]);
             }
             else if (result.IsTransient)
             {
                 await Sync.EnqueueAsync(SyncQueue.Kinds.MaintenanceStatus, new MaintenanceStatusOp(_req.Id, request), $"{_req.Number}: {_newStatus}");
+                // Show the change the device holds, marked as pending, instead of the status the server last reported (D-023).
+                var technicianName = technicianId is null ? _req.TechnicianName : _technicians.FirstOrDefault(t => t.Id == technicianId)?.Name ?? _req.TechnicianName;
+                _req = _req with { Status = _newStatus, TechnicianId = technicianId ?? _req.TechnicianId, TechnicianName = technicianName, Cost = _cost ?? _req.Cost };
+                _pendingSync = true;
+                await Store.RememberAsync(_req);
                 Toasts.Show(L["StatusQueued"], ToastKind.Info);
             }
             else
@@ -187,8 +227,9 @@ else
                 return;
             }
             _statusOpen = false;
-            await LoadAsync();
         }
         finally { _busy = false; }
     }
+
+    public void Dispose() => Sync.Changed -= OnSyncChanged;
 }

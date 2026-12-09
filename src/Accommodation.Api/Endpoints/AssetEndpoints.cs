@@ -6,6 +6,7 @@ using Accommodation.Contracts;
 using Accommodation.Contracts.Assets;
 using Accommodation.Contracts.Common;
 using Accommodation.Contracts.Maintenance;
+using Accommodation.Contracts.Setup;
 using Microsoft.EntityFrameworkCore;
 
 namespace Accommodation.Api.Endpoints;
@@ -82,22 +83,22 @@ public static class AssetEndpoints
         return Results.Ok(new AssetDetailDto(dto, requests.Select(r => r.ToListItem(now)).ToList()));
     }
 
-    private static async Task<IResult> CreateAsync(SaveAssetRequest request, AppDbContext db, BuildingScope scope, TimeProvider clock, CancellationToken ct)
+    private static async Task<IResult> CreateAsync(SaveAssetRequest request, AppDbContext db, BuildingScope scope, TimeProvider clock, LookupService lookups, CancellationToken ct)
     {
         var a = new Asset { Id = Guid.NewGuid() };
-        await ApplyAsync(a, request, db, scope, ct);
+        await ApplyAsync(a, request, db, scope, lookups, ct);
         db.Assets.Add(a);
         await db.SaveChangesAsync(ct);
         return Results.Created($"/api/assets/{a.Id}", await ReloadAsync(a.Id, db, scope, clock, ct));
     }
 
-    private static async Task<IResult> UpdateAsync(Guid id, SaveAssetRequest request, AppDbContext db, BuildingScope scope, TimeProvider clock, CancellationToken ct)
+    private static async Task<IResult> UpdateAsync(Guid id, SaveAssetRequest request, AppDbContext db, BuildingScope scope, TimeProvider clock, LookupService lookups, CancellationToken ct)
     {
         var a = await db.Assets.Include(x => x.Building).FirstOrDefaultAsync(x => x.Id == id, ct);
         if (a is null) return Results.Problem(title: "Asset not found", statusCode: 404);
         if (!scope.Allows(a.Building.Code)) throw ApiProblemException.Forbidden("Building outside your scope");
         var hadOpenRequests = await db.MaintenanceRequests.AnyAsync(r => r.AssetId == id && r.Status != MaintenanceStatus.Completed && r.Status != MaintenanceStatus.Cancelled, ct);
-        await ApplyAsync(a, request, db, scope, ct);
+        await ApplyAsync(a, request, db, scope, lookups, ct);
         // An open corrective request keeps the asset under maintenance whatever the form says; "disposed" and
         // "out of service" are deliberate decisions and stick.
         if (hadOpenRequests && a.Status == AssetStatus.InService) a.Status = AssetStatus.UnderMaintenance;
@@ -117,15 +118,18 @@ public static class AssetEndpoints
         return Results.NoContent();
     }
 
-    private static async Task ApplyAsync(Asset a, SaveAssetRequest r, AppDbContext db, BuildingScope scope, CancellationToken ct)
+    private static async Task ApplyAsync(Asset a, SaveAssetRequest r, AppDbContext db, BuildingScope scope, LookupService lookups, CancellationToken ct)
     {
         var tag = r.Tag?.Trim().ToUpperInvariant() ?? "";
         var name = r.Name?.Trim() ?? "";
         if (tag.Length is 0 or > 50) throw ApiProblemException.Validation(nameof(r.Tag), "Asset tag is required (at most 50 characters).");
         if (name.Length is 0 or > 200) throw ApiProblemException.Validation(nameof(r.Name), "Name is required (at most 200 characters).");
         if (r.SerialNumber is { Length: > 100 }) throw ApiProblemException.Validation(nameof(r.SerialNumber), "Serial number must be at most 100 characters.");
-        if (r.Manufacturer is { Length: > 100 }) throw ApiProblemException.Validation(nameof(r.Manufacturer), "Manufacturer must be at most 100 characters.");
-        if (r.Model is { Length: > 100 }) throw ApiProblemException.Validation(nameof(r.Model), "Model must be at most 100 characters.");
+        // Make and model are codes from Setup › Asset manufacturers / Asset models; a model must belong to the make.
+        var manufacturer = await lookups.ResolveAsync(LookupKind.AssetManufacturer, r.Manufacturer, nameof(r.Manufacturer), required: false, ct);
+        if (manufacturer is null && !string.IsNullOrWhiteSpace(r.Model))
+            throw ApiProblemException.Validation(nameof(r.Manufacturer), "Choose the manufacturer before the model.");
+        var model = await lookups.ResolveAsync(LookupKind.AssetModel, r.Model, nameof(r.Model), required: false, ct, parentCode: manufacturer);
         if (r.Notes is { Length: > 2000 }) throw ApiProblemException.Validation(nameof(r.Notes), "Notes must be at most 2000 characters.");
         if (r.PurchaseCost is < 0) throw ApiProblemException.Validation(nameof(r.PurchaseCost), "Purchase cost cannot be negative.");
         if (r.PurchaseDate is { } bought && r.WarrantyEnd is { } warranty && warranty < bought)
@@ -152,8 +156,8 @@ public static class AssetEndpoints
         a.Name = name;
         a.Category = r.Category;
         a.SerialNumber = Clean(r.SerialNumber);
-        a.Manufacturer = Clean(r.Manufacturer);
-        a.Model = Clean(r.Model);
+        a.Manufacturer = manufacturer;
+        a.Model = model;
         a.PurchaseDate = r.PurchaseDate;
         a.PurchaseCost = r.PurchaseCost;
         a.WarrantyEnd = r.WarrantyEnd;

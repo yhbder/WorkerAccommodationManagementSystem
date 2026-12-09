@@ -1,4 +1,4 @@
-<?xml version="1.0" encoding="utf-8"?>
+﻿<?xml version="1.0" encoding="utf-8"?>
 <root>
   <resheader name="resmimetype"><value>text/microsoft-resx</value></resheader>
   <resheader name="version"><value>2.0</value></resheader>
@@ -74,7 +74,7 @@
   <data name="SendResetLink" xml:space="preserve"><value>Send instructions</value></data>
   <data name="ResetSent" xml:space="preserve"><value>If that account exists, we sent instructions to its email address.</value></data>
   <data name="BackToSignIn" xml:space="preserve"><value>Back to sign in</value></data>
-  <data name="EnterMfaCode" xml:space="preserve"><value>Enter the 6-digit code from your authenticator app</value></data>
+  <data name="EnterMfaCode" xml:space="preserve"><value>Enter the 6-digit code sent to your e-mail</value></data>
   <data name="Verify" xml:space="preserve"><value>Verify</value></data>
   <data name="Login.InvalidCredentials" xml:space="preserve"><value>Incorrect user or password.</value></data>
   <data name="Login.AccountSuspended" xml:space="preserve"><value>This account is suspended. Contact your administrator.</value></data>
@@ -232,7 +232,7 @@
   <data name="ScanResult" xml:space="preserve"><value>Scanned room</value></data>
   <data name="ScanAgain" xml:space="preserve"><value>Scan another code</value></data>
   <data name="NotARoomCode" xml:space="preserve"><value>That is not a room code</value></data>
-  <data name="RoomNotFound" xml:space="preserve"><value>Room not found. Download the building data or connect to the network.</value></data>
+  <data name="RoomNotFound" xml:space="preserve"><value>Room not found. Open the building once while online, or connect to the network.</value></data>
   <data name="ReportIssue" xml:space="preserve"><value>Report an issue</value></data>
   <data name="CountRoom" xml:space="preserve"><value>Count beds in this room</value></data>
 
@@ -355,4 +355,33 @@
   <data name="TestCrashProcess" xml:space="preserve"><value>Crash the app</value></data>
   <data name="TestCrashHint" xml:space="preserve"><value>Writes a crash file that is uploaded on the next start.</value></data>
   <data name="PendingCrashFiles" xml:space="preserve"><value>Pending crash files</value></data>
+  <!-- Offline strip, cached lists, queued changes (D-021 to D-023) -->
+  <data name="ServerUnreachable" xml:space="preserve"><value>Server not reachable</value></data>
+  <data name="PendingSync" xml:space="preserve"><value>Pending sync</value></data>
+  <data name="PendingSyncHint" xml:space="preserve"><value>This change is saved on the device and will be sent when the server answers.</value></data>
+  <data name="LoadFailedHint" xml:space="preserve"><value>The server did not answer and nothing is saved on this device yet.</value></data>
+
+  <!-- Typed room code (D-020) -->
+  <data name="EnterCodeInstead" xml:space="preserve"><value>Type the code instead</value></data>
+  <data name="RoomCodeOrLink" xml:space="preserve"><value>Room code or link printed under the QR code</value></data>
+  <data name="FindRoom" xml:space="preserve"><value>Find room</value></data>
+  <data name="CameraNotAvailableHere" xml:space="preserve"><value>Camera scanning is not available on Windows. Type the code printed under the QR code on the room door.</value></data>
+
+  <!-- Role names from the access token (D-024) -->
+  <data name="Role.Administrator" xml:space="preserve"><value>Administrator</value></data>
+  <data name="Role.CampManager" xml:space="preserve"><value>Camp Manager</value></data>
+  <data name="Role.InventoryClerk" xml:space="preserve"><value>Inventory Clerk</value></data>
+  <data name="Role.Technician" xml:space="preserve"><value>Technician</value></data>
+
+  <!-- Maintenance timeline entries written by the API (code + arguments, D-017/D-024) -->
+  <data name="E.Created" xml:space="preserve"><value>Request created</value></data>
+  <data name="E.ReportedViaQr" xml:space="preserve"><value>Reported through the room QR code</value></data>
+  <data name="E.RaisedFromInventory" xml:space="preserve"><value>Raised from the inventory count of room {0} on {1} ({2})</value></data>
+  <data name="E.RaisedFromPreventive" xml:space="preserve"><value>Raised from preventive visit: {0}</value></data>
+  <data name="E.Assigned" xml:space="preserve"><value>Assigned to {0}</value></data>
+  <data name="E.StatusChanged" xml:space="preserve"><value>Status changed to {0}</value></data>
+  <data name="E.BedUnderMaintenance" xml:space="preserve"><value>Bed {0} set to under maintenance</value></data>
+  <data name="E.BedBackTo" xml:space="preserve"><value>Bed {0} back to {1}</value></data>
+  <data name="E.AssetUnderMaintenance" xml:space="preserve"><value>Asset {0} set to under maintenance</value></data>
+  <data name="E.AssetBackInService" xml:space="preserve"><value>Asset {0} back in service</value></data>
 </root>

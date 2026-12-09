@@ -17,6 +17,8 @@ public static class NotificationsModel
             e.Property(x => x.EmailStatus).HasMaxLength(20);
             e.Property(x => x.EmailError).HasMaxLength(1000);
             e.Property(x => x.DedupeKey).HasMaxLength(120);
+            e.Property(x => x.Code).HasMaxLength(60);
+            e.Property(x => x.Args).HasMaxLength(2000);
             e.HasIndex(x => new { x.UserId, x.ReadAt, x.CreatedAt });
             e.HasIndex(x => new { x.UserId, x.DedupeKey }).IsUnique().HasFilter("[DedupeKey] IS NOT NULL");
             e.HasIndex(x => new { x.EmailStatus, x.NextEmailAttemptAt });

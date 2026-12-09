@@ -44,7 +44,7 @@ else
         <div class="mb-3">
             <label class="form-label" for="r-cat">@L["Category"]</label>
             <InputSelect id="r-cat" class="form-select form-select-lg" @bind-Value="Model.Category">
-                @foreach (var c in Enum.GetValues<MaintenanceCategory>()) { <option value="@c">@L[$"MaintenanceCategory.{c}"]</option> }
+                @foreach (var c in _categories) { <option value="@c.Code">@LookupCatalog.NameOf(c)</option> }
             </InputSelect>
         </div>
         <div class="mb-3">
@@ -124,6 +124,7 @@ else
     {
         _room = null; _notFound = false; _loadError = null;
         var r = await Api.GetPublicRoomAsync(Token);
+        if (_categories.Count == 0) _categories = await Api.GetPublicMaintenanceCategoriesAsync();
         if (r.Ok) _room = r.Value;
         else if (r.IsNotFound) _notFound = true;
         else _loadError = r;
@@ -165,11 +166,13 @@ else
         Model = new IssueModel();
     }
 
+    private List<LookupItemDto> _categories = [];
+
     private sealed record PublicPhotoModel(string Name, string ContentType, string Base64);
 
     public sealed class IssueModel
     {
-        public MaintenanceCategory Category { get; set; } = MaintenanceCategory.Other;
+        public string Category { get; set; } = MaintenanceCategory.Other;
 
         [Required(ErrorMessageResourceType = typeof(ValidationText), ErrorMessageResourceName = nameof(ValidationText.Required))]
         [MinLength(5, ErrorMessageResourceType = typeof(ValidationText), ErrorMessageResourceName = nameof(ValidationText.Required))]

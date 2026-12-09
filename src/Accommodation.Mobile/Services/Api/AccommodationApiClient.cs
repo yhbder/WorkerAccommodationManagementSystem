@@ -5,6 +5,7 @@ using Accommodation.Contracts.Diagnostics;
 using Accommodation.Contracts.Inventory;
 using Accommodation.Contracts.Maintenance;
 using Accommodation.Contracts.Reports;
+using Accommodation.Contracts.Setup;
 
 namespace Accommodation.Mobile.Services.Api;
 
@@ -58,6 +59,22 @@ public sealed class AccommodationApiClient(HttpClient http, ApiEnvironmentServic
 
     public async Task<List<LookupDto>> GetTechniciansAsync(CancellationToken ct = default) =>
         await http.GetFromJsonAsync<List<LookupDto>>("api/maintenance/technicians", ApiJson.Options, ct) ?? [];
+
+    // ---- Setup lookups (office-managed reference lists) ----------------------------
+    /// <summary>Every list in one call, retired items included, so a code already on an old row still gets its name.</summary>
+    public async Task<List<LookupItemDto>> GetLookupsAsync(CancellationToken ct = default) =>
+        await http.GetFromJsonAsync<List<LookupItemDto>>("api/setup/lookups", ApiJson.Options, ct) ?? [];
+
+    /// <summary>The editable texts; null when the server still has <paramref name="version"/> (304) so the caller keeps its copy.</summary>
+    public async Task<LocalizationBundleDto?> GetLocalizationAsync(string? version, CancellationToken ct = default)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Get, "api/localization");
+        if (version is not null) request.Headers.TryAddWithoutValidation("If-None-Match", $"\"{version}\"");
+        using var resp = await http.SendAsync(request, ct);
+        if (resp.StatusCode == System.Net.HttpStatusCode.NotModified) return null;
+        resp.EnsureSuccessStatusCode();
+        return await resp.Content.ReadFromJsonAsync<LocalizationBundleDto>(ApiJson.Options, ct);
+    }
 
     // ---- Preventive maintenance ---------------------------------------------------
     private const string Preventive = "api/maintenance/preventive";

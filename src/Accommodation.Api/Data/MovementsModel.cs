@@ -11,6 +11,7 @@ public static class MovementsModel
         b.Entity<EmployerContract>(e =>
         {
             e.Property(x => x.Number).HasMaxLength(50);
+            e.Property(x => x.Unit).HasMaxLength(30);
             e.Property(x => x.Notes).HasMaxLength(2000);
             e.HasIndex(x => x.Number).IsUnique();
             e.HasIndex(x => new { x.EmployerId, x.EndDate });
@@ -22,6 +23,13 @@ public static class MovementsModel
             e.HasKey(x => new { x.ContractId, x.BuildingId });
             e.HasOne(x => x.Contract).WithMany(x => x.Buildings).HasForeignKey(x => x.ContractId).OnDelete(DeleteBehavior.Cascade);
             e.HasOne(x => x.Building).WithMany().HasForeignKey(x => x.BuildingId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        b.Entity<ContractRoom>(e =>
+        {
+            e.HasKey(x => new { x.ContractId, x.RoomId });
+            e.HasOne(x => x.Contract).WithMany(x => x.Rooms).HasForeignKey(x => x.ContractId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne(x => x.Room).WithMany().HasForeignKey(x => x.RoomId).OnDelete(DeleteBehavior.Restrict);
         });
 
         b.Entity<Movement>(e =>

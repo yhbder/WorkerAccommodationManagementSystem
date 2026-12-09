@@ -1,6 +1,7 @@
 @page "/inventory/estate"
 @attribute [Authorize(Policy = "Inventory.Edit")]
 @inject AccommodationApiClient Api
+@inject LookupCatalog Catalog
 @inject ToastService Toasts
 @inject AuthenticationStateProvider AuthState
 @inject IStringLocalizer<SharedResource> L
@@ -117,7 +118,7 @@ else
                                             var beds = s.Beds.Where(b => b.RoomId == room.Id).ToList();
                                             <tr>
                                                 <td class="ltr fw-semibold">@room.Number</td>
-                                                <td>@L[$"RoomType.{room.Type}"]</td>
+                                                <td>@Catalog.Name(LookupKind.RoomType, room.Type)</td>
                                                 <td class="text-end ltr">@beds.Count / @room.Capacity</td>
                                                 <td>
                                                     <div class="d-flex flex-wrap gap-1" dir="ltr">
@@ -179,7 +180,7 @@ else
                             <InputSelect id="f-floor" class="form-select" @bind-Value="Form.FloorId">@foreach (var fl in _snapshot?.Floors ?? []) { <option value="@fl.Id">@fl.Name</option> }</InputSelect></div>
                         <div class="col-md-4"><label class="form-label" for="f-code">@L["RoomNumber"]</label><InputText id="f-code" class="form-control ltr" @bind-Value="Form.Code" /><ValidationMessage For="() => Form.Code" /></div>
                         <div class="col-md-4"><label class="form-label" for="f-type">@L["Type"]</label>
-                            <InputSelect id="f-type" class="form-select" @bind-Value="Form.RoomType">@foreach (var t in Enum.GetValues<RoomType>()) { <option value="@t">@L[$"RoomType.{t}"]</option> }</InputSelect></div>
+                            <InputSelect id="f-type" class="form-select" @bind-Value="Form.RoomType">@foreach (var t in Catalog.Items(LookupKind.RoomType, keep: _room?.Type)) { <option value="@t.Code">@LookupCatalog.NameOf(t)</option> }</InputSelect></div>
                         <div class="col-md-4"><label class="form-label" for="f-cap">@L["Capacity"]</label><InputNumber id="f-cap" class="form-control ltr" @bind-Value="Form.Capacity" min="1" max="50" /><ValidationMessage For="() => Form.Capacity" /></div>
                         break;
                     case Kind.Bed:
@@ -239,6 +240,8 @@ else
 
     protected override async Task OnInitializedAsync()
     {
+        await Catalog.EnsureLoadedAsync();
+
         var user = (await AuthState.GetAuthenticationStateAsync()).User;
         _allBuildings = user.HasAllBuildings();
         _canDelete = user.Can(Features.Inventory, PermissionAction.Delete);
@@ -444,7 +447,7 @@ else
         /// <summary>Building only: where it is (AddressCard).</summary>
         public AddressModel Address { get; set; } = new();
         public int Number { get; set; }
-        public RoomType RoomType { get; set; } = RoomType.Standard;
+        public string RoomType { get; set; } = Accommodation.Contracts.RoomType.Standard;
         [Range(1, 50)] public int Capacity { get; set; } = 4;
         public BedStatus BedStatus { get; set; } = BedStatus.Available;
         public string BulkScope { get; set; } = "building";

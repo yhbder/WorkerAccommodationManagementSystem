@@ -139,4 +139,32 @@ public sealed class MaintenanceTests(ApiFactory factory)
         using var change = await sami.PostAsync($"api/maintenance/{b2Request.Id}/status", new ChangeMaintenanceStatusRequest(MaintenanceStatus.OnHold, null, null, null, null));
         Assert.Equal(HttpStatusCode.Forbidden, change.StatusCode);
     }
+
+    [Fact]
+    public async Task Timeline_entries_carry_the_code_and_arguments_the_office_app_localises()
+    {
+        var faisal = await factory.AsAsync(TestUsers.Faisal);
+        var b1 = await faisal.BuildingAsync("B1");
+        var created = await (await faisal.PostAsync("api/maintenance",
+            new CreateMaintenanceRequest(b1.Id, null, null, MaintenanceCategory.Electrical, MaintenancePriority.Normal, "Corridor light flickering (timeline code test).", false, null), Guid.NewGuid().ToString()))
+            .ReadAsync<MaintenanceRequestDto>();
+        var opened = Assert.Single(created.Timeline);
+        Assert.Equal("Created", opened.Code);
+        Assert.Equal("Request created", opened.Text);
+
+        // Without a note the status change is a coded entry; the English text stays as the fallback for e-mails and old clients.
+        var started = await (await faisal.PostAsync($"api/maintenance/{created.Id}/status",
+            new ChangeMaintenanceStatusRequest(MaintenanceStatus.InProgress, null, null, null, null), Guid.NewGuid().ToString())).ReadAsync<MaintenanceRequestDto>();
+        var change = started.Timeline.Last();
+        Assert.Equal("StatusChanged", change.Code);
+        Assert.Equal("@MaintenanceStatus.InProgress", Assert.Single(change.Args!));
+        Assert.Equal("Status changed to in progress", change.Text);
+
+        // A note is the user's own words: no code, shown as written.
+        var held = await (await faisal.PostAsync($"api/maintenance/{created.Id}/status",
+            new ChangeMaintenanceStatusRequest(MaintenanceStatus.OnHold, null, "Waiting for the spare part", null, null), Guid.NewGuid().ToString())).ReadAsync<MaintenanceRequestDto>();
+        var note = held.Timeline.Last();
+        Assert.Null(note.Code);
+        Assert.Equal("Waiting for the spare part", note.Text);
+    }
 }

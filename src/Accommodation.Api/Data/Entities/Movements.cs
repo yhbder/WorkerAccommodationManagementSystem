@@ -1,12 +1,14 @@
+using Accommodation.Contracts.Employers;
 using Accommodation.Contracts.Movements;
 using Accommodation.Contracts.Settings;
 
 namespace Accommodation.Api.Data.Entities;
 
 /// <summary>
-/// An employer's accommodation contract. The employer row keeps a cached summary (ContractedBeds, ContractStart,
-/// ContractEnd) of its contracts in force, refreshed on every contract save and daily by the scheduler, so the
-/// dashboard and the employer list keep reading one place.
+/// An employer's accommodation contract, by beds, by a number of rooms or by specific rooms (<see cref="Unit"/>).
+/// The employer row keeps a cached summary (ContractedBeds, ContractStart, ContractEnd) of its contracts in force,
+/// refreshed on every contract save and daily by the scheduler, so the dashboard and the employer list keep reading
+/// one place.
 /// </summary>
 public sealed class EmployerContract : AuditableEntity
 {
@@ -16,14 +18,34 @@ public sealed class EmployerContract : AuditableEntity
     public string Number { get; set; } = "";
     public DateOnly StartDate { get; set; }
     public DateOnly EndDate { get; set; }
+    public ContractUnit Unit { get; set; } = ContractUnit.Beds;
+    /// <summary>
+    /// Beds the contract gives, whatever its unit: typed for Beds, ContractedRooms × BedsPerRoom for Rooms, the beds
+    /// in <see cref="Rooms"/> for SpecificRooms (recomputed on save and in the daily pass). Every capacity figure sums
+    /// this column.
+    /// </summary>
     public int ContractedBeds { get; set; }
+    /// <summary>Rooms contracted: typed for Rooms, the count of <see cref="Rooms"/> for SpecificRooms, 0 for Beds.</summary>
+    public int ContractedRooms { get; set; }
+    /// <summary>Beds per room of a contract by number of rooms; null for the other units.</summary>
+    public int? BedsPerRoom { get; set; }
     /// <summary>False once terminated; expiry is derived from the dates and never stored.</summary>
     public bool IsActive { get; set; } = true;
     public string? Notes { get; set; }
     /// <summary>Buildings the contracted beds are allocated in (informational; occupancy is counted estate-wide per employer).</summary>
     public List<ContractBuilding> Buildings { get; set; } = [];
+    /// <summary>The rooms of a contract by specific rooms: the employer's alone while the contract is in force.</summary>
+    public List<ContractRoom> Rooms { get; set; } = [];
 
     public bool InForceOn(DateOnly day) => IsActive && StartDate <= day && EndDate >= day;
+}
+
+public sealed class ContractRoom
+{
+    public Guid ContractId { get; set; }
+    public EmployerContract Contract { get; set; } = null!;
+    public Guid RoomId { get; set; }
+    public Room Room { get; set; } = null!;
 }
 
 public sealed class ContractBuilding

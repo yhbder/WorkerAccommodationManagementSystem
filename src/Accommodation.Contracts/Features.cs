@@ -20,11 +20,13 @@ public static class Features
     public const string Roles = "Roles";
     public const string Settings = "Settings";
     public const string AccessControl = "AccessControl";
+    /// <summary>The reference lists under Setup (nationalities, worker categories, room types, maintenance categories, asset makes and models) and the employers screen.</summary>
+    public const string Setup = "Setup";
 
     public static readonly IReadOnlyList<string> All =
     [
         Dashboard, Inventory, Beds, Workers, Maintenance, Assets,
-        Movements, Contracts, Reports, Users, Roles, Settings, AccessControl
+        Movements, Contracts, Reports, Users, Roles, Settings, AccessControl, Setup
     ];
 
     public static string Permission(string feature, PermissionAction action) => $"{feature}.{action}";

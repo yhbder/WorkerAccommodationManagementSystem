@@ -33,9 +33,11 @@ public sealed class NotificationService(AppDbContext db, IEmailSender email, IOp
 
     /// <summary>
     /// Adds one notification per user (skipping users that already have one with the same dedupe key). Rows are
-    /// added to the context; the caller saves. Returns how many were added.
+    /// added to the context; the caller saves. Returns how many were added. <paramref name="code"/> and
+    /// <paramref name="args"/> are the localisable form of the English title and body (see <see cref="ServerText"/>).
     /// </summary>
-    public async Task<int> NotifyAsync(IEnumerable<Guid> userIds, NotificationType type, string title, string body, string? link, string? dedupeKey, CancellationToken ct)
+    public async Task<int> NotifyAsync(IEnumerable<Guid> userIds, NotificationType type, string title, string body, string? link, string? dedupeKey, CancellationToken ct,
+        string? code = null, params object?[] args)
     {
         var ids = userIds.Distinct().ToList();
         if (ids.Count == 0) return 0;
@@ -52,7 +54,7 @@ public sealed class NotificationService(AppDbContext db, IEmailSender email, IOp
             db.Notifications.Add(new Notification
             {
                 Id = Guid.NewGuid(), UserId = u.Id, Type = type, Title = Truncate(title, 200), Body = Truncate(body, 2000), Link = link,
-                CreatedAt = now, DedupeKey = dedupeKey,
+                CreatedAt = now, DedupeKey = dedupeKey, Code = code, Args = code is null ? null : Truncate(ServerText.Pack(args), 2000),
                 EmailStatus = wantsEmail ? NotificationEmailStatus.Pending : NotificationEmailStatus.NotRequested,
                 NextEmailAttemptAt = wantsEmail ? now : null
             });
@@ -75,8 +77,9 @@ public sealed class NotificationService(AppDbContext db, IEmailSender email, IOp
     {
         if (technicianId == byUserId) return Task.FromResult(0);
         return NotifyAsync([technicianId], NotificationType.RequestAssigned, $"{mr.Number} assigned to you",
-            $"{Where(mr)}: {Summary(mr.Description)} Priority {mr.Priority}, due {mr.DueAt:yyyy-MM-dd HH:mm} UTC.",
-            $"/maintenance/{mr.Id}", null, ct);
+            $"{Where(mr)}: {Summary(mr.Description)} Priority {ServerText.Words(mr.Priority)}, due {ServerText.Date(mr.DueAt)}.",
+            $"/maintenance/{mr.Id}", null, ct,
+            "RequestAssigned", mr.Number, Where(mr), Summary(mr.Description), mr.Priority, mr.DueAt);
     }
 
     public async Task<int> MovementApprovalRequestedAsync(Movement m, CancellationToken ct)
@@ -84,8 +87,10 @@ public sealed class NotificationService(AppDbContext db, IEmailSender email, IOp
         var approvers = (await UsersWithPermissionAsync(Features.Permission(Features.Movements, PermissionAction.Edit), BuildingOf(m), ct))
             .Where(id => id != m.RequestedByUserId);
         return await NotifyAsync(approvers, NotificationType.MovementApprovalRequested, $"{m.Number} awaits approval",
-            $"{m.Type} for {m.Worker.FullName} ({m.Worker.EmployeeNumber}){Route(m)}, requested by {m.RequestedByName}.{(m.OverContract ? " The employer is over its contracted beds." : "")}",
-            $"/movements/{m.Id}", $"mv-approval:{m.Id}", ct);
+            $"{TypeWords(m.Type, true)} for {m.Worker.FullName} ({m.Worker.EmployeeNumber}){Route(m)}, requested by {m.RequestedByName}.{(m.OverContract ? " The employer is over its contracted beds." : "")}",
+            $"/movements/{m.Id}", $"mv-approval:{m.Id}", ct,
+            m.OverContract ? "MovementApprovalRequested.OverContract" : "MovementApprovalRequested",
+            m.Number, m.Type, m.Worker.FullName, m.Worker.EmployeeNumber, m.FromLocation ?? "—", m.ToLocation ?? "—", m.RequestedByName);
     }
 
     /// <summary>A pending batch gets one notification per approver rather than one per movement.</summary>
@@ -93,20 +98,31 @@ public sealed class NotificationService(AppDbContext db, IEmailSender email, IOp
     {
         var approvers = (await UsersWithPermissionAsync(Features.Permission(Features.Movements, PermissionAction.Edit), BuildingOf(first), ct))
             .Where(id => id != first.RequestedByUserId);
-        return await NotifyAsync(approvers, NotificationType.MovementApprovalRequested, $"{count} {type} movements await approval",
-            $"A batch of {count} {type} movements starting with {first.Number} was requested by {first.RequestedByName}.",
-            "/movements?pending=true", $"mv-approval-batch:{batchId}", ct);
+        return await NotifyAsync(approvers, NotificationType.MovementApprovalRequested, BulkTitle(count, type), BulkBody(count, type, first.Number, first.RequestedByName),
+            "/movements?pending=true", $"mv-approval-batch:{batchId}", ct,
+            "BulkApprovalRequested", count, type, first.Number, first.RequestedByName);
     }
+
+    /// <summary>"1 check-in movement awaits approval" / "3 check-in movements await approval".</summary>
+    public static string BulkTitle(int count, MovementType type) =>
+        count == 1 ? $"1 {TypeWords(type)} movement awaits approval" : $"{count} {TypeWords(type)} movements await approval";
+
+    public static string BulkBody(int count, MovementType type, string firstNumber, string requestedBy) =>
+        count == 1 ? $"A {TypeWords(type)} movement ({firstNumber}) was requested by {requestedBy}."
+                   : $"A batch of {count} {TypeWords(type)} movements starting with {firstNumber} was requested by {requestedBy}.";
 
     public Task<int> MovementDecidedAsync(Movement m, CancellationToken ct) =>
         NotifyAsync([m.RequestedByUserId], NotificationType.MovementDecided, $"{m.Number} {Verb(m.Status)}",
-            $"{m.Type} for {m.Worker.FullName}{Route(m)} was {Verb(m.Status)} by {m.DecidedByName}.{(m.DecisionNote is null ? "" : $" Note: {m.DecisionNote}")}",
-            $"/movements/{m.Id}", $"mv-decided:{m.Id}", ct);
+            $"{TypeWords(m.Type, true)} for {m.Worker.FullName}{Route(m)} was {Verb(m.Status)} by {m.DecidedByName}.{(m.DecisionNote is null ? "" : $" Note: {m.DecisionNote}")}",
+            $"/movements/{m.Id}", $"mv-decided:{m.Id}", ct,
+            m.DecisionNote is null ? "MovementDecided" : "MovementDecided.Note",
+            m.Number, $"@MovementVerb.{VerbKey(m.Status)}", m.Type, m.Worker.FullName, m.FromLocation ?? "—", m.ToLocation ?? "—", m.DecidedByName, m.DecisionNote);
 
     public Task<int> ReservationExpiredAsync(Movement m, CancellationToken ct) =>
         NotifyAsync([m.RequestedByUserId], NotificationType.ReservationExpired, $"Reservation {m.Number} expired",
-            $"The bed held for {m.Worker.FullName} at {m.ToLocation} was released; the worker did not check in by {m.ReservedUntil:yyyy-MM-dd HH:mm} UTC.",
-            $"/movements/{m.Id}", $"mv-expired:{m.Id}", ct);
+            $"The bed held for {m.Worker.FullName} at {m.ToLocation} was released; the worker did not check in by {ServerText.Date(m.ReservedUntil ?? clock.GetUtcNow())}.",
+            $"/movements/{m.Id}", $"mv-expired:{m.Id}", ct,
+            "ReservationExpired", m.Number, m.Worker.FullName, m.ToLocation, m.ReservedUntil ?? clock.GetUtcNow());
 
     // ---- Sweeps (idempotent through dedupe keys) ---------------------------------------------------
 
@@ -134,8 +150,9 @@ public sealed class NotificationService(AppDbContext db, IEmailSender email, IOp
             var targets = mr.TechnicianId is { } tech ? [tech]
                 : await UsersWithPermissionAsync(Features.Permission(Features.Maintenance, PermissionAction.Edit), mr.Building.Code, ct);
             added += await NotifyAsync(targets, NotificationType.RequestOverdue, $"{mr.Number} is overdue",
-                $"{Where(mr)}: {Summary(mr.Description)} Due {mr.DueAt:yyyy-MM-dd HH:mm} UTC, still {mr.Status}.",
-                $"/maintenance/{mr.Id}", $"mr-overdue:{mr.Id}", ct);
+                $"{Where(mr)}: {Summary(mr.Description)} Due {ServerText.Date(mr.DueAt)}, still {ServerText.Words(mr.Status)}.",
+                $"/maintenance/{mr.Id}", $"mr-overdue:{mr.Id}", ct,
+                "RequestOverdue", mr.Number, Where(mr), Summary(mr.Description), mr.DueAt, mr.Status);
         }
         return added;
     }
@@ -151,8 +168,9 @@ public sealed class NotificationService(AppDbContext db, IEmailSender email, IOp
             var targets = o.TechnicianId is { } tech ? [tech]
                 : await UsersWithPermissionAsync(Features.Permission(Features.Maintenance, PermissionAction.Edit), o.Plan.Building.Code, ct);
             added += await NotifyAsync(targets, NotificationType.PreventiveVisitOverdue, $"Preventive visit overdue: {o.Plan.Title}",
-                $"{o.Plan.Building.Code}: the visit due {o.DueAt:yyyy-MM-dd HH:mm} UTC has not been completed.",
-                $"/maintenance/preventive/visits/{o.Id}", $"pv-overdue:{o.Id}", ct);
+                $"{o.Plan.Building.Code}: the visit due {ServerText.Date(o.DueAt)} has not been completed.",
+                $"/maintenance/preventive/visits/{o.Id}", $"pv-overdue:{o.Id}", ct,
+                "PreventiveVisitOverdue", o.Plan.Title, o.Plan.Building.Code, o.DueAt);
         }
         return added;
     }
@@ -167,8 +185,9 @@ public sealed class NotificationService(AppDbContext db, IEmailSender email, IOp
         var added = 0;
         foreach (var m in expiring)
             added += await NotifyAsync([m.RequestedByUserId], NotificationType.ReservationExpiring, $"Reservation {m.Number} expires soon",
-                $"The bed held for {m.Worker.FullName} at {m.ToLocation} is released at {m.ReservedUntil:yyyy-MM-dd HH:mm} UTC unless the worker checks in.",
-                $"/movements/{m.Id}", $"mv-expiring:{m.Id}", ct);
+                $"The bed held for {m.Worker.FullName} at {m.ToLocation} is released at {ServerText.Date(m.ReservedUntil!.Value)} unless the worker checks in.",
+                $"/movements/{m.Id}", $"mv-expiring:{m.Id}", ct,
+                "ReservationExpiring", m.Number, m.Worker.FullName, m.ToLocation, m.ReservedUntil!.Value);
         return added;
     }
 
@@ -189,11 +208,13 @@ public sealed class NotificationService(AppDbContext db, IEmailSender email, IOp
             if (daysLeft >= 0)
                 added += await NotifyAsync(viewers, NotificationType.ContractExpiring, $"Contract {c.Number} ends in {daysLeft} day{(daysLeft == 1 ? "" : "s")}",
                     $"{c.Employer.Name}: {c.ContractedBeds} contracted beds until {c.EndDate:yyyy-MM-dd}. Renew it or plan the check-outs.",
-                    "/contracts", $"ct-expiring:{c.Id}:{c.EndDate:yyyyMMdd}", ct);
+                    "/contracts", $"ct-expiring:{c.Id}:{c.EndDate:yyyyMMdd}", ct,
+                    "ContractExpiring", daysLeft, c.Number, c.Employer.Name, c.ContractedBeds, c.EndDate);
             else
                 added += await NotifyAsync(viewers, NotificationType.ContractExpired, $"Contract {c.Number} has expired",
                     $"{c.Employer.Name}: the contract ended on {c.EndDate:yyyy-MM-dd}; housed workers no longer have a contracted bed.",
-                    "/contracts", $"ct-expired:{c.Id}:{c.EndDate:yyyyMMdd}", ct);
+                    "/contracts", $"ct-expired:{c.Id}:{c.EndDate:yyyyMMdd}", ct,
+                    "ContractExpired", c.Number, c.Employer.Name, c.EndDate);
         }
         return added;
     }
@@ -224,7 +245,8 @@ public sealed class NotificationService(AppDbContext db, IEmailSender email, IOp
             var title = daysLeft >= 0 ? $"ID of {w.FullName} expires in {daysLeft} day{(daysLeft == 1 ? "" : "s")}" : $"ID of {w.FullName} expired";
             added += await NotifyAsync(targets, NotificationType.IdentityExpiring, title,
                 $"{w.FullName} ({w.EmployeeNumber}, {w.Employer}): national ID / Iqama valid until {w.Expiry:yyyy-MM-dd}. Renew it or plan the check-out.",
-                $"/workers?search={Uri.EscapeDataString(w.EmployeeNumber)}", $"id-expiry:{w.Id}:{w.Expiry:yyyyMMdd}", ct);
+                $"/workers?search={Uri.EscapeDataString(w.EmployeeNumber)}", $"id-expiry:{w.Id}:{w.Expiry:yyyyMMdd}", ct,
+                daysLeft >= 0 ? "IdentityExpiring" : "IdentityExpired", Math.Max(daysLeft, 0), w.FullName, w.EmployeeNumber, w.Employer, w.Expiry);
         }
         return added;
     }
@@ -285,14 +307,27 @@ public sealed class NotificationService(AppDbContext db, IEmailSender email, IOp
         (var from, null) => $" from {from}",
         var (from, to) => $" from {from} to {to}"
     };
-    private static string Verb(MovementStatus s) => s switch
+    private static string Verb(MovementStatus s) => VerbKey(s).ToLowerInvariant();
+    /// <summary>Resource key suffix (MovementVerb.*) of the decision a status expresses; Executed is a decision that was approved and carried out.</summary>
+    private static string VerbKey(MovementStatus s) => s switch
     {
-        MovementStatus.Approved => "approved",
-        MovementStatus.Executed => "approved",
-        MovementStatus.Rejected => "rejected",
-        MovementStatus.Cancelled => "cancelled",
-        _ => s.ToString().ToLowerInvariant()
+        MovementStatus.Approved or MovementStatus.Executed => "Approved",
+        MovementStatus.Rejected => "Rejected",
+        MovementStatus.Cancelled => "Cancelled",
+        _ => s.ToString()
     };
+    /// <summary>"check-in", "move-out", ... (capitalised when it starts a sentence).</summary>
+    private static string TypeWords(MovementType t, bool capital = false)
+    {
+        var s = t switch
+        {
+            MovementType.CheckIn => "check-in",
+            MovementType.CheckOut => "check-out",
+            MovementType.MoveOut => "move-out",
+            _ => t.ToString().ToLowerInvariant()
+        };
+        return capital ? char.ToUpperInvariant(s[0]) + s[1..] : s;
+    }
 }
 
 /// <summary>

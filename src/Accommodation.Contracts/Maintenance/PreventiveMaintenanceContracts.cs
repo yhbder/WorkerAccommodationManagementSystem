@@ -32,7 +32,7 @@ public sealed record PreventivePlanDto(
     Guid Id,
     string Title,
     string? Description,
-    MaintenanceCategory Category,
+    string Category,
     Guid BuildingId,
     string BuildingCode,
     string BuildingName,
@@ -55,7 +55,7 @@ public sealed record PreventivePlanDto(
 public sealed record SavePreventivePlanRequest(
     string Title,
     string? Description,
-    MaintenanceCategory Category,
+    string Category,
     Guid BuildingId,
     Guid? RoomId,
     string? AssetTag,
@@ -71,7 +71,7 @@ public sealed record PreventiveOccurrenceDto(
     Guid PlanId,
     string PlanTitle,
     string? PlanDescription,
-    MaintenanceCategory Category,
+    string Category,
     PreventiveFrequency Frequency,
     int Interval,
     Guid BuildingId,
@@ -102,7 +102,7 @@ public sealed record PreventiveOccurrenceListItemDto(
     string BuildingCode,
     string? RoomNumber,
     string? AssetTag,
-    MaintenanceCategory Category,
+    string Category,
     DateTimeOffset DueAt,
     PreventiveOccurrenceStatus Status,
     bool IsOverdue,
@@ -161,7 +161,7 @@ public sealed class PreventiveOccurrenceFilter
 public sealed class PreventivePlanFilter
 {
     public string? BuildingCode { get; set; }
-    public MaintenanceCategory? Category { get; set; }
+    public string? Category { get; set; }
     public bool IncludeInactive { get; set; }
     public int Skip { get; set; }
     public int Take { get; set; } = 25;

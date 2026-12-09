@@ -2,12 +2,14 @@ using Accommodation.Api.Auth;
 using Accommodation.Api.Data;
 using Accommodation.Api.Endpoints;
 using Accommodation.Contracts.Assets;
+using Accommodation.Api.Infrastructure;
+using Accommodation.Contracts.Setup;
 using Microsoft.EntityFrameworkCore;
 
 namespace Accommodation.Api.Reports.Builders;
 
 /// <summary>The asset register with location, state, purchase and warranty data, and the repair history per asset.</summary>
-public sealed class AssetsReportBuilder(AppDbContext db, BuildingScope scope, TimeProvider clock) : IReportBuilder
+public sealed class AssetsReportBuilder(AppDbContext db, BuildingScope scope, TimeProvider clock, LookupService lookups) : IReportBuilder
 {
     public string Name => "assets";
     public string Title => "Asset register";
@@ -79,9 +81,11 @@ public sealed class AssetsReportBuilder(AppDbContext db, BuildingScope scope, Ti
                 new("Requests", ReportAlign.Right, 0.7), new("Open", ReportAlign.Right, 0.5), new("Repair cost", ReportAlign.Right, 0.9, "#,##0.00")
             ]
         };
+        var makes = await lookups.NamesAsync(LookupKind.AssetManufacturer, ct);
+        var models = await lookups.NamesAsync(LookupKind.AssetModel, ct);
         foreach (var a in dtos)
             section.Rows.Add([a.Tag, a.Name, a.Category, a.BuildingCode, a.RoomNumber, a.BedCode, a.Status, a.SerialNumber,
-                string.Join(" ", new[] { a.Manufacturer, a.Model }.Where(x => x is not null)), a.PurchaseDate, a.PurchaseCost, a.WarrantyEnd,
+                string.Join(" ", new[] { a.Manufacturer is null ? null : makes.GetValueOrDefault(a.Manufacturer, a.Manufacturer), a.Model is null ? null : models.GetValueOrDefault(a.Model, a.Model) }.Where(x => x is not null)), a.PurchaseDate, a.PurchaseCost, a.WarrantyEnd,
                 a.TotalRequests, a.OpenRequests, a.RepairCost]);
         doc.Sections.Add(section);
         return doc;

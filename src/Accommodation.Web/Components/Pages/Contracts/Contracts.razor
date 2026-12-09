@@ -101,8 +101,15 @@ else
                                 <DateText Date="c.StartDate" /> – <DateText Date="c.EndDate" />
                                 @if (c.State is ContractState.Active or ContractState.Expiring) { <div class="small @(c.State == ContractState.Expiring ? "text-warning-emphasis fw-semibold" : "text-body-secondary")">@string.Format(L["DaysToExpiry"], c.DaysToExpiry)</div> }
                             </td>
-                            <td class="text-end ltr">@c.ContractedBeds</td>
-                            <td class="small">@(c.Buildings.Count == 0 ? "—" : string.Join(", ", c.Buildings.Select(b => b.Code)))</td>
+                            <td class="text-end">
+                                <span class="ltr">@c.ContractedBeds</span>
+                                @if (c.Unit == ContractUnit.Rooms) { <div class="small text-body-secondary text-nowrap">@string.Format(L["ContractBasis.Rooms"], c.ContractedRooms, c.BedsPerRoom)</div> }
+                                else if (c.Unit == ContractUnit.SpecificRooms) { <div class="small text-body-secondary text-nowrap">@string.Format(L["ContractBasis.SpecificRooms"], c.ContractedRooms)</div> }
+                            </td>
+                            <td class="small">
+                                @if (c.Rooms.Count > 0) { <span class="ltr">@string.Join(", ", c.Rooms.Select(r => $"{r.BuildingCode}/{r.RoomNumber}"))</span> }
+                                else { @(c.Buildings.Count == 0 ? "—" : string.Join(", ", c.Buildings.Select(b => b.Code))) }
+                            </td>
                             <td class="text-nowrap small">
                                 <span class="ltr">@c.EmployerOccupiedBeds / @c.EmployerContractedBeds</span>
                                 @if (c.EmployerReservedBeds > 0) { <span class="text-body-secondary"> (+@c.EmployerReservedBeds @L["BedStatus.Reserved"])</span> }
@@ -178,6 +185,7 @@ else
     private List<EmployerDto> _employers = [];
     private List<BuildingDto> _buildings = [];
     private string _employerId = "";
+    [SupplyParameterFromQuery(Name = "employerId")] public Guid? EmployerIdFromQuery { get; set; }
     private bool _expiringOnly, _includeInactive, _canEdit, _canDelete, _workersOpen;
     private ContractDetailDto? _detail;
     private ContractEditor? _editor;
@@ -191,6 +199,7 @@ else
         _canDelete = user.Can(Features.Contracts, PermissionAction.Delete);
         _buildings = await Api.GetMyBuildingsAsync();
         _employers = await Api.GetEmployersAsync();
+        if (EmployerIdFromQuery is { } fromQuery && _employers.Any(e => e.Id == fromQuery)) _employerId = fromQuery.ToString();   // opened from Setup › Employers
         await LoadAsync();
     }
 

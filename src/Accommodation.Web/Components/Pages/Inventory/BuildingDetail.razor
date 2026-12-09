@@ -1,6 +1,7 @@
 @page "/inventory/{Id:guid}"
 @attribute [Authorize(Policy = "Inventory.View")]
 @inject AccommodationApiClient Api
+@inject LookupCatalog Catalog
 @inject IStringLocalizer<SharedResource> L
 
 @* Building -> floors -> rooms -> beds, in the five bed states. Room state is derived from its beds by the API. *@
@@ -85,7 +86,7 @@ else
                         <div class="card-body">
                             <div class="d-flex align-items-center gap-2 mb-2">
                                 <span class="fw-semibold fs-5 ltr">@room.Number</span>
-                                <span class="small text-body-secondary">@L[$"RoomType.{room.Type}"] · @s.Floors.FirstOrDefault(f => f.Id == room.FloorId)?.Name</span>
+                                <span class="small text-body-secondary">@Catalog.Name(LookupKind.RoomType, room.Type) · @s.Floors.FirstOrDefault(f => f.Id == room.FloorId)?.Name</span>
                                 <span class="ms-auto d-flex align-items-center gap-1">
                                     @if (!string.IsNullOrEmpty(room.QrToken)) { <a class="btn btn-sm btn-link p-0 text-body-secondary" href="/report/@room.QrToken" target="_blank" rel="noopener" title="@L["OpenPublicForm"]"><i class="bi bi-qr-code" aria-hidden="true"></i></a> }
                                     <StatusBadge Bed="room.Status" Small="true" />
@@ -95,10 +96,11 @@ else
                             <div class="bed-grid">
                                 @foreach (var bed in beds)
                                 {
-                                    <div class="bed-tile @StatusCss.For(bed.Status)" title="@L[$"BedStatus.{bed.Status}"]">
+                                    <div class="bed-tile @StatusCss.For(bed.Status)" title="@(bed.ReservedForName is null ? L[$"BedStatus.{bed.Status}"] : string.Format(L["ReservedFor"], bed.ReservedForName))">
                                         <div class="bed-code ltr"><i class="bi @StatusCss.Icon(bed.Status) me-1" aria-hidden="true"></i>@bed.Code</div>
-                                        <div class="bed-worker">@(bed.WorkerName ?? L[$"BedStatus.{bed.Status}"])</div>
+                                        <div class="bed-worker">@(bed.WorkerName ?? bed.ReservedForName ?? L[$"BedStatus.{bed.Status}"])</div>
                                         @if (bed.EmployerName is not null) { <div class="bed-worker">@bed.EmployerName</div> }
+                                        else if (bed.ReservedForName is not null) { <div class="bed-worker">@L["BedStatus.Reserved"]</div> }
                                     </div>
                                 }
                             </div>
@@ -120,7 +122,7 @@ else
                 <QuickGrid Items="bedRows" Pagination="_pager" Theme="bootstrap" Class="table table-hover align-middle mb-0">
                     <PropertyColumn Property="@(r => r.Floor)" Title="@L["Floor"]" Sortable="true" />
                     <PropertyColumn Property="@(r => r.Room.Number)" Title="@L["Room"]" Sortable="true" Class="ltr" />
-                    <TemplateColumn Title="@L["RoomType"]">@L[$"RoomType.{context.Room.Type}"]</TemplateColumn>
+                    <TemplateColumn Title="@L["RoomType"]">@Catalog.Name(LookupKind.RoomType, context.Room.Type)</TemplateColumn>
                     <PropertyColumn Property="@(r => r.Bed.Code)" Title="@L["Bed"]" Sortable="true" Class="ltr" />
                     <TemplateColumn Title="@L["Status"]" SortBy="GridSort<BedRow>.ByAscending(r => r.Bed.Status)"><StatusBadge Bed="context.Bed.Status" Small="true" /></TemplateColumn>
                     <PropertyColumn Property="@(r => r.Bed.WorkerName)" Title="@L["Worker"]" Sortable="true" />
@@ -142,7 +144,11 @@ else
     private string _floorId = "", _roomSearch = "", _view = "rooms";
     private readonly PaginationState _pager = new() { ItemsPerPage = 20 };
 
-    protected override Task OnParametersSetAsync() => LoadAsync();
+    protected override async Task OnParametersSetAsync()
+    {
+        await Catalog.EnsureLoadedAsync();
+        await LoadAsync();
+    }
 
     private async Task LoadAsync()
     {

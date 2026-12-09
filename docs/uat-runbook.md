@@ -33,19 +33,24 @@ Two ways to stand up the environment. Use A for the formal acceptance; B is for 
 
 **A. Staging servers (README › Deployment).**
 
-1. Publish: `pwsh ./deploy/publish.ps1` produces `artifacts/publish/api` and `artifacts/publish/web`.
-2. Copy `deploy/api.appsettings.Production.example.json` and `deploy/web.appsettings.Production.example.json` next to
-   each app as `appsettings.Production.json`; set `AllowedHosts`, `Api:BaseUrl`, `Notifications:WebBaseUrl` (the public
-   address of the web app, used in the password-reset link), the attachment folder and the key-ring path.
+1. Publish: `pwsh ./deploy/publish.ps1 -Environment Staging` produces `artifacts/publish/staging/api` and
+   `artifacts/publish/staging/web`; their `web.config` already sets `ASPNETCORE_ENVIRONMENT=Staging`, which selects the
+   shipped `appsettings.Staging.json` (README › Deployment › Two environments).
+2. Set the host-specific values as environment variables on the staging sites: `AllowedHosts`, `Api__BaseUrl` (web),
+   `Notifications__WebBaseUrl` (the public address of the web app, used in the password-reset link),
+   `Attachments__RootPath` and `DataProtection__KeysPath`. The API and the web app refuse to start, naming the
+   setting, while one of the required ones is missing.
 3. For UAT keep **`Email:Host` empty**: every e-mail (MFA code, password-reset link, notification copies, scheduled
    reports) is then written as a `.eml` file to `Email:PickupDirectory` (default `App_Data/mail` under the API's
    content root). This is the "mail pickup folder" referred to throughout. Keep `Auth:MfaAcceptAnyCode` **off** so
    T16 exercises the real one-time code. Keep `Seed:DemoData` off on staging.
-4. Start the API with `ASPNETCORE_ENVIRONMENT=Production`, `ConnectionStrings__Default` (a fresh staging database),
-   `Jwt__SigningKey`, and for the **first start only** `Seed__Enabled=true` plus `Seed__Users__0__Password` for the
-   first administrator listed under `Seed:Users` (handed over out of band, never recorded here). Check
-   `GET /health` and `GET /health/ready` answer `Healthy`, then restart with `Seed__Enabled=false`.
-5. Start the web app with `ASPNETCORE_ENVIRONMENT=Production`, `Api__BaseUrl` and `DataProtection__KeysPath`.
+4. Start the API (environment `Staging` from `web.config`; set `ASPNETCORE_ENVIRONMENT=Staging` yourself only under
+   Kestrel) with `ConnectionStrings__Default` (a fresh staging database), `Jwt__SigningKey`, `Seed__DemoData=false`
+   (the Staging file turns the demo estate on; the trial data replaces it) and `Seed__Users__0__Password` for the
+   first administrator EMP0001 (handed over out of band, never recorded here). Check `GET /health` and
+   `GET /health/ready` answer `Healthy`. `appsettings.Staging.json` already keeps `Email:Host` empty and
+   `Auth:MfaAcceptAnyCode` off.
+5. Start the web app (environment `Staging` likewise) with `Api__BaseUrl` and `DataProtection__KeysPath`.
 6. Remember the web app is Blazor Server: restarting it signs every user out (they sign in again).
 
 **B. One developer machine (README › Web API › Run and › Tests).**
@@ -70,8 +75,10 @@ Two ways to stand up the environment. Use A for the formal acceptance; B is for 
 5. The mail pickup folder is `src/Accommodation.Api/App_Data/mail`.
 
 **Mobile app.** Build with `dotnet build src/Accommodation.Mobile -t:Run -f net11.0-windows10.0.19041.0` (Windows) or
-`-f net11.0-android` (emulator; it reaches the host at `10.0.2.2`). The API address is in
-`src/Accommodation.Mobile/AppConfig.cs`; point it at the staging API for setup A.
+`-f net11.0-android` (emulator; it reaches the host at `10.0.2.2`). The API address is chosen with the server picker
+on the sign-in page (and under More › Settings › Server): Development, Staging or Production as listed in
+`src/Accommodation.Mobile/Services/Api/ApiEnvironment.cs`; pick Staging for setup A (a Release build defaults to
+Production, `-p:ApiEnvironment=Staging` makes Staging the default).
 
 ### 1.3 Loading the trial data (the five templates)
 
@@ -117,7 +124,7 @@ Source: `README.md` and technical design section 5. Permissions are `Feature.Vie
 |---|---|---|---|---|
 | EMP0001 | System Administrator | Administrator | All buildings | Everything (`*`): users, roles, settings, migration, audit log, approvals, all data; MFA at sign-in |
 | EMP0002 | Test Administrator | Administrator | All buildings | Same as EMP0001; second administrator for approvals and the self-approval check; MFA at sign-in |
-| EMP3001 | Faisal Omar | Camp Manager | All buildings | View/Edit/Export on Dashboard, Inventory, Beds, Workers (incl. **View sensitive data**), Maintenance, Assets, Movements, Contracts, Access control; Reports View/Export. No Users, Roles, Settings, no Delete |
+| EMP3001 | Faisal Omar | Camp Manager | All buildings | View/Edit/Export on Dashboard, Inventory, Beds, Workers (incl. **View sensitive data**), Maintenance, Assets, Movements, Contracts, Access control, Setup (the reference lists); Reports View/Export. No Users, Roles, Settings, no Delete |
 | EMP2001 | Noor Khalid | Inventory Clerk | B1, B2 | Inventory View/Edit/Export, Beds View/Edit, Workers View (national ID masked), Maintenance View/Edit, Reports View/Export |
 | EMP1001 | Ali Hassan | Technician | B1, B2 | Dashboard/Inventory/Beds/Assets View, Maintenance View/Edit, Reports View/Export |
 | EMP1002 | Sami Noor | Technician | B1 only | As EMP1001 but scoped to one building |
@@ -250,6 +257,22 @@ administrator EMP0002 approves.
    error names the employer's contracted beds and nothing is written (the **Exception reason** field is still offered, but a reason does not help under Block).
 9. Reset: set the policy back to **Warn**, restore the contract's **Contracted beds**, and check the extra worker out
    (`/movements` → **New movement** → **Check-out**).
+10. Contract by rooms (added 8 December 2026). As EMP0001 on `/contracts` press **New contract**: a new employer (or an
+    employer without a contract), **Contract by [العقد حسب]** = **Rooms (a number of rooms)**, **Contracted rooms** 2,
+    **Beds per room** 4 → **Save**. *Expected:* the row reads 8 contracted beds with "2 rooms × 4 beds" under it; the
+    employer's **Gap** is 8.
+11. Edit that contract: **Contract by** = **Specific rooms**, pick building `B1`, tick a room with free beds, tick a
+    second room → **Save**. *Expected:* the row shows the beds of the two rooms, "2 specific room(s)", and the
+    **Buildings** column lists them ("B1/101, B1/102"). Open **New contract** for another employer, **Specific rooms**,
+    tick one of the same rooms → **Save**. *Expected:* red alert "Room already contracted …" naming the first contract.
+12. As EMP3001, **New movement** → **Check-in** of a worker of a *different* employer into a bed of one of those rooms
+    (Building → Room → bed). *Expected:* red error "Room is contracted to another employer …"; **Recommended beds** for
+    that worker never list the room. Then a check-in of a worker of the contract's employer into the same room.
+    *Expected:* the capacity box shows "… · Contracted rooms 2" with no warning; the movement executes (approval off).
+    A check-in of a second worker of that employer into a bed in another room. *Expected:* the box adds "This bed is
+    outside the rooms contracted to …" and "The employer has no contracted bed left …", and asks for an **Exception
+    reason** (Warn) or refuses (Block).
+13. Reset: check the workers out and **Terminate** the test contracts.
 
 | Checkpoint | Pass / Fail | Notes |
 |---|---|---|
@@ -257,6 +280,9 @@ administrator EMP0002 approves.
 | 5–6 self-approval refused, second user approves, bed occupied | | |
 | 7 Block refuses the movement | | |
 | 8 bulk follows the same policy | | |
+| 10 rooms × beds per room gives the contracted beds | | |
+| 11 specific rooms listed; the same room in a second contract is refused | | |
+| 12 other employer refused in the room; own worker fine inside, exception outside | | |
 
 Pass / Fail: ________  Tester: ____________________  Date: ____________
 
@@ -609,7 +635,11 @@ reports; Camp Manager EMP3001 or Technician EMP1001 sees the request.
 7. Mobile: as EMP1001 open **Scan [مسح]** (`/scan`) → **Scan room code** → scan the same label. *Expected:* card
    "Scanned room" with room, building, floor and the buttons **Report an issue** (opens `/maintenance/new` pre-filled
    with the room) and, for Inventory.Edit users, **Count beds in this room**. Offline, the scan resolves from the
-   cached building ("Room not found. Download the building data or connect to the network." when not cached).
+   cached building ("Room not found. Open the building once while online, or connect to the network." when not cached).
+   On the Windows build (no camera) the page shows the field **Room code or link printed under the QR code** instead:
+   type the code printed under the label (e.g. `B1-202-C5857368`) or paste the label's link and press **Find room**;
+   on a phone the same field is behind **Type the code instead** for a damaged label. The camera scan itself needs an
+   Android or iOS device (D-020).
 
 | Checkpoint | Pass / Fail | Notes |
 |---|---|---|
@@ -654,7 +684,8 @@ beds**, **Operational capacity** (in the Total beds tile's hint), **Beds under m
    **Completed** with **Repair cost** and a **Note** and a photo → save.
    *Expected:* status **Completed**; the bed is **Available** again on the bed map; dashboard figures from the
    preconditions are restored. On mobile when offline the toast reads "Status change saved offline" and the change is
-   sent from **Pending sync** later.
+   sent from **Pending sync** later (open the request while still online: the request list and detail need a
+   connection, and the detail keeps showing the old status until the queued change has been sent).
 6. Cancellation path: create a second request as in step 1, then **Update status** → **Cancelled**. *Expected:* the bed
    is released immediately.
 7. Public form path: on `/report/{token}` choose a **Bed** and switch on **The bed cannot be used**. *Expected:* the
@@ -717,8 +748,9 @@ completed or skipped (and an hourly safety net keeps exactly one open visit per 
    is kept and the scheduled visit is removed."). *Expected:* toast "Plan deactivated"; the open visit is gone; history
    kept under **Include inactive**.
 9. Mobile: as EMP1001 **Maintenance** → **Preventive** list → a visit (`/maintenance/preventive/{id}`) shows the
-   checklist and **Start / Complete / Skip**; offline, the action is queued ("Saved offline. It will be sent when you
-   are back online.") and listed in **Pending sync** as "Complete preventive visit".
+   checklist and **Start / Complete** (**Skip** replaces **Start** once the visit is in progress); offline, the action
+   is queued ("Saved offline. It will be sent when you are back online.") and listed in **Pending sync** as
+   "Complete preventive visit".
 10. Report: `/reports` → **Preventive maintenance [الصيانة الوقائية]** → XLSX. *Expected:* the plan with next due and
     the visits with status, overdue flag, checklist progress and the raised request.
 
@@ -866,10 +898,15 @@ with occupied and free beds.
    [الكل مطابق]** for the rest. *Expected:* "n of n beds counted".
 4. Switch the device to flight mode. *Expected:* the banner **Offline** appears with "Changes will sync when back
    online". Add a room **Note** and press **Submit room [إرسال الغرفة]**. *Expected:* toast "Room count submitted";
-   back on the floor list the room shows the discrepancy count chip; the banner now reads "Pending: 1".
+   back on the floor list the room reads "Counted: 0 / 4" again (the observations leave the device once the count is
+   queued; the queued count is under **Pending sync**) and the banner reads "Pending: 1" ("Syncing: 1" while an
+   attempt runs). If only the API is unreachable while the network is up, the strip reads "Server not reachable ·
+   Showing saved data from n min ago" with the same "Pending: 1" count (D-021).
 5. **More** (`/more`) → **Pending sync** (`/more/sync`). *Expected:* one entry "Inventory report · &lt;summary&gt;" with
-   **Created** and **Attempts**. Restore the network and press the refresh icon (**Sync now**). *Expected:* the list
-   becomes "Everything is synced"; a retry of the same operation never creates a second count (Idempotency-Key).
+   **Created** and **Attempts** (e.g. "Inventory report · B1 / 202: 4 beds · Created just now · Attempts: 1 ·
+   Offline"). Restore the network and press the refresh icon (**Sync now**). *Expected:* the list becomes "Everything
+   is synced"; a retry of the same operation never creates a second count (Idempotency-Key: a replay answers 201 with
+   the header `Idempotent-Replayed: true` and the same report id; `GET api/inventory/reports` holds one count).
 6. Stale baseline: on a device whose cached snapshot is older than 24 hours and offline, **Submit room** shows "The
    data you are counting against is older than 24 hours. Connect to the network to refresh it before submitting."
    (Simulate by setting the device clock forward, or note as not testable today.)
@@ -884,9 +921,13 @@ with occupied and free beds.
 9. Resolve line 1 (empty bed) with **Confirm count: update the bed**, line 2 (someone in the bed) with **Raise a
    maintenance request** and a description, type a **Resolution note**, press **Resolve [معالجة]**.
    *Expected:* toast "Count resolved"; both lines show their action chip, resolver and time; **Linked requests** lists
-   the new MR; the status chip turns **Resolved**. On the bed map the first bed is now **Available** (the worker is
-   released) and the MR exists in `/maintenance`. Confirming an occupied observation requires the found worker to be
-   registered and without another bed; otherwise a red alert explains (unknown worker, worker registered elsewhere).
+   the new MR; the status chip turns **Resolved**. On the bed map the first bed is now **Available**: the worker was
+   checked out by an executed movement whose reason starts with "Inventory count of" (visible under **Movements** and in
+   the worker's profile), with a **Revoke** command under **Access control** (D-025). The MR exists in `/maintenance`.
+   Confirming an occupied observation requires the found worker to be registered and without another bed; otherwise a
+   red alert explains (unknown worker, worker registered elsewhere). When it is accepted the worker is checked in the
+   same way (movement, **Grant**); a bed reserved for someone else or under maintenance is refused as a movement
+   conflict.
 10. Leave a line on **Leave open** and resolve only the other. *Expected:* toast "1 line(s) resolved"; the count stays
     **Unresolved** with "1 open" until the last line is actioned.
 11. Report: `/reports` → **Inventory discrepancies [فروقات الجرد]** → **From/To** today, **Unresolved discrepancies
@@ -1053,6 +1094,117 @@ Pass / Fail: ________  Tester: ____________________  Date: ____________
 
 ---
 
+### T17 — Setup lists (reference data managed by the office)
+
+**Purpose.** The dropdowns for nationality, worker category, room type, maintenance category, manufacturer and model
+are lists the office maintains under **Setup [الإعداد]**; a new item is usable at once everywhere (office, public QR
+form, mobile, import); built-in items and items in use cannot be deleted; the import rejects unknown values with the
+screen to fix them under.
+
+**Role / user.** Camp Manager EMP3001 (Setup View/Edit); Administrator EMP0001 for the delete steps.
+
+**Steps.**
+
+1. As EMP3001 open **Setup** → the four cards (Workers, Accommodation, Maintenance, Asset setup) → **Maintenance request
+   categories**. *Expected:* the seven built-in categories with a **Built-in** badge and an **In use** count; the code
+   column reads `Electrical`, `Plumbing`, `HVAC` … and the name of `HVAC` is "Air conditioning".
+2. **New item** → Code `PestControl`, Name "Pest control", Arabic name "مكافحة الحشرات", Sort order 75 → **Save**.
+   *Expected:* "Item saved"; the row sits between Civil works and Cleaning. Typing a code with a space ("Pest control")
+   is refused: "Code must be one word of letters, digits, '-' or '_' starting with a letter".
+3. **Maintenance** → **New request**: the Category dropdown lists "Pest control". Open a room's public form (T09) in
+   another tab: the category select lists it too. On the mobile app, **New request** lists it after the next refresh.
+4. Create a request with the new category (office or QR form). Back in Setup the row's **In use** reads 1. As EMP0001 the
+   bin icon is disabled / refused: "1 row(s) use PestControl; retire it instead". Untick **Active** → **Save** → the
+   category leaves the New request dropdown; the request created in step 4 still shows "Pest control".
+5. **Room types** → open **Isolation** → the code field is locked; rename the Arabic name → **Save** → in the Arabic UI
+   the bed map and the room editor show the new name. The bin icon on a built-in type is refused: "Built-in item cannot
+   be deleted".
+6. **Nationalities** → **New item** Code and Name "Comorian" → **Save**. **Workers** → **New worker**: the Nationality
+   dropdown lists it. **Import workers** with a file whose Nationality column says "Martian": the row error reads
+   "Unknown nationality: 'Martian'. Add it under Setup › Nationalities first." A row saying "هندي" (the Arabic name of
+   Indian) passes and stores `Indian`.
+7. **Asset manufacturers** → **New item** "Daikin"; **Asset models** → **New item** Code `FTX-25`, Manufacturer Daikin →
+   **Save**. **Assets** → **New asset**: pick Manufacturer Daikin → the Model dropdown shows only FTX-25; switch the
+   manufacturer to Gree → the model is cleared. Deleting Daikin while FTX-25 exists is refused: "Delete or move the
+   models of Daikin first."
+8. **Employers** (Workers setup) lists the employers with contact person, contracted beds and active workers; the
+   document icon opens **Contracts** filtered on that employer; **New employer** opens the same editor as on the
+   Contracts page.
+9. Sign in as EMP1001 (Technician): no **Setup** entry in the sidebar; `/setup` by URL shows "You do not have
+   permission"; his New request dropdown still lists the active categories.
+10. **Audit log** (EMP0001): Created / Changed entries with record type **Setup list item** for steps 2, 4 and 5.
+
+**Result table.**
+
+| Step | Expected | Actual | Pass / Fail |
+|---|---|---|---|
+| 1 built-in lists seeded with counts | | | |
+| 2 new category, code rules | | | |
+| 3 visible in office, QR form, mobile | | | |
+| 4 in use → retire, not delete; rows keep it | | | |
+| 5 built-in: rename / translate, no delete | | | |
+| 6 nationality used by editor and import | | | |
+| 7 models belong to a manufacturer | | | |
+| 8 employers screen | | | |
+| 9 permission | | | |
+| 10 audit | | | |
+
+Pass / Fail: ________  Tester: ____________________  Date: ____________
+
+---
+
+### T18 — Editable texts (Setup › Localization)
+
+**Purpose.** Every label, button, message, validation text and notification wording of the office and field apps is
+stored in SQL Server with an English and an Arabic value under one key; authorised users edit them under Setup
+without a redeploy; the UI follows the chosen language (RTL for Arabic) and an empty Arabic value falls back to
+English.
+
+**Role / user.** Camp Manager EMP3001 (Setup View/Edit); Technician EMP1001 for the permission check; a second
+browser as EMP2001 for the propagation check.
+
+**Steps.**
+
+1. As EMP3001 open **Setup** → **System setup** → **Localization**. *Expected:* a paged table (Key, English, Arabic),
+   the search box and the **Missing Arabic** / **Edited** switches; the footer counts more than a thousand texts.
+2. Search `ItemSaved` → the row reads "Item saved" / "تم حفظ العنصر". Open the pencil: the key is locked, both texts
+   are editable. Change the English to "Saved" and the Arabic to "تم الحفظ" → **Save** → "Text saved"; the row shows
+   the **Edited** badge.
+3. **Setup** → **Room types** → open a type → **Save** without changes. *Expected:* the toast reads "Saved". Switch to
+   Arabic (**العربية**) and repeat: the toast reads "تم الحفظ" and the layout is right-to-left.
+4. In the second browser (EMP2001, English) save any room type at most a minute later: the toast reads "Saved" too
+   (the texts are shared by every user and server).
+5. Search `DeleteItemConfirm` → the English holds `{0}` and `{1}`. Edit and remove `{1}` → **Save** is refused: "Keep
+   the placeholder {1}; the application fills it in." Cancel.
+6. Field app (Windows build or device): sign in, open any screen that shows the edited text (for example the toast
+   after a count); within two minutes it reads the office's wording. *Not exercised on a device in the dry run.*
+7. Search `ItemSaved` again → open → **Reset to shipped text** → confirm. *Expected:* "Item saved" / "تم حفظ العنصر"
+   are back and the **Edited** badge is gone.
+8. Edit any text and clear its Arabic → **Save**; in the Arabic UI that label shows the English text (fallback).
+   Reset it afterwards.
+9. Sign in as EMP1001: no **Setup** entry; `/setup/localization` by URL shows "Access denied"; his screens still show
+   the edited wording (reading the texts needs no permission).
+10. **Audit log** (EMP0001): Changed entries with record type **Localization text** for steps 2, 7 and 8.
+
+**Result table.**
+
+| Step | Expected | Actual | Pass / Fail |
+|---|---|---|---|
+| 1 list, search, filters | | | |
+| 2 edit both languages | | | |
+| 3 office app shows it at once, RTL in Arabic | | | |
+| 4 other users / servers within a minute | | | |
+| 5 placeholders kept | | | |
+| 6 field app picks it up | | | |
+| 7 reset to shipped text | | | |
+| 8 Arabic falls back to English | | | |
+| 9 permission | | | |
+| 10 audit | | | |
+
+Pass / Fail: ________  Tester: ____________________  Date: ____________
+
+---
+
 ## 3. Bilingual (Arabic / RTL) and Hijri checklist
 
 Run once, after the T-cases, with two testers: one reading Arabic. Switch the web app with the **English | العربية**
@@ -1075,6 +1227,8 @@ Dark) and the switch **Show Hijri dates** (hint shows today's Hijri date).
 | B10 | `/contracts` | KPIs, "n days left", Housed workers dialog, dates with Hijri | | |
 | B11 | `/access-control`, `/access-control/groups` | Command types, triggers, statuses, "Mark as done" text | | |
 | B12 | `/reports` | Report names and parameter labels; download a PDF while in Arabic: report titles and column headers stay English in this version; Arabic data (worker names, notes) is shaped and ordered correctly (not reversed or disconnected letters); XLSX/CSV carry Arabic unchanged | | |
+| B18 | `/setup/localization` | Screen titles, filters, editor labels; an Arabic text edited there shows in the Arabic UI at once (T18) | | |
+| B17 | `/setup` and its lists | Section and list titles, hints, code / name / Arabic name headers, editor labels; Arabic names of built-in items shown in every dropdown and badge (categories, room types, worker categories) | | |
 | B13 | `/admin/users`, `/admin/roles`, `/admin/audit`, `/admin/settings`, `/admin/migration` | Permission matrix action names; audit action names; settings hints; migration dataset names and row messages | | |
 | B14 | `/notifications`, `/profile` | Titles and bodies readable (they are generated by the API in English); "Mark all as read" | | |
 | B15 | Mobile: Home, Inventory, Room count, Maintenance, Scan, More | Bottom tabs mirrored; bottom sheets; offline banner text; Hijri under dates in request detail | | |
@@ -1107,6 +1261,8 @@ browser tab; Hijri off removes the secondary line everywhere.
 | T14 | Mobile inventory and discrepancies | | | | |
 | T15 | Access control | | | | |
 | T16 | Administration and security | | | | |
+| T17 | Setup lists | | | | |
+| T18 | Editable texts (Localization) | | | | |
 | B | Bilingual / RTL / Hijri checklist | | | | |
 
 ### 4.2 Trial migration reconciliation
@@ -1152,16 +1308,22 @@ translation. Status: New → Confirmed → Fixed → Retested (Pass/Fail) → Cl
 | D-007 | T16 step 5 | S3 | The permission matrix row for access control read "Feature.AccessControl". | — | Dry run, 8 Dec 2026 | Fixed (resource `Feature.AccessControl`, both languages) |
 | D-008 | T15 step 6 | S3 | The cancel-command confirmation had two buttons both labelled "Cancel". | — | Dry run, 8 Dec 2026 | Fixed (`Components/Pages/AccessControl/AccessCommands.razor`, resource `CancelCommand` = "Cancel the command") |
 | D-009 | B1 (`/reset-password`) | S3 | The two password inputs of the reset page were right-to-left in Arabic (the login inputs stay LTR). | — | Dry run, 8 Dec 2026 | Fixed (`Components/Pages/Account/ResetPassword.razor`: `ltr` class) |
-| D-010 | T04 step 1 | S3 | The **Room** list of the bed picker counts Reserved beds as available ("104 · 2/4 Available" while one of the two is Reserved); a bed reserved for another worker cannot be chosen, so the count is only misleading. | — | Dry run, 8 Dec 2026 | Open – `src/Accommodation.Web/Components/Shared/BedSelector.razor` line 55 counts `Available or Reserved` |
-| D-011 | T15 steps 5–6 | S3 | KPI **Completed today** counts a cancelled command as completed (1 → 2 after step 6). | — | Dry run, 8 Dec 2026 | Open – access-control summary in `src/Accommodation.Api/Endpoints/AccessControlEndpoints.cs`; decide whether Cancelled belongs in the count |
-| D-012 | T08 step 5 | S3 | The batch approval notification reads "1 CheckIn movements await approval" for a single item. | — | Dry run, 8 Dec 2026 | Open – `src/Accommodation.Api/Infrastructure/NotificationService.cs` line 96 |
-| D-013 | T14 step 11 | S3 | The Inventory discrepancies report lists the lines but neither the resolution action, the resolver nor the linked request. | — | Dry run, 8 Dec 2026 | Open – `src/Accommodation.Api/Reports/Builders/InventoryDiscrepanciesReportBuilder.cs` |
-| D-014 | T16 step 9 | S3 | The audit log shows the lock event as the raw name "AccountLocked"; the **What** filter has no "Account locked" and **Record type** offers no Movement, Access command, Contract or Notification entry although such rows exist. | — | Dry run, 8 Dec 2026 | Open – `src/Accommodation.Web/Components/Pages/Admin/AuditLog.razor` and resources |
-| D-015 | T11 step 10 | S3 | The Preventive maintenance report prints the category as "HVAC" where the UI says "Air conditioning". | — | Dry run, 8 Dec 2026 | Open – `src/Accommodation.Api/Reports/Builders/PreventiveMaintenanceReportBuilder.cs` (enum name instead of label) |
-| D-016 | T02 step 8 | S3 | Under the **Block** policy the bulk dialog still offers the **Exception reason** field although the API refuses regardless. | — | Dry run, 8 Dec 2026 | Open – `src/Accommodation.Web/Components/Pages/Movements/BulkMovementDialog.razor` |
-| D-017 | B6, B14 | S3 | Server-generated texts (maintenance timeline such as "Status changed to InProgress", "Bed C set to Under maintenance"; notification titles and bodies) are English in the Arabic UI. | — | Dry run, 8 Dec 2026 | Open – `src/Accommodation.Api/Endpoints/MaintenanceEndpoints.cs` line 231, `Infrastructure/NotificationService.cs`; design decision (texts are stored, not rendered) |
-| D-018 | T14 step 7 | S3 | The **Inventory counts** table on `/inventory` renders nine empty placeholder rows under the single count. | — | Dry run, 8 Dec 2026 | Open – `src/Accommodation.Web/Components/Pages/Inventory/Buildings.razor` (QuickGrid with `ItemsPerPage = 10`) |
-| D-019 | T04 step 2 | S3 | A Reserved bed tile does not name the worker the bed is held for (`BedDto` carries no reserved-for name); the runbook wording was adjusted meanwhile. | — | Dry run, 8 Dec 2026 | Open – `src/Accommodation.Contracts/Inventory/InventoryContracts.cs` + `src/Accommodation.Api/Endpoints/InventoryEndpoints.cs` + `Components/Pages/Inventory/BuildingDetail.razor` |
+| D-010 | T04 step 1 | S3 | The **Room** list of the bed picker counts Reserved beds as available ("104 · 2/4 Available" while one of the two is Reserved); a bed reserved for another worker cannot be chosen, so the count is only misleading. | — | Dry run, 8 Dec 2026 | Fixed 8 Dec 2026 – `BedSelector.razor` counts Available beds only and shows the reserved ones separately ("2/4 Available · 1 Reserved") |
+| D-011 | T15 steps 5–6 | S3 | KPI **Completed today** counts a cancelled command as completed (1 → 2 after step 6). | — | Dry run, 8 Dec 2026 | Fixed 8 Dec 2026 – the summary leaves Cancelled commands out of **Completed today** (`AccessControlEndpoints.cs`; test `A_cancelled_command_is_not_counted_as_completed_today`) |
+| D-012 | T08 step 5 | S3 | The batch approval notification reads "1 CheckIn movements await approval" for a single item. | — | Dry run, 8 Dec 2026 | Fixed 8 Dec 2026 – `NotificationService.BulkTitle/BulkBody` agree in number and name the type as the UI does ("1 check-in movement awaits approval"); covered in `NotificationTests` |
+| D-013 | T14 step 11 | S3 | The Inventory discrepancies report lists the lines but neither the resolution action, the resolver nor the linked request. | — | Dry run, 8 Dec 2026 | Fixed 8 Dec 2026 – the **Discrepancy lines** section gained Resolution, Resolved by, Resolved at, Request and Resolution note columns (`InventoryDiscrepanciesReportBuilder.cs`; checked in `InventoryResolutionTests`) |
+| D-014 | T16 step 9 | S3 | The audit log shows the lock event as the raw name "AccountLocked"; the **What** filter has no "Account locked" and **Record type** offers no Movement, Access command, Contract or Notification entry although such rows exist. | — | Dry run, 8 Dec 2026 | Fixed 8 Dec 2026 – `AuditChanges.Actions/EntityTypes` list every recorded action and entity type, with English and Arabic labels (`Audit.*`, `Entity.*` resources) |
+| D-015 | T11 step 10 | S3 | The Preventive maintenance report prints the category as "HVAC" where the UI says "Air conditioning". | — | Dry run, 8 Dec 2026 | Fixed 8 Dec 2026 – `ReportFormatting.Label` prints `MaintenanceCategory.HVAC` as "Air conditioning" in every report (`ReportTests`) |
+| D-016 | T02 step 8 | S3 | Under the **Block** policy the bulk dialog still offers the **Exception reason** field although the API refuses regardless. | — | Dry run, 8 Dec 2026 | Fixed 8 Dec 2026 – `BulkMovementDialog.razor` offers the Exception reason field only when the API asks for a reason (Warn policy), not on a Block refusal |
+| D-017 | B6, B14 | S3 | Server-generated texts (maintenance timeline such as "Status changed to InProgress", "Bed C set to Under maintenance"; notification titles and bodies) are English in the Arabic UI. | — | Dry run, 8 Dec 2026 | Fixed 8 Dec 2026 – server texts now carry a message code and arguments (`Notification.Code/Args`, `MaintenanceEvent.Code/Args`, migration `AddServerTextCodes`); the office app renders them from `N.*` / `E.*` resources in the user's language (`Helpers/ServerText.cs`) and the stored English text stays the fallback for e-mails and rows created before the fix |
+| D-018 | T14 step 7 | S3 | The **Inventory counts** table on `/inventory` renders nine empty placeholder rows under the single count. | — | Dry run, 8 Dec 2026 | Fixed 8 Dec 2026 – `app.css` hides the empty rows QuickGrid pads a short page with |
+| D-019 | T04 step 2 | S3 | A Reserved bed tile does not name the worker the bed is held for (`BedDto` carries no reserved-for name); the runbook wording was adjusted meanwhile. | — | Dry run, 8 Dec 2026 | Fixed 8 Dec 2026 – `BedDto.ReservedForName/ReservedForEmployeeNumber` come from the bed's reservation; the bed map tile and the bed picker read "Reserved for {name}" (`MovementTests`) |
+| D-020 | T09 step 7 (mobile, Windows) | S2 | **Scan → Scan room code** on the Windows build opens the native camera page, but it shows a camera-off icon and no preview although the machine has an integrated webcam and Windows camera access is allowed, so no label can be scanned; the page renders white instead of black, which makes the **Torch** label and the **Cancel** button invisible (white on white; Cancel still works when its area is tapped). No manual code entry exists as a fallback. Workaround: scan on Android/iOS, or navigate to the room through Inventory / pick the room in **New maintenance request**. | — | Field app session, 8 Dec 2026 | Fixed 8 Dec 2026 – `Scan.razor` shows the field **Room code or link printed under the QR code** with **Find room** where the platform has no camera (Windows, `ScanService.CameraSupported`) and behind **Type the code instead** elsewhere; a typed code and a scanned payload resolve through the same path (API first, cached snapshot when it does not answer); the camera page is black with a bordered **Cancel** button. A Windows camera preview is still not provided (ZXing.Net.MAUI has no Windows camera) |
+| D-021 | T14 step 4, T10 step 5 (mobile) | S3 | The strip under the app bar shows "Showing saved data from n min ago" in preference to "Pending: n" / "Syncing: n" whenever the inventory cache flag is set, so the queued count was not visible in the strip while the API was down; the "saved data" strip also stayed after the API was reachable again until the next inventory load, and the Offline / Pending branches are chosen from `Connectivity.NetworkAccess`, so a reachable network with an unreachable API never reads "Offline". | — | Field app session, 8 Dec 2026 | Fixed 8 Dec 2026 – `OfflineBanner.razor` ranks Offline (no network, or `ApiReachability.Unreachable`, which the outermost HTTP handler sets when the API refuses or times out and clears on any answer: "Server not reachable") above Pending/Syncing above the saved-data strip, and the pending count is part of the offline strip; the queue flushes as soon as the API answers again and every 45 s while something is pending |
+| D-022 | T10 step 5 (mobile) | S3 | With the network up but the API unreachable, **Maintenance → Requests → Assigned to me** shows the empty state "No requests assigned to you" instead of the offline hint or cached rows (the preventive list falls back to its cache with "Showing saved data from n min ago"). A technician could read it as "no work". | — | Field app session, 8 Dec 2026 | Fixed 8 Dec 2026 – `MaintenanceStore` caches request lists and details in `CachedJson` like the preventive store; the list shows cached rows with "Showing saved data from n min ago" and, with nothing cached, "Could not load data" with **Retry** (never "No requests assigned to you" for a failed call); the offline hint also covers an unreachable API |
+| D-023 | T10 step 5, T11 step 9 (mobile) | S3 | After a status change is queued offline the request detail keeps showing the previous status (In progress) with no pending marker until the queue is flushed and the page is reopened; the preventive visit detail updates optimistically, but the cached preventive list row still showed the visit as Scheduled while its completion was queued. | — | Field app session, 8 Dec 2026 | Fixed 8 Dec 2026 – the request detail applies a queued change at once (status, technician, cost) and shows a **Pending sync** chip until the queue has sent it, then reloads from the API; `MaintenanceStore.RememberAsync` / `PreventiveStore.RememberAsync` update the cached list rows; the maintenance list reloads itself when a flush finishes (the server answered the list before it had applied the queued status) |
+| D-024 | B15 (mobile) | S3 | In the Arabic UI an English request description that ends in a period renders the period at the start of the line ("…when the kettle is .used") because the text inherits `dir="rtl"`; role names in the More header ("Inventory Clerk", "Technician") and server timeline texts stay English (same class as D-017). | — | Field app session, 8 Dec 2026 | Fixed 8 Dec 2026 – free-text elements carry `dir="auto"` and a code-plus-text line takes the direction of its text (`Helpers/Bidi.cs`); role names map to `Role.*` resources and timeline entries render from their code and arguments (`Helpers/ServerText.cs`, the field-app counterpart of D-017) |
+| D-025 | T14 step 9 (office) | S3 | Resolving an inventory line "Bed occupied, expected empty" with **Confirm count: update the bed** registers the found worker in the bed directly: no movement record is written and no access-control **Grant** is queued, so the worker has no check-in under **Movements** and no command under **Access control**. Found while writing the office user guide. | — | User guide, 8 Dec 2026 | Fixed 8 Dec 2026 – `MovementService.RecordFromInventoryAsync`: the confirmation now goes through the movement service inside the resolution's transaction. "Bed occupied, expected empty" checks the found worker in (an executed `MV-` movement with the count as its reason, no approval step, access-control **Grant**); "Bed empty, expected occupied" checks the registered worker out the same way (movement, **Revoke**); a wrong worker in a bed is a check-out of the registered worker followed by a check-in of the one found. A bed reserved for someone else or under maintenance, or an employer with no contracted bed left under the Block policy, is refused with the usual movement conflict instead of being overwritten. `InventoryResolutionTests` asserts the movement and the command for both line kinds |
 
 Known items to log at the start of UAT (found while writing this runbook from the code):
 
@@ -1196,16 +1358,16 @@ except where noted. The API test suite was run after the dry run on `CpcAccommod
 | T06 | Pass | Steps 1–2 exercised with two simultaneous API requests from EMP0001 and EMP3001 to the same bed (one Executed, one 409 "Bed is occupied") rather than two browser windows; step 3 (type list), step 4 (bulk over-selection), step 5 (stale approval: 409 "Bed is not available … UnderMaintenance" and 409 "Bed is occupied", nothing half-applied), step 6 (Bed audit rows only for executed changes). |
 | T07 | Pass | Transfer waited, pending count, requester's Approve disabled with the hint, both administrators notified and the requester not, reject with note, approve by the second user with the full trail (MV-2026-0052), requester cancel, deactivation of a housed worker recorded as a Move-out awaiting approval (as administrator, see correction), audit. |
 | T08 | Pass | Planned assignment in list order, over-selection blocked, 3 check-ins executed with the badge and three Grants, all-or-nothing batch with one over-contract worker (3 waited together, "3 CheckIn movements await approval"), bulk transfer of 2 with Revoke/Grant, Movements XLSX. |
-| T09 | Pass | Labels page (print CSS hides bar, sidebar and links), public form, receipt MR-2026-0011 with photo, office view, validation, rate limit (the 11th report within a minute answers 429), unknown token. Step 7 (mobile scan) not exercised. |
-| T10 | Pass | Bed Under maintenance; tiles and dashboard moved by one (capacity 34 → 33); assignment with notification; completion by the technician with cost, note and photo restored everything; cancellation and the public-form flag release the bed; occupancy PDF matches the dashboard. Mobile part of step 5 not exercised. |
-| T11 | Pass | First visit created on the start date (already Overdue because visits fall due at 08:00 UTC), start/complete with checklist, next visit one month later, skip, raised request linked once, overdue flag + notification (on a fresh plan, see correction), deactivation, XLSX report. Step 9 (mobile) not exercised. |
-| T12 | Pass after D-002 | Scope assigned and audited, sidebar and lists limited to B1, 403 "Building outside your scope" on the B2 URLs, B2 request "not found", B1 request updatable, reports limited to B1, EMP2001 sees B1+B2, scoped administrator: all-buildings switch disabled, B2 grant refused by the API (403). Missing-permission URLs showed "Page not found" until D-002 was fixed. Mobile part of step 7 not exercised. |
+| T09 | Pass; step 7 by typed code on Windows (the camera scan needs a device, D-020) | Labels page (print CSS hides bar, sidebar and links), public form, receipt MR-2026-0011 with photo, office view, validation, rate limit (the 11th report within a minute answers 429), unknown token. Step 7 on the Windows field app (second session, commit `f038cdb`, API `https://localhost:7291`, database `CpcAccommodation_UatMobile`): **Scan → Scan room code** opens the camera page, but it shows no preview (camera-off icon) although the machine has a webcam, so nothing could be scanned and the "Scanned room" card was not reached — D-020. Android/iOS devices were not available. |
+| T10 | Pass | Bed Under maintenance; tiles and dashboard moved by one (capacity 34 → 33); assignment with notification; completion by the technician with cost, note and photo restored everything; cancellation and the public-form flag release the bed; occupancy PDF matches the dashboard. Mobile part of step 5 (second session, Windows field app as EMP1001): **In progress** saved online ("Status updated", timeline entry); with the request detail open the API was stopped, **Completed** with **Repair cost** 150 and a **Note** gave "Status change saved offline", More → **Pending sync** listed "Status change · MR-2026-0011: Completed", **Sync now** after the API restart flushed it once: the request is Completed with the cost, bed 103/C is Available again and `/maintenance` holds one MR-2026-0011. Photos not exercised (no device camera on Windows). D-021, D-022, D-023 logged. |
+| T11 | Pass | First visit created on the start date (already Overdue because visits fall due at 08:00 UTC), start/complete with checklist, next visit one month later, skip, raised request linked once, overdue flag + notification (on a fresh plan, see correction), deactivation, XLSX report. Step 9 (second session, Windows field app as EMP1001): **Maintenance → Preventive** lists the visit, the detail shows the checklist and **Start / Complete**; **Start** online gave "Visit started" and the **Started** time; with the API stopped, three ticks (3/3), **Notes** and **Complete** gave "Saved offline. It will be sent when you are back online." and the row "Complete preventive visit · AC filter cleaning (UAT mobile) · B1" under **Pending sync**; **Sync now** after the restart flushed it once: the visit is Completed and the next visit is Scheduled one month later (8 Jan 2027). The cached preventive list still showed the visit as Scheduled while it was queued (D-023). |
+| T12 | Pass after D-002 | Scope assigned and audited, sidebar and lists limited to B1, 403 "Building outside your scope" on the B2 URLs, B2 request "not found", B1 request updatable, reports limited to B1, EMP2001 sees B1+B2, scoped administrator: all-buildings switch disabled, B2 grant refused by the API (403). Missing-permission URLs showed "Page not found" until D-002 was fixed. Mobile part of step 7 (second session, Windows field app as EMP1002): **Inventory** lists B1 only; **More** shows "My buildings: B1". |
 | T13 | Pass | Building figures equal the bed map (40 = 4+26+3+4+3 at the time; capacity 33; 78.8 %), estate figures (82 beds, 22 rooms, contracted 77, gap 27 = contracts KPI, expiring 1, check-outs 4 = report, open/overdue 19/4 = list), employer filter (GLF 13 = 13/13), occupancy XLSX/PDF per building and floor. Step 4 (site selector) not exercised: one site. Step 8 is for the trial migration. |
-| T14 | Partly | Steps 1–6 (device) not exercised: the count of B2/302 was submitted with `POST api/inventory/reports` as EMP2001 with an Idempotency-Key (a replay returned the same report). Steps 7–11 on the web pass: list row, detail, partial resolution ("1 line(s) resolved", "2 · 1 open"), full resolution with a raised request (bed 302/C released), report (D-013 for the missing resolution columns). |
+| T14 | Pass (step 6 not testable today) | Steps 1–5 on the Windows field app (second session, EMP2001, B1 / 202): bed map colour-coded with the legend of five states plus **Counted**, "0 of 4 beds counted", **Capacity: 4**; bed C (expected Occupied) observed **Available** with **Bed empty, expected occupied** and a note, bed A (expected Available) observed **Occupied** with **Bed occupied, expected empty** and **Employee number found in bed** W10012, **All as expected** → "4 of 4 beds counted"; the API was stopped instead of flight mode (see correction): **Submit room** gave "Room count submitted", the queue showed "Syncing: 1", **Pending sync** listed "Inventory report · B1 / 202: 4 beds · Created just now · Attempts: 1 · Offline"; after the API restart **Sync now** emptied the list ("Everything is synced") and `GET api/inventory/reports` holds one count (4 beds, 2 discrepancies, the note, W10012 on line A); a replay of the same `POST` with the app's stored `Idempotency-Key` answered 201 with `Idempotent-Replayed: true` and the same id, a second **Sync now** sent nothing. Step 6 (snapshot older than 24 h) not testable without moving the device clock. In the first session the count of B2/302 was submitted with `POST api/inventory/reports` instead. Steps 7–11 on the web pass: list row, detail, partial resolution ("1 line(s) resolved", "2 · 1 open"), full resolution with a raised request (bed 302/C released), report (D-013 for the missing resolution columns). |
 | T15 | Pass | Command log and groups (new group saved), grant/revoke/grant on check-in/transfer/check-out, Mark as done and Cancel (D-008, D-011), daily PDF, 13 "Contract expired" revokes after Run now (row visible under Include inactive), reconciliation ran in Vendor API mode (stub) with the "Last reconciliation" hint, stub confirmed every command. Retries/back-off not exercised: the stub never fails. |
 | T16 | Pass after D-003 | MFA with the mailed code (wrong code rejected), reset by link (single-use), lockout after five wrong passwords and unlock by **Set new password**, throttling (21st attempt 429), custom role and matrix, two roles on EMP2001, suspension and expiry (423/403 from the API, mapped to the two messages), masked IDs for EMP2001 and the masked roster, audit log with IP, Before/After and `***`, sign-out audited. Step 7's "signed out on its next action" and the mobile token refresh not exercised. |
 | B1–B14, B16 | Pass | Arabic labels match the brackets of this runbook on every screen listed; RTL build, mirrored sidebar, Arabic digits, Hijri line on and off, dark theme, language switch keeps the session and the page. Report titles stay English (B12 corrected); server texts in notifications and timelines are English (D-017). |
-| B15 (mobile) | Not exercised | See 6.3. |
+| B15 (mobile) | Pass | Second session, Windows field app in a phone-sized window: **More → Language → العربية** reloads in RTL on Home (not on the page the switch was made from); bottom tabs mirrored (الرئيسية at the right, المزيد at the left), back arrows mirrored; Home KPIs, Inventory, floor and room lists, the room count page ("تم جرد 0 من 4 سريرًا", "السعة: 4", legend متاح / مشغول / محجوز / تحت الصيانة / خارج الخدمة / تم الجرد, **الكل مطابق** / **إرسال الغرفة**) and the bed bottom sheet (المتوقع / الفعلي / الفرق / ملاحظة / حفظ) are Arabic with bed codes and employee numbers LTR; Maintenance list and detail chips (مسند، عالية، يؤثر على توفر السرير) Arabic; Hijri line under تاريخ البلاغ and الاستحقاق once **عرض التاريخ الهجري** is on; Scan and More Arabic. Stay English: building names and request descriptions (data), role names ("Inventory Clerk") and server timeline texts (D-017); an English description that ends in a period shows the period at its start (D-024). The flight-mode strip "غير متصل" was not seen (the API was stopped, not the network); the strip shown was "عرض البيانات المحفوظة". Switched back to English afterwards. |
 
 ### 6.2 Corrections made to this runbook
 
@@ -1221,9 +1383,14 @@ except where noted. The API test suite was run after the dry run on `CpcAccommod
 * T16 step 3: the lockout message appears from the sixth attempt; step 8: the Inventory Clerk has no pencil, the masked Edit worker value needs an editor without View sensitive data.
 * Section 3, B12: report titles and headers are English, Arabic data is shaped; B14: notification texts are English.
 * Section 5: D-001 to D-019 logged; D-001 to D-009 fixed in the web app during the dry run.
+* Second session (field app, same day): T09 step 7 types the room code on the Windows build (no camera; the camera scan is an Android/iOS step, D-020); T10 step 5: open the request while online before going offline, the detail shows the old status until the queued change is sent; T11 step 9: **Skip** replaces **Start** once the visit is in progress; T14 step 4: after **Submit room** the floor list reads "Counted: 0 / 4" again and the queued count lives under **Pending sync**, the strip reads "Pending: 1" / "Syncing: 1" (or "Showing saved data from n min ago" when only the API is down); T14 step 5: the entry text and the replay check (`Idempotent-Replayed: true`) spelled out.
+* Section 5: D-020 to D-024 logged from the field app session and fixed in `src/Accommodation.Mobile` the same day, each checked by hand on the Windows build (typed room code, "Server not reachable" strip with the pending count, cached request list with **Retry**, a request completed offline that synced on its own once the API answered, Arabic role name and timeline); D-025 logged while writing the office user guide and fixed the same day in the API, with the movement and the access command asserted by `InventoryResolutionTests`.
 
 ### 6.3 Not exercised in the dry run
 
-* Mobile steps (T09 step 7, T10 step 5 offline, T11 step 9, T12 step 7 mobile, T14 steps 1–6, B15): the Windows build of the field app was built, started against the dry-run API (it called `GET api/public/app-version`) and showed its sign-in page, but desktop control of the app was not granted during the run, so nothing was driven on it. Android/iOS were not available.
+* Mobile steps were run in a second session the same day on the Windows build of the field app (commit `f038cdb`, API `https://localhost:7291`, web `https://localhost:7391`, scratch database `CpcAccommodation_UatMobile`, `Auth:MfaAcceptAnyCode` on, dispatchers off; the four field/office users were the seeded EMP3001, EMP2001, EMP1001 and EMP1002 with passwords set for the session through `PUT api/admin/users/{id}/password`): T10 step 5, T11 step 9, T12 step 7, T14 steps 1–5 and B15 pass (see 6.1). Still not exercised: T09 step 7's camera scan (needs a device with a camera; the typed-code fallback was exercised on Windows, D-020), T14 step 6 (snapshot older than 24 h; the device clock was not moved), the true flight-mode strip "Offline · Changes will sync when back online" (the API process was stopped instead of cutting the network, so the app saw a refused connection, not "no internet"), photos from the device camera, and Android/iOS builds.
 * A real SMTP relay (every mail went to the pickup folder) and the access-control vendor platform (the stub answered instead; retries and back-off therefore untested).
 * T06 steps 1–2 with two browser windows (replaced by two simultaneous API requests), T13 step 4 (one site), T13 step 8 and section 4.2 (trial migration), T16 step 7's live-session sign-out, and the "set the window to 10" note of T03.
+* T02 steps 10–13 (contracts by a number of rooms and by specific rooms): added after the dry run on 8 December 2026 together with the feature; covered by `ContractRoomTests` in the API suite, not yet walked through the office app.
+* T18 (editable texts) and B18: added on 9 December 2026 with Setup › Localization; the API rules are covered by `LocalizationTests`, the office screen was checked by hand on the test instance, the field app's pick-up of an edited text (step 6) was not run on a device.
+* T17 (Setup lists) and B17: added on 8 December 2026 with the Setup section; the API rules are covered by `SetupTests`, the screens were checked by hand on the test instance, the mobile dropdown (step 3) was not run on a device.

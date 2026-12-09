@@ -1,6 +1,7 @@
 @page "/maintenance/preventive/plans"
 @attribute [Authorize(Policy = "Maintenance.View")]
 @inject AccommodationApiClient Api
+@inject LookupCatalog Catalog
 @inject IStringLocalizer<SharedResource> L
 
 @* Recurring preventive plans: what is serviced, where, how often and by whom. Visits are scheduled from these. *@
@@ -27,7 +28,7 @@
             <label class="form-label small" for="ppcategory">@L["Category"]</label>
             <select id="ppcategory" class="form-select" @bind="_category" @bind:after="LoadAsync">
                 <option value="">@L["All"]</option>
-                @foreach (var c in Enum.GetValues<MaintenanceCategory>()) { <option value="@c">@L[$"MaintenanceCategory.{c}"]</option> }
+                @foreach (var c in Catalog.Items(LookupKind.MaintenanceCategory)) { <option value="@c.Code">@LookupCatalog.NameOf(c)</option> }
             </select>
         </div>
         <div class="form-check form-switch align-self-center pt-3">
@@ -62,7 +63,7 @@ else
                 </TemplateColumn>
                 <TemplateColumn Title="@L["Building"]"><span class="ltr">@context.BuildingCode@(context.RoomNumber is null ? "" : $" / {context.RoomNumber}")</span></TemplateColumn>
                 <TemplateColumn Title="@L["Asset"]"><span class="ltr">@(context.AssetTag ?? "—")</span></TemplateColumn>
-                <TemplateColumn Title="@L["Category"]"><i class="bi @StatusCss.Icon(context.Category) me-1 text-body-secondary" aria-hidden="true"></i>@L[$"MaintenanceCategory.{context.Category}"]</TemplateColumn>
+                <TemplateColumn Title="@L["Category"]"><i class="bi @StatusCss.CategoryIcon(context.Category) me-1 text-body-secondary" aria-hidden="true"></i>@Catalog.Name(LookupKind.MaintenanceCategory, context.Category)</TemplateColumn>
                 <TemplateColumn Title="@L["Frequency"]"><i class="bi @StatusCss.Icon(context.Frequency) me-1 text-body-secondary" aria-hidden="true"></i>@FrequencyText(context.Frequency, context.Interval)</TemplateColumn>
                 <TemplateColumn Title="@L["NextDue"]"><DateText Offset="context.NextDueAt" Format="d" Empty="—" /></TemplateColumn>
                 <TemplateColumn Title="@L["Technician"]">@(context.TechnicianName ?? L["Unassigned"])</TemplateColumn>
@@ -92,13 +93,15 @@ else
 
     protected override async Task OnInitializedAsync()
     {
+        await Catalog.EnsureLoadedAsync();
+
         _buildings = await Api.GetMyBuildingsAsync();
         await LoadAsync();
     }
 
     private async Task LoadAsync()
     {
-        _filter.Category = Enum.TryParse<MaintenanceCategory>(_category, out var c) ? c : null;
+        _filter.Category = string.IsNullOrEmpty(_category) ? null : _category;
         if (string.IsNullOrEmpty(_filter.BuildingCode)) _filter.BuildingCode = null;
         _filter.Skip = 0;
         _result = await Api.GetPreventivePlansAsync(_filter);

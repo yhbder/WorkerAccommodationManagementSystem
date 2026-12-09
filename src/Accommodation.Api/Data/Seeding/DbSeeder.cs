@@ -7,6 +7,7 @@ using Accommodation.Contracts.AccessControl;
 using Accommodation.Api.Infrastructure;
 using Accommodation.Contracts.Maintenance;
 using Accommodation.Contracts.Movements;
+using Accommodation.Contracts.Setup;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
@@ -32,6 +33,7 @@ public sealed class DbSeeder(AppDbContext db, IOptions<SeedOptions> options, IPa
         await SeedPermissionsAsync(ct);
         await SeedRolesAsync(ct);
         await SeedSettingsAsync(ct);
+        await SeedLookupsAsync(ct);
         if (_opt.DemoData && !await db.Sites.AnyAsync(ct)) await SeedEstateAsync(ct);
         if (_opt.DemoData && !await db.Assets.AnyAsync(ct)) await SeedAssetsAsync(ct);
         if (!await db.AccessGroups.AnyAsync(ct)) await SeedAccessGroupsAsync(ct);
@@ -41,6 +43,99 @@ public sealed class DbSeeder(AppDbContext db, IOptions<SeedOptions> options, IPa
         if (_opt.DemoData && !await db.PreventivePlans.AnyAsync(ct)) await SeedPreventiveAsync(ct);
         if (_opt.DemoData && !await db.Movements.AnyAsync(ct)) await SeedMovementsAsync(ct);
         log.LogInformation("Seeding complete");
+    }
+
+    // ---- Setup reference lists -------------------------------------------------------------------
+    /// <summary>
+    /// The lists under Setup. Built-in codes (the ones the API gives behaviour to) are always present; the
+    /// nationality list is seeded once when empty; demo makes and models come with the demo assets. Values that
+    /// existing rows already use (a nationality typed before the lists existed, an imported make) are adopted as
+    /// items so nothing on a worker or asset falls outside its list after an upgrade.
+    /// </summary>
+    private async Task SeedLookupsAsync(CancellationToken ct)
+    {
+        var existing = await db.LookupItems.ToListAsync(ct);
+        bool Has(LookupKind kind, string code) => existing.Any(x => x.Kind == kind && string.Equals(x.Code, code, StringComparison.OrdinalIgnoreCase));
+        LookupItem Add(LookupKind kind, string code, string name, string? nameAr, int order, bool builtIn = false, LookupItem? parent = null)
+        {
+            var item = new LookupItem { Id = Guid.NewGuid(), Kind = kind, Code = code, Name = name, NameAr = nameAr, SortOrder = order, IsActive = true, IsBuiltIn = builtIn, ParentId = parent?.Id };
+            db.LookupItems.Add(item);
+            existing.Add(item);
+            return item;
+        }
+
+        (string Code, string Name, string NameAr)[] roomTypes =
+        [
+            (RoomType.Standard, "Standard", "عادية"), (RoomType.Supervisor, "Supervisor", "مشرف"),
+            (RoomType.Family, "Family", "عائلية"), (RoomType.Isolation, "Isolation", "عزل")
+        ];
+        (string Code, string Name, string NameAr)[] workerCategories =
+        [
+            (WorkerCategory.Labour, "Labour", "عامل"), (WorkerCategory.Skilled, "Skilled", "فني"), (WorkerCategory.Supervisor, "Supervisor", "مشرف"),
+            (WorkerCategory.Driver, "Driver", "سائق"), (WorkerCategory.Staff, "Staff", "موظف"), (WorkerCategory.Other, "Other", "أخرى")
+        ];
+        (string Code, string Name, string NameAr)[] maintenanceCategories =
+        [
+            (MaintenanceCategory.Electrical, "Electrical", "كهرباء"), (MaintenanceCategory.Plumbing, "Plumbing", "سباكة"),
+            (MaintenanceCategory.HVAC, "Air conditioning", "تكييف"), (MaintenanceCategory.Furniture, "Furniture", "أثاث"),
+            (MaintenanceCategory.Civil, "Civil works", "أعمال مدنية"), (MaintenanceCategory.Cleaning, "Cleaning", "نظافة"),
+            (MaintenanceCategory.Other, "Other", "أخرى")
+        ];
+        foreach (var (kind, list) in new[] { (LookupKind.RoomType, roomTypes), (LookupKind.WorkerCategory, workerCategories), (LookupKind.MaintenanceCategory, maintenanceCategories) })
+            for (var i = 0; i < list.Length; i++)
+                if (!Has(kind, list[i].Code)) Add(kind, list[i].Code, list[i].Name, list[i].NameAr, (i + 1) * 10, builtIn: true);
+
+        if (!existing.Any(x => x.Kind == LookupKind.Nationality))
+        {
+            (string Name, string NameAr)[] nationalities =
+            [
+                ("Saudi", "سعودي"), ("Indian", "هندي"), ("Pakistani", "باكستاني"), ("Bangladeshi", "بنغلاديشي"), ("Nepali", "نيبالي"),
+                ("Sri Lankan", "سريلانكي"), ("Filipino", "فلبيني"), ("Indonesian", "إندونيسي"), ("Egyptian", "مصري"), ("Sudanese", "سوداني"),
+                ("Yemeni", "يمني"), ("Syrian", "سوري"), ("Jordanian", "أردني"), ("Lebanese", "لبناني"), ("Palestinian", "فلسطيني"),
+                ("Iraqi", "عراقي"), ("Afghan", "أفغاني"), ("Ethiopian", "إثيوبي"), ("Eritrean", "إريتري"), ("Somali", "صومالي"),
+                ("Kenyan", "كيني"), ("Ugandan", "أوغندي"), ("Nigerian", "نيجيري"), ("Ghanaian", "غاني"), ("Moroccan", "مغربي"),
+                ("Tunisian", "تونسي"), ("Algerian", "جزائري"), ("Turkish", "تركي"), ("Chinese", "صيني"), ("Vietnamese", "فيتنامي"),
+                ("Thai", "تايلندي"), ("Myanmar", "ميانماري"), ("Malaysian", "ماليزي"), ("British", "بريطاني"), ("American", "أمريكي"),
+                ("Other", "أخرى")
+            ];
+            for (var i = 0; i < nationalities.Length; i++)
+                Add(LookupKind.Nationality, nationalities[i].Name, nationalities[i].Name, nationalities[i].NameAr, (i + 1) * 10);
+        }
+
+        if (_opt.DemoData && !existing.Any(x => x.Kind == LookupKind.AssetManufacturer))
+        {
+            (string Maker, string[] Models)[] makes =
+            [
+                ("Gree", ["GWC18"]), ("LG", ["S4-W18"]), ("Ariston", ["PRO1 R 80"]), ("Naffco", ["ABC-6"]),
+                ("Samsung", ["WA13"]), ("Hitachi", ["R-V540"]), ("Schneider", ["Acti9"]), ("Carrier", ["51KWA"])
+            ];
+            for (var i = 0; i < makes.Length; i++)
+            {
+                var maker = Add(LookupKind.AssetManufacturer, makes[i].Maker, makes[i].Maker, null, (i + 1) * 10);
+                for (var m = 0; m < makes[i].Models.Length; m++)
+                    Add(LookupKind.AssetModel, makes[i].Models[m], makes[i].Models[m], null, (m + 1) * 10, parent: maker);
+            }
+        }
+
+        // Adopt values the data already uses (an upgrade of a database that predates the lists, or hand-typed text).
+        foreach (var n in await db.Workers.Where(w => w.Nationality != null).Select(w => w.Nationality!).Distinct().ToListAsync(ct))
+            if (!Has(LookupKind.Nationality, n)) Add(LookupKind.Nationality, n, n, null, 1000);
+        foreach (var c in await db.Workers.Where(w => w.Category != null).Select(w => w.Category!).Distinct().ToListAsync(ct))
+            if (!Has(LookupKind.WorkerCategory, c)) Add(LookupKind.WorkerCategory, c, c, null, 1000);
+        foreach (var t in await db.Rooms.Select(r => r.Type).Distinct().ToListAsync(ct))
+            if (!Has(LookupKind.RoomType, t)) Add(LookupKind.RoomType, t, t, null, 1000);
+        foreach (var c in await db.MaintenanceRequests.Select(m => m.Category).Union(db.PreventivePlans.Select(p => p.Category)).Distinct().ToListAsync(ct))
+            if (!Has(LookupKind.MaintenanceCategory, c)) Add(LookupKind.MaintenanceCategory, c, c, null, 1000);
+        foreach (var m in await db.Assets.Where(a => a.Manufacturer != null).Select(a => a.Manufacturer!).Distinct().ToListAsync(ct))
+            if (!Has(LookupKind.AssetManufacturer, m)) Add(LookupKind.AssetManufacturer, m, m, null, 1000);
+        foreach (var pair in await db.Assets.Where(a => a.Model != null).Select(a => new { a.Manufacturer, a.Model }).Distinct().ToListAsync(ct))
+        {
+            if (Has(LookupKind.AssetModel, pair.Model!)) continue;
+            var maker = pair.Manufacturer is null ? null : existing.FirstOrDefault(x => x.Kind == LookupKind.AssetManufacturer && string.Equals(x.Code, pair.Manufacturer, StringComparison.OrdinalIgnoreCase));
+            if (maker is null) continue;               // a model without a make stays free text on the asset until the office fixes it
+            Add(LookupKind.AssetModel, pair.Model!, pair.Model!, null, 1000, parent: maker);
+        }
+        await db.SaveChangesAsync(ct);
     }
 
     // ---- Permissions & roles --------------------------------------------------------------------
@@ -319,7 +414,7 @@ public sealed class DbSeeder(AppDbContext db, IOptions<SeedOptions> options, IPa
         var underMaintenance = beds.Where(b => b.Status == BedStatus.UnderMaintenance).Take(4).ToList();
         var others = beds.Where(b => b.Status != BedStatus.UnderMaintenance).ToList();
 
-        var specs = new (MaintenanceCategory Cat, MaintenancePriority Pri, MaintenanceStatus Status, int AgeHours, string Text, bool AffectsBed)[]
+        var specs = new (string Cat, MaintenancePriority Pri, MaintenanceStatus Status, int AgeHours, string Text, bool AffectsBed)[]
         {
             (MaintenanceCategory.Electrical, MaintenancePriority.Urgent, MaintenanceStatus.New, 2, "Sparks from the wall socket next to bed; breaker trips when the kettle is used.", false),
             (MaintenanceCategory.Plumbing, MaintenancePriority.High, MaintenanceStatus.Assigned, 30, "Bathroom drain blocked, water standing on the floor.", false),
@@ -362,11 +457,11 @@ public sealed class DbSeeder(AppDbContext db, IOptions<SeedOptions> options, IPa
                 Cost = s.Status == MaintenanceStatus.Completed ? Math.Round((decimal)(rng.Next(50, 900)), 2) : null,
                 CompletedAt = s.Status is MaintenanceStatus.Completed or MaintenanceStatus.Cancelled ? reportedAt.AddHours(rng.Next(4, 48)) : null
             };
-            mr.Events.Add(new MaintenanceEvent { Id = Guid.NewGuid(), At = reportedAt, ByUserId = reporter?.Id, ByName = byName, Status = MaintenanceStatus.New, Text = "Request created" });
+            mr.Events.Add(MaintenanceEvents.Created(reportedAt, reporter?.Id, byName));
             if (tech is not null)
             {
                 var at = reportedAt.AddHours(1);
-                mr.Events.Add(new MaintenanceEvent { Id = Guid.NewGuid(), At = at, ByUserId = reporter?.Id, ByName = byName, Status = MaintenanceStatus.Assigned, Text = $"Assigned to {tech.FullName}" });
+                mr.Events.Add(MaintenanceEvents.Assigned(at, reporter?.Id, byName, tech.FullName, MaintenanceStatus.Assigned));
                 if (s.Status is MaintenanceStatus.InProgress or MaintenanceStatus.OnHold or MaintenanceStatus.Completed)
                     mr.Events.Add(new MaintenanceEvent { Id = Guid.NewGuid(), At = at.AddHours(2), ByUserId = tech.Id, ByName = tech.FullName, Status = MaintenanceStatus.InProgress, Text = "Work started" });
                 if (s.Status == MaintenanceStatus.OnHold)
@@ -409,7 +504,7 @@ public sealed class DbSeeder(AppDbContext db, IOptions<SeedOptions> options, IPa
         var buildings = await db.Buildings.Include(b => b.Rooms).OrderBy(b => b.Code).ToListAsync(ct);
         if (buildings.Count == 0) return;
 
-        var specs = new (string Title, string Description, MaintenanceCategory Cat, PreventiveFrequency Freq, int Interval, string[] Checklist, bool RoomScoped, string? Asset)[]
+        var specs = new (string Title, string Description, string Cat, PreventiveFrequency Freq, int Interval, string[] Checklist, bool RoomScoped, string? Asset)[]
         {
             ("Split AC filter cleaning", "Monthly clean of every split unit's filters and drain line.", MaintenanceCategory.HVAC, PreventiveFrequency.Monthly, 1,
                 ["Remove and wash filters", "Flush the drain line", "Check cooling and thermostat", "Clean the outdoor coil"], false, null),

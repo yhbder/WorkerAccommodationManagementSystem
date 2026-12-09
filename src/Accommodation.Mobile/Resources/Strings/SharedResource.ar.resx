@@ -1,4 +1,4 @@
-<?xml version="1.0" encoding="utf-8"?>
+﻿<?xml version="1.0" encoding="utf-8"?>
 <root>
   <resheader name="resmimetype"><value>text/microsoft-resx</value></resheader>
   <resheader name="version"><value>2.0</value></resheader>
@@ -74,7 +74,7 @@
   <data name="SendResetLink" xml:space="preserve"><value>إرسال التعليمات</value></data>
   <data name="ResetSent" xml:space="preserve"><value>إذا كان الحساب موجودًا فقد أرسلنا التعليمات إلى بريده الإلكتروني.</value></data>
   <data name="BackToSignIn" xml:space="preserve"><value>العودة لتسجيل الدخول</value></data>
-  <data name="EnterMfaCode" xml:space="preserve"><value>أدخل الرمز المكوّن من 6 أرقام من تطبيق المصادقة</value></data>
+  <data name="EnterMfaCode" xml:space="preserve"><value>أدخل الرمز المكوّن من 6 أرقام المرسل إلى بريدك الإلكتروني</value></data>
   <data name="Verify" xml:space="preserve"><value>تحقق</value></data>
   <data name="Login.InvalidCredentials" xml:space="preserve"><value>المستخدم أو كلمة المرور غير صحيحة.</value></data>
   <data name="Login.AccountSuspended" xml:space="preserve"><value>هذا الحساب موقوف. تواصل مع مسؤول النظام.</value></data>
@@ -232,7 +232,7 @@
   <data name="ScanResult" xml:space="preserve"><value>الغرفة الممسوحة</value></data>
   <data name="ScanAgain" xml:space="preserve"><value>مسح رمز آخر</value></data>
   <data name="NotARoomCode" xml:space="preserve"><value>هذا ليس رمز غرفة</value></data>
-  <data name="RoomNotFound" xml:space="preserve"><value>الغرفة غير موجودة. نزّل بيانات المبنى أو اتصل بالشبكة.</value></data>
+  <data name="RoomNotFound" xml:space="preserve"><value>الغرفة غير موجودة. افتح المبنى مرة وأنت متصل بالشبكة، أو اتصل بالشبكة.</value></data>
   <data name="ReportIssue" xml:space="preserve"><value>الإبلاغ عن مشكلة</value></data>
   <data name="CountRoom" xml:space="preserve"><value>جرد أسرّة هذه الغرفة</value></data>
 
@@ -355,4 +355,33 @@
   <data name="TestCrashProcess" xml:space="preserve"><value>إيقاف التطبيق بخطأ</value></data>
   <data name="TestCrashHint" xml:space="preserve"><value>يكتب ملف انهيار يُرسل عند التشغيل التالي.</value></data>
   <data name="PendingCrashFiles" xml:space="preserve"><value>ملفات الانهيار المعلّقة</value></data>
+  <!-- Offline strip, cached lists, queued changes (D-021 to D-023) -->
+  <data name="ServerUnreachable" xml:space="preserve"><value>تعذر الوصول إلى الخادم</value></data>
+  <data name="PendingSync" xml:space="preserve"><value>بانتظار المزامنة</value></data>
+  <data name="PendingSyncHint" xml:space="preserve"><value>حُفظ هذا التغيير على الجهاز وسيُرسل عندما يستجيب الخادم.</value></data>
+  <data name="LoadFailedHint" xml:space="preserve"><value>لم يستجب الخادم ولا توجد بيانات محفوظة على هذا الجهاز بعد.</value></data>
+
+  <!-- Typed room code (D-020) -->
+  <data name="EnterCodeInstead" xml:space="preserve"><value>اكتب الرمز بدلًا من ذلك</value></data>
+  <data name="RoomCodeOrLink" xml:space="preserve"><value>رمز الغرفة أو الرابط المطبوع أسفل رمز QR</value></data>
+  <data name="FindRoom" xml:space="preserve"><value>بحث عن الغرفة</value></data>
+  <data name="CameraNotAvailableHere" xml:space="preserve"><value>المسح بالكاميرا غير متاح على ويندوز. اكتب الرمز المطبوع أسفل رمز QR على باب الغرفة.</value></data>
+
+  <!-- Role names from the access token (D-024) -->
+  <data name="Role.Administrator" xml:space="preserve"><value>مدير النظام</value></data>
+  <data name="Role.CampManager" xml:space="preserve"><value>مدير السكن</value></data>
+  <data name="Role.InventoryClerk" xml:space="preserve"><value>كاتب الجرد</value></data>
+  <data name="Role.Technician" xml:space="preserve"><value>فني</value></data>
+
+  <!-- Maintenance timeline entries written by the API (code + arguments, D-017/D-024) -->
+  <data name="E.Created" xml:space="preserve"><value>أُنشئ الطلب</value></data>
+  <data name="E.ReportedViaQr" xml:space="preserve"><value>أُبلغ عنه عبر رمز QR للغرفة</value></data>
+  <data name="E.RaisedFromInventory" xml:space="preserve"><value>نشأ من جرد الغرفة {0} بتاريخ {1} ({2})</value></data>
+  <data name="E.RaisedFromPreventive" xml:space="preserve"><value>نشأ من زيارة وقائية: {0}</value></data>
+  <data name="E.Assigned" xml:space="preserve"><value>أُسند إلى {0}</value></data>
+  <data name="E.StatusChanged" xml:space="preserve"><value>تغيّرت الحالة إلى {0}</value></data>
+  <data name="E.BedUnderMaintenance" xml:space="preserve"><value>السرير {0} أصبح تحت الصيانة</value></data>
+  <data name="E.BedBackTo" xml:space="preserve"><value>السرير {0} عاد إلى {1}</value></data>
+  <data name="E.AssetUnderMaintenance" xml:space="preserve"><value>الأصل {0} أصبح تحت الصيانة</value></data>
+  <data name="E.AssetBackInService" xml:space="preserve"><value>الأصل {0} عاد إلى الخدمة</value></data>
 </root>

@@ -13,7 +13,8 @@ public sealed record SaveBuildingRequest(Guid SiteId, string Code, string Name, 
 
 public sealed record SaveFloorRequest(int Number, string? Name);
 
-public sealed record SaveRoomRequest(Guid FloorId, string Number, RoomType Type, int Capacity);
+/// <summary>Type is a room-type code from Setup › Room types (built-in codes in <see cref="RoomType"/>).</summary>
+public sealed record SaveRoomRequest(Guid FloorId, string Number, string Type, int Capacity);
 
 /// <summary>Creates or edits one bed. Status is limited to Available, UnderMaintenance and OutOfService; occupancy comes from movements.</summary>
 public sealed record SaveBedRequest(string Code, BedStatus Status = BedStatus.Available);
@@ -42,7 +43,7 @@ public sealed record BedRecommendationDto(
     string BuildingCode,
     string RoomNumber,
     string BedCode,
-    RoomType RoomType,
+    string RoomType,
     int Score,
     IReadOnlyList<BedReasonDto> Reasons,
     int RoomOccupied,

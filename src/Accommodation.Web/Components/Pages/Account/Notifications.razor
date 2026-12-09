@@ -37,12 +37,12 @@ else
                     <span class="kpi-icon @(n.ReadAt is null ? "bg-primary-subtle text-primary" : "bg-body-secondary")"><i class="bi @StatusCss.Icon(n.Type)" aria-hidden="true"></i></span>
                     <div class="flex-grow-1">
                         <div class="d-flex flex-wrap gap-2 align-items-center">
-                            <span class="@(n.ReadAt is null ? "fw-semibold" : "")">@n.Title</span>
+                            <span class="@(n.ReadAt is null ? "fw-semibold" : "")">@L.NotificationTitle(n)</span>
                             @if (n.ReadAt is null) { <span class="badge text-bg-primary">@L["New"]</span> }
                             @if (n.EmailStatus == NotificationEmailStatus.Sent) { <span class="small text-body-secondary" title="@L["EmailSent"]"><i class="bi bi-envelope-check" aria-hidden="true"></i></span> }
                             else if (n.EmailStatus == NotificationEmailStatus.Failed) { <span class="small text-danger" title="@L["EmailFailed"]"><i class="bi bi-envelope-x" aria-hidden="true"></i></span> }
                         </div>
-                        <div class="small">@n.Body</div>
+                        <div class="small">@L.NotificationBody(n)</div>
                         <div class="small text-body-secondary"><DateText Offset="n.CreatedAt" Format="g" /></div>
                     </div>
                     <div class="btn-group btn-group-sm">

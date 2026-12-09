@@ -5,6 +5,7 @@ using Accommodation.Api.Infrastructure;
 using Accommodation.Contracts;
 using Accommodation.Contracts.Movements;
 using Accommodation.Contracts.Workers;
+using Accommodation.Contracts.Setup;
 using Microsoft.EntityFrameworkCore;
 
 namespace Accommodation.Api.Endpoints;
@@ -39,9 +40,10 @@ public static class WorkerAdminEndpoints
     private static async Task<IResult> EmployersAsync(AppDbContext db, CancellationToken ct) =>
         Results.Ok(await db.Employers.AsNoTracking().OrderBy(e => e.Name).ToEmployerDtos().ToListAsync(ct));
 
-    private static async Task<IResult> CreateAsync(SaveWorkerRequest request, HttpContext http, AppDbContext db, CancellationToken ct)
+    private static async Task<IResult> CreateAsync(SaveWorkerRequest request, HttpContext http, AppDbContext db, LookupService lookups, CancellationToken ct)
     {
         var (employer, employee, name, nationalId) = await ValidateAsync(request, null, db, ct);
+        var (nationality, category) = await LookupsAsync(request, lookups, ct);
         var worker = new Worker
         {
             Id = Guid.NewGuid(),
@@ -49,12 +51,12 @@ public static class WorkerAdminEndpoints
             Employer = employer,
             EmployeeNumber = employee,
             FullName = name,
-            Nationality = Trim(request.Nationality, 60),
+            Nationality = nationality,
             NationalId = nationalId,
             Phone = Trim(request.Phone, 30),
             ExpectedCheckOut = request.ExpectedCheckOut,
             NationalIdExpiry = request.NationalIdExpiry,
-            Category = request.Category,
+            Category = category,
             Shift = request.Shift,
             IsActive = true
         };
@@ -63,7 +65,7 @@ public static class WorkerAdminEndpoints
         return Results.Created($"/api/workers/{worker.Id}", worker.ToDto(null, http.User.CanViewSensitive()));
     }
 
-    private static async Task<IResult> UpdateAsync(Guid id, SaveWorkerRequest request, HttpContext http, AppDbContext db, BuildingScope scope, CancellationToken ct)
+    private static async Task<IResult> UpdateAsync(Guid id, SaveWorkerRequest request, HttpContext http, AppDbContext db, BuildingScope scope, LookupService lookups, CancellationToken ct)
     {
         var worker = await db.Workers.Include(w => w.Employer).FirstOrDefaultAsync(w => w.Id == id, ct)
                      ?? throw ApiProblemException.NotFound("Worker not found");
@@ -71,16 +73,17 @@ public static class WorkerAdminEndpoints
         if (bed is not null && !scope.Allows(bed.Room.Building.Code)) throw ApiProblemException.Forbidden("Building outside your scope");
 
         var (employer, employee, name, nationalId) = await ValidateAsync(request, id, db, ct);
+        var (nationality, category) = await LookupsAsync(request, lookups, ct);
         worker.EmployerId = employer.Id;
         worker.Employer = employer;
         worker.EmployeeNumber = employee;
         worker.FullName = name;
-        worker.Nationality = Trim(request.Nationality, 60);
+        worker.Nationality = nationality;
         worker.NationalId = nationalId;
         worker.Phone = Trim(request.Phone, 30);
         worker.ExpectedCheckOut = request.ExpectedCheckOut;
         worker.NationalIdExpiry = request.NationalIdExpiry;
-        worker.Category = request.Category;
+        worker.Category = category;
         worker.Shift = request.Shift;
         await db.SaveChangesAsync(ct);
         return Results.Ok(worker.ToDto(bed, http.User.CanViewSensitive()));
@@ -122,6 +125,11 @@ public static class WorkerAdminEndpoints
     }
 
     // ---- helpers --------------------------------------------------------------------------------------
+    /// <summary>Nationality and category are codes from the Setup lists; both optional.</summary>
+    private static async Task<(string? Nationality, string? Category)> LookupsAsync(SaveWorkerRequest request, LookupService lookups, CancellationToken ct) =>
+        (await lookups.ResolveAsync(LookupKind.Nationality, request.Nationality, nameof(request.Nationality), required: false, ct),
+         await lookups.ResolveAsync(LookupKind.WorkerCategory, request.Category, nameof(request.Category), required: false, ct));
+
     private static Task<Bed?> CurrentBedAsync(Guid workerId, AppDbContext db, CancellationToken ct) =>
         db.Beds.Include(b => b.Room).ThenInclude(r => r.Building).FirstOrDefaultAsync(b => b.WorkerId == workerId, ct);
 

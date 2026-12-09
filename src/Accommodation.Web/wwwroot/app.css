@@ -155,6 +155,9 @@ td.ltr, th.ltr { display: table-cell; }
     .qr-label .card { border: 1px dashed #999; }
 }
 
+/* QuickGrid pads a paginated page with rows of empty cells (no aria-rowindex) so the table keeps its height; a short page should not show them as blank rows. */
+table.quickgrid > tbody > tr:not([aria-rowindex]) { display: none; }
+
 /* ---- address card (Components/Shared/AddressCard.razor) -------------------- */
 .address-card legend { font-size: .95rem; }
 .address-search gmp-place-autocomplete { display: block; width: 100%; }

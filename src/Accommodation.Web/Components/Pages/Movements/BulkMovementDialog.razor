@@ -227,7 +227,9 @@
         {
             if (r.Errors is { Count: > 0 })
             {
-                if (r.Errors.Values.Any(v => v.Any(s => s.Contains("ExceptionReason", StringComparison.OrdinalIgnoreCase) || s.Contains("contracted bed", StringComparison.OrdinalIgnoreCase))))
+                // Only the Warn policy asks for a reason ("Give a reason for the exception"); under Block the API refuses
+                // with the same "contracted bed" wording and no reason would help, so the field stays hidden.
+                if (r.Errors.Values.Any(v => v.Any(s => s.Contains("Give a reason", StringComparison.OrdinalIgnoreCase))))
                     _exceptionNeeded = true;
                 _error = string.Join("\n", r.Errors.Select(kv => $"{ItemLabel(kv.Key, items)}: {string.Join(" ", kv.Value)}"));
             }

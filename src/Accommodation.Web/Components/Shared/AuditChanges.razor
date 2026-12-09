@@ -25,8 +25,12 @@
     /// <summary>"what" (badge + entity), "details" (changes) or "both".</summary>
     [Parameter] public string Mode { get; set; } = "both";
 
-    public static readonly string[] Actions = ["Login", "LoginFailed", "MfaChallenged", "MfaFailed", "Logout", "Created", "Modified", "Deleted", "RolesChanged", "BuildingAccessChanged"];
-    public static readonly string[] EntityTypes = ["AppUser", "Role", "Worker", "Employer", "EmployerContact", "Building", "Floor", "Room", "Bed", "MaintenanceRequest", "Attachment", "InventoryReport", "InventoryReportLine", "PreventivePlan", "PreventiveOccurrence", "Site", "Permission"];
+    // Every action AuditLog records plus the three row-level ones; every auditable entity type (the CLR names the interceptor stores).
+    public static readonly string[] Actions = ["Login", "LoginFailed", "MfaChallenged", "MfaFailed", "Logout", "AccountLocked", "PasswordResetRequested", "PasswordReset", "PasswordResetFailed",
+        "Created", "Modified", "Deleted", "RolesChanged", "BuildingAccessChanged", "DataImported", "ViewSensitive"];
+    public static readonly string[] EntityTypes = ["AppUser", "Role", "Permission", "Worker", "Employer", "EmployerContact", "EmployerContract", "Movement", "Site", "Building", "Floor", "Room", "Bed", "Asset",
+        "MaintenanceRequest", "MaintenanceEvent", "Attachment", "InventoryReport", "InventoryReportLine", "PreventivePlan", "PreventiveOccurrence", "AccessGroup", "AccessCommand",
+        "Notification", "ReportSchedule", "SystemSettings"];
 
     public string Label(string action) { var s = L[$"Audit.{action}"]; return s.ResourceNotFound ? action : s.Value; }
     public string EntityLabel(string type) { var s = L[$"Entity.{type}"]; return s.ResourceNotFound ? type : s.Value; }

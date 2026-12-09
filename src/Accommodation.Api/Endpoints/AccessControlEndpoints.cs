@@ -48,7 +48,8 @@ public static class AccessControlEndpoints
         return Results.Ok(new AccessControlSummaryDto(settings.AccessControlMode, await service.ProviderAsync(ct) is not null,
             await q.CountAsync(c => c.Status == AccessCommandStatus.Pending, ct),
             await q.CountAsync(c => c.Status == AccessCommandStatus.Failed, ct),
-            await q.CountAsync(c => c.CompletedAt != null && c.CompletedAt >= today, ct),
+            // "Completed today" means done (by the vendor or by hand); a cancelled command also carries CompletedAt but was never done.
+            await q.CountAsync(c => c.CompletedAt != null && c.CompletedAt >= today && c.Status != AccessCommandStatus.Cancelled, ct),
             AccessControlService.LastReconciliationAt, AccessControlService.LastReconciliationQueued));
     }
 

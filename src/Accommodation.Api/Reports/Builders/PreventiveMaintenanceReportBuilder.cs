@@ -3,6 +3,8 @@ using Accommodation.Api.Data;
 using Accommodation.Api.Data.Entities;
 using Accommodation.Api.Endpoints;
 using Accommodation.Contracts.Maintenance;
+using Accommodation.Api.Infrastructure;
+using Accommodation.Contracts.Setup;
 using Microsoft.EntityFrameworkCore;
 
 namespace Accommodation.Api.Reports.Builders;
@@ -12,7 +14,7 @@ namespace Accommodation.Api.Reports.Builders;
 /// due-date window with its outcome, checklist progress and any corrective request it raised.
 /// Same filters as the occurrences list endpoint.
 /// </summary>
-public sealed class PreventiveMaintenanceReportBuilder(AppDbContext db, BuildingScope scope) : IReportBuilder
+public sealed class PreventiveMaintenanceReportBuilder(AppDbContext db, BuildingScope scope, LookupService lookups) : IReportBuilder
 {
     public string Name => "preventive-maintenance";
     public string Title => "Preventive maintenance";
@@ -101,6 +103,7 @@ public sealed class PreventiveMaintenanceReportBuilder(AppDbContext db, Building
         doc.Facts.Add(new("Skipped", items.Count(o => o.Status == PreventiveOccurrenceStatus.Skipped).ToString()));
         doc.Facts.Add(new("Completed on time", completed.Count == 0 ? "–" : $"{onTime * 100 / completed.Count} %"));
 
+        var categories = await lookups.NamesAsync(LookupKind.MaintenanceCategory, ct);
         var planSection = new ReportSection
         {
             Title = "Plans",
@@ -112,7 +115,7 @@ public sealed class PreventiveMaintenanceReportBuilder(AppDbContext db, Building
             ]
         };
         foreach (var x in planRows)
-            planSection.Rows.Add([x.Plan.Title, x.Plan.Building.Code, x.Plan.Room?.Number ?? x.Plan.AssetTag, x.Plan.Category,
+            planSection.Rows.Add([x.Plan.Title, x.Plan.Building.Code, x.Plan.Room?.Number ?? x.Plan.AssetTag, categories.GetValueOrDefault(x.Plan.Category, x.Plan.Category),
                 FrequencyText(x.Plan.Frequency, x.Plan.Interval), x.Plan.NextDueAt, x.Plan.Technician?.FullName,
                 x.Plan.IsActive ? "Yes" : "No", x.Open, x.Completed]);
         doc.Sections.Add(planSection);
@@ -129,7 +132,7 @@ public sealed class PreventiveMaintenanceReportBuilder(AppDbContext db, Building
             ]
         };
         foreach (var o in items)
-            visitSection.Rows.Add([o.Plan.Title, o.Plan.Building.Code, o.Plan.Room?.Number ?? o.Plan.AssetTag, o.Plan.Category,
+            visitSection.Rows.Add([o.Plan.Title, o.Plan.Building.Code, o.Plan.Room?.Number ?? o.Plan.AssetTag, categories.GetValueOrDefault(o.Plan.Category, o.Plan.Category),
                 o.DueAt, o.Status, PreventiveMaintenanceEndpoints.IsOverdue(o, r.Now) ? "Yes" : "", o.Technician?.FullName,
                 o.CompletedAt, o.CompletedByName, o.Checklist.Count == 0 ? "" : $"{o.Checklist.Count(c => c.Done)}/{o.Checklist.Count}",
                 o.MaintenanceRequest?.Number, o.Notes]);

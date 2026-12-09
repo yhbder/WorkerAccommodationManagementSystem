@@ -4,6 +4,7 @@
 @inject AccommodationApiClient Api
 @inject InventoryStore Inventory
 @inject IConnectivity Net
+@inject ApiReachability Reach
 @inject ToastService Toasts
 @inject IStringLocalizer<SharedResource> L
 
@@ -11,11 +12,32 @@
 
 @if (_result is null)
 {
-    <EmptyState Icon="bi-qr-code-scan" Title="@L["ScanRoomQr"]" Text="@L["ScanHint"]">
-        <button type="button" class="btn btn-primary btn-lg px-4" @onclick="ScanAsync" disabled="@_busy">
-            @if (_busy) { <span class="spinner-border spinner-border-sm me-2"></span> } else { <i class="bi bi-camera me-2"></i> }
-            @L["ScanRoomQr"]
-        </button>
+    @* The camera page has no Windows implementation (dry-run defect D-020): there the code printed under the QR label
+       is typed instead, and on every platform typing is the fallback for a damaged or unreadable label. *@
+    <EmptyState Icon="bi-qr-code-scan" Title="@L["ScanRoomQr"]" Text="@(ScanService.CameraSupported ? L["ScanHint"] : L["CameraNotAvailableHere"])">
+        @if (ScanService.CameraSupported)
+        {
+            <button type="button" class="btn btn-primary btn-lg px-4" @onclick="ScanAsync" disabled="@_busy">
+                @if (_busy) { <span class="spinner-border spinner-border-sm me-2"></span> } else { <i class="bi bi-camera me-2"></i> }
+                @L["ScanRoomQr"]
+            </button>
+            @if (!_typing)
+            {
+                <button type="button" class="btn btn-link" @onclick="() => _typing = true">@L["EnterCodeInstead"]</button>
+            }
+        }
+        @if (_typing || !ScanService.CameraSupported)
+        {
+            <div class="w-100 text-start mt-2">
+                <label class="form-label" for="roomcode">@L["RoomCodeOrLink"]</label>
+                <input id="roomcode" class="form-control form-control-lg ltr" dir="ltr" autocomplete="off" autocapitalize="off" spellcheck="false"
+                       @bind="_typed" @bind:event="oninput" @onkeydown="OnKeyDown" />
+                <button type="button" class="btn btn-primary btn-lg w-100 mt-2" @onclick="ResolveTypedAsync" disabled="@(_busy || string.IsNullOrWhiteSpace(_typed))">
+                    @if (_busy) { <span class="spinner-border spinner-border-sm me-2"></span> } else { <i class="bi bi-search me-2"></i> }
+                    @L["FindRoom"]
+                </button>
+            </div>
+        }
     </EmptyState>
 }
 else
@@ -38,14 +60,15 @@ else
             <AuthorizeView Policy="Inventory.Edit">
                 <a class="btn btn-outline-primary btn-lg" href="/inventory/rooms/@_result.RoomId"><i class="bi bi-grid-3x3-gap me-2"></i>@L["CountRoom"]</a>
             </AuthorizeView>
-            <button type="button" class="btn btn-link" @onclick="() => _result = null">@L["ScanAgain"]</button>
+            <button type="button" class="btn btn-link" @onclick="Reset">@L["ScanAgain"]</button>
         </div>
     </div>
 }
 
 @code {
     private RoomQrResolutionDto? _result;
-    private bool _busy;
+    private bool _busy, _typing;
+    private string _typed = "";
 
     private async Task ScanAsync()
     {
@@ -54,25 +77,44 @@ else
         {
             var text = await Scanner.ScanAsync();
             if (text is null) return;                                     // cancelled or camera denied
-            if (!RoomQr.TryParse(text, out var token)) { Toasts.Error(L["NotARoomCode"]); return; }
-
-            if (Net.NetworkAccess == NetworkAccess.Internet)
-            {
-                try { _result = await Api.ResolveRoomQrAsync(token); } catch { }
-            }
-            if (_result is null)
-            {
-                // Offline (or unknown to the API): fall back to the cached snapshot.
-                var room = await Inventory.FindRoomByQrAsync(token);
-                if (room is not null)
-                {
-                    var b = await Inventory.GetBuildingAsync(room.BuildingId);
-                    var f = await Inventory.GetFloorAsync(room.FloorId);
-                    _result = new RoomQrResolutionDto(room.RoomId, room.Number, room.BuildingId, b?.Code ?? "", b?.Name ?? "", f?.Number ?? 0);
-                }
-            }
-            if (_result is null) Toasts.Error(L["RoomNotFound"]);
+            await ResolveAsync(text);
         }
         finally { _busy = false; }
     }
+
+    private async Task ResolveTypedAsync()
+    {
+        if (_busy || string.IsNullOrWhiteSpace(_typed)) return;
+        _busy = true;
+        try { await ResolveAsync(_typed); }
+        finally { _busy = false; }
+    }
+
+    private Task OnKeyDown(KeyboardEventArgs e) => e.Key == "Enter" ? ResolveTypedAsync() : Task.CompletedTask;
+
+    /// <summary>Same path for a scanned payload and a typed code: the API first, the cached snapshot when it does not answer.</summary>
+    private async Task ResolveAsync(string text)
+    {
+        if (!RoomQr.TryParse(text, out var token)) { Toasts.Error(L["NotARoomCode"]); return; }
+
+        if (Net.NetworkAccess == NetworkAccess.Internet)
+        {
+            try { _result = await Api.ResolveRoomQrAsync(token); } catch { }
+        }
+        if (_result is null)
+        {
+            // Offline, server down, or unknown to the API: fall back to the cached snapshot.
+            var room = await Inventory.FindRoomByQrAsync(token);
+            if (room is not null)
+            {
+                var b = await Inventory.GetBuildingAsync(room.BuildingId);
+                var f = await Inventory.GetFloorAsync(room.FloorId);
+                _result = new RoomQrResolutionDto(room.RoomId, room.Number, room.BuildingId, b?.Code ?? "", b?.Name ?? "", f?.Number ?? 0);
+            }
+        }
+        if (_result is null) Toasts.Error(L["RoomNotFound"]);
+        else _typed = "";
+    }
+
+    private void Reset() { _result = null; }
 }

@@ -1,12 +1,14 @@
 using Accommodation.Api.Auth;
 using Accommodation.Api.Data;
 using Accommodation.Api.Endpoints;
+using Accommodation.Api.Infrastructure;
+using Accommodation.Contracts.Setup;
 using Microsoft.EntityFrameworkCore;
 
 namespace Accommodation.Api.Reports.Builders;
 
 /// <summary>Worker roster with bed assignment. National ID is masked unless the caller holds Workers.ViewSensitive.</summary>
-public sealed class WorkersReportBuilder(AppDbContext db, BuildingScope scope) : IReportBuilder
+public sealed class WorkersReportBuilder(AppDbContext db, BuildingScope scope, LookupService lookups) : IReportBuilder
 {
     public string Name => "workers";
     public string Title => "Worker roster";
@@ -57,6 +59,7 @@ public sealed class WorkersReportBuilder(AppDbContext db, BuildingScope scope) :
             GeneratedAt = r.Now,
             GeneratedBy = r.User.DisplayName()
         };
+        var nationalities = await lookups.NamesAsync(LookupKind.Nationality, ct);
         doc.Facts.Add(new("Workers", rows.Count.ToString()));
         doc.Facts.Add(new("With a bed", rows.Count(x => x.b != null).ToString()));
         doc.Facts.Add(new("Employers", rows.Select(x => x.w.EmployerId).Distinct().Count().ToString()));
@@ -73,7 +76,7 @@ public sealed class WorkersReportBuilder(AppDbContext db, BuildingScope scope) :
             ]
         };
         foreach (var x in rows)
-            section.Rows.Add([x.w.EmployeeNumber, x.w.FullName, x.w.Nationality, unmask ? x.w.NationalId : Mapping.MaskNationalId(x.w.NationalId),
+            section.Rows.Add([x.w.EmployeeNumber, x.w.FullName, x.w.Nationality is null ? null : nationalities.GetValueOrDefault(x.w.Nationality, x.w.Nationality), unmask ? x.w.NationalId : Mapping.MaskNationalId(x.w.NationalId),
                 x.w.Employer.Name, x.b?.Room.Building.Code, x.b?.Room.Number, x.b?.Code, x.w.CheckedInAt, x.w.ExpectedCheckOut]);
         doc.Sections.Add(section);
         return doc;

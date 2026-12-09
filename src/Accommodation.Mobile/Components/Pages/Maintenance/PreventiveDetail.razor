@@ -1,11 +1,14 @@
 @page "/maintenance/preventive/{Id:guid}"
 @attribute [Authorize(Policy = "Maintenance.View")]
+@implements IDisposable
 @inject AccommodationApiClient Api
+@inject ApiReachability Reach
 @inject PreventiveStore Store
 @inject SyncQueue Sync
 @inject ToastService Toasts
 @inject IConnectivity Net
 @inject NavigationManager Nav
+@inject LookupStore Lookups
 @inject IStringLocalizer<SharedResource> L
 
 <AppBar Title="@(_visit?.PlanTitle ?? L["PreventiveVisit"])"
@@ -33,15 +36,20 @@ else
 
             <div class="d-flex align-items-center gap-2 mb-3 flex-wrap">
                 <StatusChip Preventive="_visit.Status" />
+                @if (_pendingSync)
+                {
+                    @* An action queued on the device (dry-run defect D-023): shown until the queue has sent it. *@
+                    <span class="chip" style="--chip: var(--bs-warning)" title="@L["PendingSyncHint"]"><i class="bi bi-cloud-arrow-up"></i> @L["PendingSync"]</span>
+                }
                 @if (_visit.IsOverdue) { <span class="chip" style="--chip: var(--bs-danger)"><i class="bi bi-exclamation-triangle"></i> @L["Overdue"]</span> }
                 <span class="chip"><i class="bi @StatusCss.Icon(_visit.Frequency)"></i> @FrequencyText</span>
                 @if (_visit.MaintenanceRequestNumber is not null) { <a class="chip text-decoration-none status-maintenance" href="/maintenance/@_visit.MaintenanceRequestId"><i class="bi bi-tools"></i> <span class="ltr">@_visit.MaintenanceRequestNumber</span></a> }
             </div>
 
-            @if (!string.IsNullOrWhiteSpace(_visit.PlanDescription)) { <p class="fs-6 mb-3">@_visit.PlanDescription</p> }
+            @if (!string.IsNullOrWhiteSpace(_visit.PlanDescription)) { <p class="fs-6 mb-3" dir="auto">@_visit.PlanDescription</p> }
 
             <dl class="row small mb-3">
-                <dt class="col-5 text-body-secondary">@L["Category"]</dt><dd class="col-7"><i class="bi @StatusCss.Icon(_visit.Category) me-1"></i>@L[$"MaintenanceCategory.{_visit.Category}"]</dd>
+                <dt class="col-5 text-body-secondary">@L["Category"]</dt><dd class="col-7"><i class="bi @StatusCss.Icon(_visit.Category) me-1"></i>@Lookups.Name(LookupKind.MaintenanceCategory, _visit.Category)</dd>
                 <dt class="col-5 text-body-secondary">@L["Building"]</dt><dd class="col-7">@_visit.BuildingName <span class="ltr text-body-secondary">(@_visit.BuildingCode)</span></dd>
                 @if (_visit.RoomNumber is not null) { <dt class="col-5 text-body-secondary">@L["Room"]</dt><dd class="col-7 ltr">@_visit.RoomNumber</dd> }
                 @if (_visit.AssetTag is not null) { <dt class="col-5 text-body-secondary">@L["Asset"]</dt><dd class="col-7 ltr">@_visit.AssetTag</dd> }
@@ -70,7 +78,7 @@ else
                         <label class="list-item" style="min-height: 52px;">
                             <input class="form-check-input flex-shrink-0 me-2" type="checkbox" checked="@item.Done" disabled="@(!IsOpen || _busy)"
                                    @onchange="e => Tick(index, e.Value is true)" style="width: 1.4rem; height: 1.4rem;" />
-                            <span class="list-item-body @(item.Done ? "text-decoration-line-through text-body-secondary" : "")">@item.Text</span>
+                            <span class="list-item-body @(item.Done ? "text-decoration-line-through text-body-secondary" : "")" dir="auto">@item.Text</span>
                         </label>
                     }
                 </div>
@@ -80,11 +88,11 @@ else
                 <label class="form-label" for="notes">@L["Notes"]</label>
                 @if (IsOpen)
                 {
-                    <textarea id="notes" class="form-control" rows="3" @bind="_notes" disabled="@_busy"></textarea>
+                    <textarea id="notes" class="form-control" rows="3" dir="auto" @bind="_notes" disabled="@_busy"></textarea>
                 }
                 else
                 {
-                    <p class="mb-0 @(_visit.Notes is null ? "text-body-secondary" : "")">@(_visit.Notes ?? "—")</p>
+                    <p class="mb-0 @(_visit.Notes is null ? "text-body-secondary" : "")" dir="auto">@(_visit.Notes ?? "—")</p>
                 }
             </div>
 
@@ -124,7 +132,7 @@ else
 <BottomSheet @bind-Open="_skipOpen" Title="@L["SkipVisit"]">
     <div class="mb-3">
         <label class="form-label" for="skipreason">@L["SkipReason"]</label>
-        <textarea id="skipreason" class="form-control" rows="3" @bind="_skipReason"></textarea>
+        <textarea id="skipreason" class="form-control" rows="3" dir="auto" @bind="_skipReason"></textarea>
     </div>
     <button type="button" class="btn btn-primary btn-lg w-100" @onclick="SkipAsync" disabled="@_busy">@L["SkipVisit"]</button>
 </BottomSheet>
@@ -135,14 +143,19 @@ else
     private PreventiveOccurrenceDto? _visit;
     private List<PreventiveChecklistItemDto> _checklist = [];
     private string? _notes, _skipReason;
-    private bool _loading, _busy, _skipOpen, _fromCache;
+    private bool _loading, _busy, _skipOpen, _fromCache, _pendingSync;
     private DateTime? _cachedAtUtc;
 
-    private bool Offline => Net.NetworkAccess != NetworkAccess.Internet;
+    /// <summary>No network, or a network whose API does not answer: both mean "queue it".</summary>
+    private bool Offline => Net.NetworkAccess != NetworkAccess.Internet || Reach.Unreachable;
     private bool IsOpen => _visit?.Status is PreventiveOccurrenceStatus.Scheduled or PreventiveOccurrenceStatus.InProgress;
     private string FrequencyText => _visit is null ? "" : _visit.Interval > 1
         ? $"{L[$"PreventiveFrequency.{_visit.Frequency}"]} ×{_visit.Interval}"
         : L[$"PreventiveFrequency.{_visit.Frequency}"];
+
+    protected override void OnInitialized() => Sync.Changed += OnSyncChanged;
+
+    protected override Task OnInitializedAsync() => Lookups.EnsureLoadedAsync();
 
     protected override Task OnParametersSetAsync() => LoadAsync();
 
@@ -154,10 +167,26 @@ else
             var (item, info) = await Store.GetOccurrenceAsync(Id);
             if (item is not null) Show(item);
             _fromCache = info.FromCache; _cachedAtUtc = info.AsOfUtc;
+            _pendingSync = await HasPendingAsync();
         }
         catch (Exception) { /* offline and nothing cached */ }
         finally { _loading = false; }
     }
+
+    private async Task<bool> HasPendingAsync() =>
+        await Sync.HasPendingForAsync(SyncQueue.Kinds.PreventiveStart, Id)
+        || await Sync.HasPendingForAsync(SyncQueue.Kinds.PreventiveComplete, Id)
+        || await Sync.HasPendingForAsync(SyncQueue.Kinds.PreventiveSkip, Id);
+
+    /// <summary>The queue sent (or dropped) this visit's action: show what the server now holds.</summary>
+    private void OnSyncChanged() => _ = InvokeAsync(async () =>
+    {
+        if (!_pendingSync || await HasPendingAsync()) return;
+        await LoadAsync();
+        StateHasChanged();
+    });
+
+    public void Dispose() => Sync.Changed -= OnSyncChanged;
 
     private void Show(PreventiveOccurrenceDto item)
     {
@@ -218,12 +247,14 @@ else
             if (result.Ok)
             {
                 if (result.Value is not null) Show(result.Value);
+                _pendingSync = false;
                 await Store.RememberAsync(_visit!);
                 Toasts.Success(_visit!.NextDueAt is { } next ? $"{successText} · {L["NextDue"]} {next.LocalDateTime.ToString("d", CultureInfo.CurrentCulture)}" : successText);
             }
             else if (result.IsTransient)
             {
                 await Sync.EnqueueAsync(kind, op, $"{before.PlanTitle} · {before.BuildingCode}");
+                _pendingSync = true;
                 await Store.RememberAsync(_visit!);
                 Toasts.Show(L["VisitQueued"], ToastKind.Info);
             }

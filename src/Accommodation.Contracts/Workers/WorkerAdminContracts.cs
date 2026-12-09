@@ -33,7 +33,7 @@ public sealed record SaveWorkerRequest(
     string? Phone,
     DateOnly? ExpectedCheckOut,
     DateOnly? NationalIdExpiry = null,
-    WorkerCategory? Category = null,
+    string? Category = null,
     WorkShift? Shift = null);
 
 /// <summary>BedId = null releases the worker's current bed (check-out); otherwise the worker moves to that bed.</summary>

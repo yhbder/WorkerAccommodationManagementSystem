@@ -28,9 +28,21 @@ DevExpress packages, components, controls and reporting are excluded by requirem
 - [docs/uat-runbook.md](docs/uat-runbook.md): the user-acceptance runbook for the staging site: setup, T01–T16 as
   numbered steps with the exact screens, controls and expected results, a bilingual/RTL/Hijri checklist, sign-off
   page and defect log.
+- [docs/user-guide-office.md](docs/user-guide-office.md): the task-based user guide for the office web app, by role
+  (Camp Manager, Inventory Clerk, Technician, Administrator): signing in, language and Hijri dates, every daily task
+  with its route, steps, system effects and common messages, with screenshots in `docs/images/guide/`.
+- [docs/user-guide-field.md](docs/user-guide-field.md): the user guide for the field app (technicians, inventory
+  clerks, camp managers): server choice, signing in, Home, inventory walk and room count, room QR scan, maintenance
+  requests and preventive visits, working offline and the sync queue, settings and reports, with screenshots in
+  `docs/images/guide/`.
 - [docs/mobile-distribution.md](docs/mobile-distribution.md): building and signing the field app per platform
   (Android AAB/APK, iOS, Windows MSIX), where signing secrets live, MDM-versus-store options, crash and update
   strategy, API environments and the server picker, first-device checklist.
+- [docs/backup-restore.md](docs/backup-restore.md): what is backed up and where (database, photos, private worker
+  documents), the nightly Task Scheduler job and its retention, required permissions, the restore procedure (side-by-side
+  check and full replacement during an incident), the post-restore check, the quarterly restore test and the LocalDB
+  rehearsal of 8 December 2026; scripts `deploy/Backup-Accommodation.ps1`, `Restore-Accommodation.ps1`,
+  `Register-AccommodationBackupTask.ps1`.
 
 ## Mobile app (`Accommodation.Mobile`)
 
@@ -109,7 +121,9 @@ dotnet run --project src/Accommodation.Api --launch-profile https
 
 On start the API applies the EF Core migrations, seeds the permission catalog
 (`Features.All` × `PermissionAction`), the system roles (Administrator = `*`, Technician,
-Inventory Clerk, Camp Manager), the test users and, when the database is empty, a demo estate:
+Inventory Clerk, Camp Manager), the Setup reference lists (room types, worker and maintenance categories with Arabic
+names, nationalities; demo manufacturers and models), the editable texts (every key of the office and field apps'
+`SharedResource.resx` / `.ar.resx`, which the API embeds, into `LocalizationResources`; edited under Setup › Localization), the test users and, when the database is empty, a demo estate:
 1 site, 2 buildings × 3 floors, 20 rooms, 80 beds in all five states with workers and employers,
 10 maintenance requests. Swagger UI is at `https://localhost:7201/swagger` (Development only).
 
@@ -301,16 +315,49 @@ framework-dependent (`net11.0`) and run under IIS (in-process, `web.config` is g
 plain Kestrel behind a reverse proxy. Nothing secret is in the repo or in the published folders: secrets
 arrive as environment variables.
 
+### Two environments: Staging and Production
+
+| | Staging (UAT, training) | Production |
+|---|---|---|
+| Publish | `pwsh ./deploy/publish.ps1 -Environment Staging` | `pwsh ./deploy/publish.ps1 -Environment Production -PromoteFrom artifacts/publish/staging` |
+| Folders | `artifacts/publish/staging/api`, `.../staging/web` | `artifacts/publish/production/api`, `.../production/web` |
+| `ASPNETCORE_ENVIRONMENT` | `Staging`, written into each generated `web.config` | `Production`, written into each generated `web.config` |
+| Settings files | `appsettings.json` + `appsettings.Staging.json` (in the repo, shipped) | `appsettings.json` + `appsettings.Production.json` (from `deploy/*.appsettings.Production.example.json`, edited per server; `appsettings.Staging.json` is removed) |
+| Seed | on, demo estate in an empty database, the five test users of `appsettings.Staging.json` (each needs `Seed__Users__<n>__Password`); for UAT on migrated trial data start the first time with `Seed__DemoData=false` | off; on for the first start only to create the first administrator. `Seed:DemoData` refused |
+| MFA | real e-mailed code (`Auth:MfaAcceptAnyCode` false; any-code acceptance exists only in Development) | real e-mailed code; `Auth:MfaAcceptAnyCode` refused |
+| Mail | no relay: `.eml` files in `App_Data/mail` (set `Email__Host` to test a relay) | SMTP relay from `appsettings.Production.json`, password in `Email__Password` |
+| Dispatchers | notifications and access control on; access control talks to the stub provider (`AccessControl:UseStub` true) | both on; `AccessControl:UseStub` false, vendor key in `AccessControl__ApiKey` |
+| Logging | `Microsoft.AspNetCore` at Information (request lines for defect analysis) | `Microsoft.AspNetCore` at Warning |
+| Database, attachments, keys | own database, own attachment and key-ring folders, own `Jwt__SigningKey` | own database, own folders, own `Jwt__SigningKey` |
+| Field app | server picker entry "Staging" (build default with `-p:ApiEnvironment=Staging`) | server picker entry "Production" (default of every Release build) |
+
+**Promotion path.** The build that passed UAT on staging goes to production unchanged: `-PromoteFrom` copies the
+staging folders into the production folders without rebuilding, removes `appsettings.Staging.json`, writes
+`ASPNETCORE_ENVIRONMENT=Production` into `web.config` and checks the settings. Only the environment and its settings
+differ. The script prints the build (`1.0.0+<commit>`, also the `Accommodation.Api.dll` product version) so both sides
+can be compared. A fresh Production publish (`-Environment Production` without `-PromoteFrom`) builds the same commit.
+
+**Settings that must come from the host.** In Staging and Production the API refuses to start, naming the setting,
+without `ConnectionStrings__Default`, `Jwt__SigningKey`, an absolute `Attachments__RootPath` and a real
+`Notifications__WebBaseUrl` (the `*.example.*` placeholders count as missing); in Production also when
+`Seed:DemoData` or `Auth:MfaAcceptAnyCode` is on. The web app refuses to start without an absolute `Api__BaseUrl`
+that is not the placeholder (`appsettings.json` holds none; Development sets localhost). `appsettings.json` no longer
+carries a connection string: Development's is in `appsettings.Development.json`.
+
 ### Publish
 
 ```bash
-pwsh ./deploy/publish.ps1
+pwsh ./deploy/publish.ps1 -Environment Staging
+pwsh ./deploy/publish.ps1 -Environment Production -PromoteFrom artifacts/publish/staging
 ```
 
-Writes `artifacts/publish/api` and `artifacts/publish/web` (Release, `win-x64`; pass `-Runtime linux-x64`
-for Linux). Copy `deploy/api.appsettings.Production.example.json` and
-`deploy/web.appsettings.Production.example.json` next to each app as `appsettings.Production.json` and
-edit the host names and paths. Set `ASPNETCORE_ENVIRONMENT=Production` on both sites.
+Writes `artifacts/publish/<environment>/api` and `.../web` (Release, `win-x64`; pass `-Runtime linux-x64` for Linux,
+where the service definition sets `ASPNETCORE_ENVIRONMENT` instead of `web.config`; `-Output` changes the root,
+`-ArtifactsPath` the intermediate build folder). For Production, copy `deploy/api.appsettings.Production.example.json`
+and `deploy/web.appsettings.Production.example.json` next to each app as `appsettings.Production.json` and edit the
+host names and paths, or pass the edited copies with `-ApiSettings` / `-WebSettings` so the script ships and checks
+them. Production is refused, and its folder removed, when the published API settings have `Seed:DemoData` or
+`Auth:MfaAcceptAnyCode` on.
 
 ### Environment variables
 
@@ -319,7 +366,8 @@ edit the host names and paths. Set `ASPNETCORE_ENVIRONMENT=Production` on both s
 | API | `ConnectionStrings__Default` | SQL Server connection string (a SQL login or the app pool's Windows account with `Trusted_Connection=True`). The account needs `db_owner` while `Database:MigrateOnStartup` is on. |
 | API | `Jwt__SigningKey` | HS256 key, at least 32 characters, random. Rotating it signs every mobile and web user out. |
 | API | `Attachments__RootPath` | Absolute folder for uploaded photos, outside the site folder so redeploys keep them. |
-| API | `Seed__Enabled`, `Seed__Users__0__Password` | First start only: creates the administrator listed under `Seed:Users` in `appsettings.Production.json`. Turn `Seed:Enabled` off afterwards and remove the variable; the password is applied only when the user is first created. |
+| API | `Notifications__WebBaseUrl` | Public address of the office web app, used in e-mail links. Required in Staging and Production. |
+| API | `Seed__Enabled`, `Seed__Users__0__Password` | Production, first start only: creates the administrator listed under `Seed:Users` in `appsettings.Production.json`. Turn `Seed:Enabled` off afterwards and remove the variable; the password is applied only when the user is first created. Staging seeds on every start; set `Seed__Users__<n>__Password` for each test user wanted. |
 | API | `Database__MigrateOnStartup` | `true` (default) applies pending migrations at startup. Set `false` when several API instances start together or schema changes ship separately (`dotnet ef migrations script`); the API then refuses to start while migrations are pending. |
 | Web | `Api__BaseUrl` | The API's public HTTPS address with a trailing slash. Server to server; the browser never calls the API. |
 | Web | `DataProtection__KeysPath` | Folder for the data-protection key ring that protects the auth cookie. Required when more than one web node runs; otherwise cookies from one node are invalid on another. Restrict the folder to the app's account. |
@@ -353,32 +401,35 @@ Both return plain text `Healthy` / `Unhealthy` with 200 / 503 and need no authen
   for an estate of this size, and keep it off hosts that run builds or other heavy tooling. The concurrency
   check (design document, section 11.1) showed what a starved instance does: queries queue for memory
   grants, hit the 30 s command timeout and the API answers 500 while idle. LocalDB is for development only.
-- **Swagger** is served only in Development. Demo data (`Seed:DemoData`) is for Development; the API logs a
-  warning if it is on anywhere else.
+- **Swagger** is served only in Development. Demo data (`Seed:DemoData`) is for Development and Staging; the API
+  refuses to start with it in Production and logs a warning in any other environment.
 - **Administrator MFA.** Administrators receive a one-time 6-digit code by e-mail at every sign-in (valid
   10 minutes, 5 attempts). It needs a working `Email` relay; keep `Auth:MfaAcceptAnyCode` off outside
-  Development (the API logs a warning when it is on elsewhere). Password resets use the same relay and the
+  Development (Production refuses to start with it on; other environments log a warning). Password resets use the same relay and the
   link points at `Notifications:WebBaseUrl`.
 - **Backups.** Three things to back up: the SQL database (full backup nightly, transaction log every 15
   minutes if point-in-time recovery is wanted), the attachments folder and its private sibling
   `<RootPath>-private` (worker documents). The web app's key-ring folder is worth keeping too, otherwise
-  every cookie is invalidated after a restore. A SQL Agent job or the Windows Task Scheduler running
-  `sqlcmd -Q "BACKUP DATABASE CpcAccommodation TO DISK='D:BackupsCpcAccommodation.bak' WITH INIT, COMPRESSION"`
-  is enough for a pilot; keep at least 14 days and copy them off the server.
+  every cookie is invalidated after a restore. `deploy/Backup-Accommodation.ps1`, registered as a daily Task
+  Scheduler job by `deploy/Register-AccommodationBackupTask.ps1`, takes the database and attachment backups,
+  verifies them and keeps 14 days by default; the procedure, permissions and restore steps are in
+  [docs/backup-restore.md](docs/backup-restore.md). Copy the backup folder off the server.
 - **Restore drill (before go-live and every quarter).** Restore the newest backup to the test SQL instance
   under another name, point a test API at it (`ConnectionStrings__Default`, `Database__MigrateOnStartup=false`),
   sign in, open the dashboard and a worker document, and record the time it took. A backup that was never
   restored is not a backup.
 - **Test and production.** Separate databases, separate attachment folders, separate sites with their own
-  host names and `Jwt__SigningKey`; demo data only on test. Promote by publishing the same build to both.
+  host names and `Jwt__SigningKey`; demo data only on staging. See "Two environments" above: publish with
+  `-Environment Staging`, promote the tested folders with `-Environment Production -PromoteFrom`.
 
 ### Rehearsal checklist (done once on a developer machine before the first server)
 
 A full dry run of the deployment takes about ten minutes and catches configuration mistakes while they are
 cheap. It was last run on 8 December 2026 against the published Release builds; every step below passed.
 
-1. `pwsh ./deploy/publish.ps1 -Output <scratch>\publish` (about 2 minutes). Check that each folder holds
-   `web.config`, `appsettings.json` and the app's DLL, and that `appsettings.Development.json` is absent.
+1. `pwsh ./deploy/publish.ps1 -Environment Production -Output <scratch>\publish` (about 2 minutes). Check that each
+   folder under `production` holds `web.config` (with `ASPNETCORE_ENVIRONMENT=Production`), `appsettings.json` and
+   the app's DLL, and that `appsettings.Development.json` and `appsettings.Staging.json` are absent.
 2. Copy the two `deploy/*.appsettings.Production.example.json` files next to the apps as
    `appsettings.Production.json`; set `AllowedHosts`, `Api:BaseUrl`, `Notifications:WebBaseUrl`, the attachment,
    mail pickup and key-ring paths. Leave `Email:Host` empty for the dry run so MFA codes land in the pickup folder.

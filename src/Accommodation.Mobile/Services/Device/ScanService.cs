@@ -6,8 +6,12 @@ namespace Accommodation.Mobile.Services.Device;
 /// </summary>
 public sealed class ScanService
 {
+    /// <summary>ZXing.Net.MAUI has no camera implementation on Windows: the Scan page offers typed entry there instead (D-020).</summary>
+    public static bool CameraSupported => DeviceInfo.Current.Platform != DevicePlatform.WinUI;
+
     public async Task<string?> ScanAsync()
     {
+        if (!CameraSupported) return null;
         var status = await Permissions.CheckStatusAsync<Permissions.Camera>();
         if (status != PermissionStatus.Granted)
             status = await Permissions.RequestAsync<Permissions.Camera>();

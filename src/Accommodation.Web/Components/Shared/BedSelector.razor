@@ -1,4 +1,5 @@
 @inject AccommodationApiClient Api
+@inject LookupCatalog Catalog
 @inject IStringLocalizer<SharedResource> L
 
 @* Building -> room -> bed picker. Available beds and reserved beds can be chosen (a bed held for another worker is refused by the API with a clear message).
@@ -52,8 +53,9 @@
                     <optgroup label="@floor.Name">
                         @foreach (var room in _snapshot.Rooms.Where(r => r.FloorId == floor.Id))
                         {
-                            var free = _snapshot.Beds.Count(b => b.RoomId == room.Id && b.Status is BedStatus.Available or BedStatus.Reserved);
-                            <option value="@room.Id" disabled="@(free == 0)">@room.Number · @L[$"RoomType.{room.Type}"] · @free/@room.Capacity @L["Available"]</option>
+                            var free = _snapshot.Beds.Count(b => b.RoomId == room.Id && b.Status == BedStatus.Available);
+                            var reserved = _snapshot.Beds.Count(b => b.RoomId == room.Id && b.Status == BedStatus.Reserved);
+                            <option value="@room.Id" disabled="@(free + reserved == 0)">@room.Number · @Catalog.Name(LookupKind.RoomType, room.Type) · @free/@room.Capacity @L["Available"]@(reserved > 0 ? $" · {reserved} {L["BedStatus.Reserved"]}" : "")</option>
                         }
                     </optgroup>
                 }
@@ -71,7 +73,7 @@
             var selected = BedId == bed.Id;
             <button type="button" class="bed-tile @StatusCss.For(bed.Status) @(selected ? "border-primary border-2" : "")" disabled="@(!selectable)" @onclick="() => SelectAsync(bed)">
                 <div class="bed-code ltr">@bed.Code</div>
-                <div class="bed-worker">@(bed.WorkerName ?? L[$"BedStatus.{bed.Status}"])</div>
+                <div class="bed-worker">@(bed.WorkerName ?? (bed.ReservedForName is null ? L[$"BedStatus.{bed.Status}"] : string.Format(L["ReservedFor"], bed.ReservedForName)))</div>
             </button>
         }
     </div>
@@ -86,6 +88,8 @@
     [Parameter] public EventCallback<Guid?> BedIdChanged { get; set; }
     /// <summary>"B1 / 105 / A" of the selected bed, for confirmation text.</summary>
     [Parameter] public EventCallback<string?> LocationChanged { get; set; }
+    /// <summary>The room of the chosen bed, so the caller can tell a bed in a room contracted to the worker's employer.</summary>
+    [Parameter] public EventCallback<Guid?> RoomIdChanged { get; set; }
     [Parameter] public bool Disabled { get; set; }
 
     private readonly string _id = $"bs-{Guid.NewGuid():N}";
@@ -98,6 +102,8 @@
 
     protected override async Task OnParametersSetAsync()
     {
+        await Catalog.EnsureLoadedAsync();
+
         if (WorkerId == _recommendedFor) return;
         _recommendedFor = WorkerId;
         _recommendations = null; _showAll = false;
@@ -115,7 +121,7 @@
     {
         var text = r.Code switch
         {
-            "SameCategory" => L[$"WorkerCategory.{r.Text}"].Value,
+            "SameCategory" => Catalog.Name(LookupKind.WorkerCategory, r.Text),
             "SameShift" => L[$"WorkShift.{r.Text}"].Value,
             _ => r.Text ?? ""
         };
@@ -136,6 +142,7 @@
         }
         _roomId = r.RoomId.ToString();
         await BedIdChanged.InvokeAsync(r.BedId);
+        await RoomIdChanged.InvokeAsync(r.RoomId);
         await LocationChanged.InvokeAsync($"{r.BuildingCode} / {r.RoomNumber} / {r.BedCode}");
     }
 
@@ -161,6 +168,7 @@
     {
         var room = _snapshot!.Rooms.Single(r => r.Id == bed.RoomId);
         await BedIdChanged.InvokeAsync(bed.Id);
+        await RoomIdChanged.InvokeAsync(bed.RoomId);
         await LocationChanged.InvokeAsync($"{_snapshot.Building.Code} / {room.Number} / {bed.Code}");
     }
 
@@ -168,6 +176,7 @@
     {
         if (BedId is null) return;
         await BedIdChanged.InvokeAsync(null);
+        await RoomIdChanged.InvokeAsync(null);
         await LocationChanged.InvokeAsync(null);
     }
 }

@@ -1,6 +1,7 @@
 @page "/maintenance/preventive"
 @attribute [Authorize(Policy = "Maintenance.View")]
 @inject AccommodationApiClient Api
+@inject LookupCatalog Catalog
 @inject AuthenticationStateProvider AuthState
 @inject IStringLocalizer<SharedResource> L
 
@@ -87,7 +88,7 @@ else
                 <TemplateColumn Title="@L["Plan"]"><a class="fw-semibold" href="/maintenance/preventive/visits/@context.Id">@context.PlanTitle</a></TemplateColumn>
                 <TemplateColumn Title="@L["Building"]"><span class="ltr">@context.BuildingCode@(context.RoomNumber is null ? "" : $" / {context.RoomNumber}")</span></TemplateColumn>
                 <TemplateColumn Title="@L["Asset"]"><span class="ltr">@(context.AssetTag ?? "—")</span></TemplateColumn>
-                <TemplateColumn Title="@L["Category"]"><i class="bi @StatusCss.Icon(context.Category) me-1 text-body-secondary" aria-hidden="true"></i>@L[$"MaintenanceCategory.{context.Category}"]</TemplateColumn>
+                <TemplateColumn Title="@L["Category"]"><i class="bi @StatusCss.CategoryIcon(context.Category) me-1 text-body-secondary" aria-hidden="true"></i>@Catalog.Name(LookupKind.MaintenanceCategory, context.Category)</TemplateColumn>
                 <TemplateColumn Title="@L["Status"]"><StatusBadge Preventive="context.Status" Small="true" /></TemplateColumn>
                 <TemplateColumn Title="@L["Technician"]">@(context.TechnicianName ?? L["Unassigned"])</TemplateColumn>
                 <TemplateColumn Title="@L["Checklist"]">
@@ -122,6 +123,8 @@ else
 
     protected override async Task OnInitializedAsync()
     {
+        await Catalog.EnsureLoadedAsync();
+
         var user = (await AuthState.GetAuthenticationStateAsync()).User;
         _isTechnician = user.IsTechnician();
         _filter.AssignedToMe = _isTechnician;

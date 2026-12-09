@@ -6,6 +6,7 @@
 @inject ToastService Toasts
 @inject IConnectivity Net
 @inject NavigationManager Nav
+@inject LookupStore Lookups
 @inject IStringLocalizer<SharedResource> L
 
 <AppBar Title="@(FromVisit ? L["RaiseRequest"] : L["NewMaintenanceRequest"])" ShowBack="true" BackHref="@(FromVisit ? $"/maintenance/preventive/{OccurrenceId}" : "/maintenance")" />
@@ -38,7 +39,7 @@
             <div class="col-12 col-md-6">
                 <label class="form-label" for="cat">@L["Category"]</label>
                 <InputSelect id="cat" class="form-select form-select-lg" @bind-Value="Model.Category">
-                    @foreach (var c in Enum.GetValues<MaintenanceCategory>()) { <option value="@c">@L[$"MaintenanceCategory.{c}"]</option> }
+                    @foreach (var c in _categories) { <option value="@c">@Lookups.Name(LookupKind.MaintenanceCategory, c)</option> }
                 </InputSelect>
             </div>
             <div class="col-12 col-md-6">
@@ -51,7 +52,7 @@
 
         <div class="mb-3">
             <label class="form-label" for="desc">@L["Description"]</label>
-            <InputTextArea id="desc" class="form-control form-control-lg" rows="4" @bind-Value="Model.Description" />
+            <InputTextArea id="desc" class="form-control form-control-lg" rows="4" dir="auto" @bind-Value="Model.Description" />
             <ValidationMessage For="() => Model.Description" />
         </div>
 
@@ -83,7 +84,7 @@
             <ListItem OnClick="() => PickRoom(r)" ShowChevron="false">
                 <Leading><span class="avatar ltr">@r.Number</span></Leading>
                 <Primary>@L["Room"] <span class="ltr">@r.Number</span></Primary>
-                <Secondary>@L[$"RoomType.{r.Type}"] · @r.Capacity @L["Beds"]</Secondary>
+                <Secondary>@Lookups.Name(LookupKind.RoomType, r.Type) · @r.Capacity @L["Beds"]</Secondary>
                 <Trailing><StatusChip Bed="r.Status" Small="true" /></Trailing>
             </ListItem>
         }
@@ -106,17 +107,33 @@
     private List<CapturedPhoto> _photos = [];
     private bool _busy, _roomSheet;
     private string _roomSearch = "";
+    private List<string> _categories = [];
 
     protected override async Task OnInitializedAsync()
     {
         try { _buildings = await Inventory.GetBuildingsAsync(); } catch { }
-        if (Enum.TryParse<MaintenanceCategory>(Category, true, out var category)) Model.Category = category;
+        if (!string.IsNullOrWhiteSpace(Category)) Model.Category = Category;
+        await LoadCategoriesAsync();
         if (BuildingId is not null) await OnBuildingChanged(BuildingId);
         if (RoomId is not null)
         {
             _room = await Inventory.GetRoomAsync(RoomId.Value);
             if (_room is not null && Model.BuildingId is null) await OnBuildingChanged(_room.BuildingId);
         }
+    }
+
+    /// <summary>
+    /// The office's active categories; with no list yet (first start offline) the built-in codes. The current value
+    /// stays selectable even when the office has retired it, e.g. a category handed over by a preventive visit.
+    /// </summary>
+    private async Task LoadCategoriesAsync()
+    {
+        var active = await Lookups.ItemsAsync(LookupKind.MaintenanceCategory);
+        _categories = active.Count > 0 ? active.Select(c => c.Code).ToList() : [.. MaintenanceCategory.BuiltIn];
+        var match = _categories.FirstOrDefault(c => string.Equals(c, Model.Category, StringComparison.OrdinalIgnoreCase));
+        if (match is not null) Model.Category = match;                                        // the select matches values exactly
+        else if (string.IsNullOrWhiteSpace(Category) && _categories.Count > 0) Model.Category = _categories[0];   // default retired by the office
+        else _categories.Add(Model.Category);
     }
 
     private async Task OnBuildingChanged(Guid? id)
@@ -168,7 +185,7 @@
             else if (result.IsTransient)
             {
                 var b = _buildings.FirstOrDefault(x => x.BuildingId == Model.BuildingId);
-                var summary = $"{b?.Code}{(_room is null ? "" : $" / {_room.Number}")}: {L[$"MaintenanceCategory.{Model.Category}"]}";
+                var summary = $"{b?.Code}{(_room is null ? "" : $" / {_room.Number}")}: {Lookups.Name(LookupKind.MaintenanceCategory, Model.Category)}";
                 if (raise is not null) await Sync.EnqueueAsync(SyncQueue.Kinds.PreventiveRaiseRequest, new PreventiveRaiseRequestOp(OccurrenceId!.Value, raise), summary);
                 else await Sync.EnqueueAsync(SyncQueue.Kinds.MaintenanceCreate, request, summary);
                 Toasts.Show(L["RequestQueued"], ToastKind.Info);
@@ -186,7 +203,7 @@
     {
         [Required(ErrorMessageResourceType = typeof(ValidationText), ErrorMessageResourceName = nameof(ValidationText.Required))]
         public Guid? BuildingId { get; set; }
-        public MaintenanceCategory Category { get; set; } = MaintenanceCategory.Other;
+        public string Category { get; set; } = MaintenanceCategory.Other;
         public MaintenancePriority Priority { get; set; } = MaintenancePriority.Normal;
         [Required(ErrorMessageResourceType = typeof(ValidationText), ErrorMessageResourceName = nameof(ValidationText.Required))]
         [StringLength(1000, ErrorMessageResourceType = typeof(ValidationText), ErrorMessageResourceName = nameof(ValidationText.MaxLength))]

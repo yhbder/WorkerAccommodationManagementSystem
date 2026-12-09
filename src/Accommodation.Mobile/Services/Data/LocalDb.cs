@@ -38,7 +38,7 @@ public class CachedRoom
     [Indexed] public Guid FloorId { get; set; }
     [Indexed] public Guid BuildingId { get; set; }
     public string Number { get; set; } = "";
-    public RoomType Type { get; set; }
+    public string Type { get; set; } = RoomType.Standard;
     public int Capacity { get; set; }
     public BedStatus Status { get; set; }
     public string? QrToken { get; set; }

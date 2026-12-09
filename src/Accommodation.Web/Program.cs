@@ -11,13 +11,23 @@ using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Diagnostics.HealthChecks;
 using Microsoft.AspNetCore.Components.Authorization;
 using Microsoft.AspNetCore.Localization;
+using Microsoft.Extensions.Localization;
 using Microsoft.Extensions.Options;
 
 var builder = WebApplication.CreateBuilder(args);
 
 // --- Options ------------------------------------------------------------------------------------
+// appsettings.json has no API address: Development sets localhost, Staging a placeholder, Production its own file.
+// Staging and Production refuse the documentation placeholders (*.example.com, *.example.local), so a server
+// without Api__BaseUrl stops at startup with the setting's name instead of failing at the first sign-in.
+var rejectPlaceholderHosts = builder.Environment.IsStaging() || builder.Environment.IsProduction();
 builder.Services.AddOptions<ApiOptions>().BindConfiguration(ApiOptions.Section)
-    .Validate(o => Uri.TryCreate(o.BaseUrl, UriKind.Absolute, out _), "Api:BaseUrl must be an absolute URL.").ValidateOnStart();
+    .Validate(o => Uri.TryCreate(o.BaseUrl, UriKind.Absolute, out _),
+        "Api:BaseUrl must be an absolute URL (environment variable Api__BaseUrl, the API's HTTPS address with a trailing slash).")
+    .Validate(o => !rejectPlaceholderHosts || !Uri.TryCreate(o.BaseUrl, UriKind.Absolute, out var u)
+                   || !u.Host.Split('.').Contains("example", StringComparer.OrdinalIgnoreCase),
+        $"Api:BaseUrl is still the placeholder address; set the environment variable Api__BaseUrl to the real API address for {builder.Environment.EnvironmentName}.")
+    .ValidateOnStart();
 builder.Services.AddOptions<WebSessionOptions>().BindConfiguration(WebSessionOptions.Section);
 builder.Services.AddOptions<GoogleMapsOptions>().BindConfiguration(GoogleMapsOptions.Section);   // key from user secrets / GoogleMaps__ApiKey, never the repo
 builder.Services.AddSingleton(TimeProvider.System);
@@ -101,10 +111,15 @@ builder.Services.AddScoped<AccommodationApiClient>();
 
 // --- UI services ----------------------------------------------------------------------------------
 builder.Services.AddScoped<UserPreferences>();
+builder.Services.AddScoped<LookupCatalog>();
 builder.Services.AddScoped<ToastService>();
 
 // --- Localization: English + Arabic, culture chosen by cookie (set at /culture/set), else Accept-Language ----
 builder.Services.AddLocalization();
+// The texts come from the database (Setup › Localization); the .resx files are the fallback and the seed.
+builder.Services.AddSingleton<LocalizationStore>();
+builder.Services.AddHostedService<LocalizationRefresher>();
+builder.Services.AddSingleton(typeof(IStringLocalizer<>), typeof(DbStringLocalizer<>));
 builder.Services.Configure<RequestLocalizationOptions>(o =>
 {
     o.DefaultRequestCulture = new RequestCulture(Localization.Supported[0]);
@@ -118,6 +133,8 @@ builder.Services.Configure<RequestLocalizationOptions>(o =>
 });
 
 var app = builder.Build();
+
+await app.Services.GetRequiredService<LocalizationStore>().EnsureLoadedAsync();   // best effort: the resx texts serve until the API answers
 
 if (!app.Environment.IsDevelopment())
 {

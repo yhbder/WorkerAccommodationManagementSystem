@@ -33,6 +33,16 @@
     </AuthorizeView>
 </nav>
 
+<AuthorizeView Policy="Setup.View">
+    <div class="nav-section">@L["Setup"]</div>
+    <nav class="nav flex-column gap-1">
+        @foreach (var section in SetupSections.All)
+        {
+            <NavLink class="nav-link" href="@section.Href"><i class="bi @section.Icon"></i><span>@L[section.Key]</span></NavLink>
+        }
+    </nav>
+</AuthorizeView>
+
 <AuthorizeView Policy="Users.View">
     <div class="nav-section">@L["Administration"]</div>
 </AuthorizeView>

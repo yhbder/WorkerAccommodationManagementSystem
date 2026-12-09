@@ -25,4 +25,13 @@
     <ProjectReference Include="..\Accommodation.Contracts\Accommodation.Contracts.csproj" />
   </ItemGroup>
 
+  <!-- The apps' resource files, embedded as plain XML: the start-up seeder loads every key into LocalizationResources
+       so the office can edit any text under Setup › Localization without a redeploy. -->
+  <ItemGroup>
+    <EmbeddedResource Include="..\Accommodation.Web\Resources\SharedResource.resx" Link="Localization\Web.resx" LogicalName="Accommodation.Api.Localization.Web.en.resx" Type="Non-Resx" WithCulture="false" />
+    <EmbeddedResource Include="..\Accommodation.Web\Resources\SharedResource.ar.resx" Link="Localization\Web.ar.resx" LogicalName="Accommodation.Api.Localization.Web.ar.resx" Type="Non-Resx" WithCulture="false" />
+    <EmbeddedResource Include="..\Accommodation.Mobile\Resources\Strings\SharedResource.resx" Link="Localization\Mobile.resx" LogicalName="Accommodation.Api.Localization.Mobile.en.resx" Type="Non-Resx" WithCulture="false" />
+    <EmbeddedResource Include="..\Accommodation.Mobile\Resources\Strings\SharedResource.ar.resx" Link="Localization\Mobile.ar.resx" LogicalName="Accommodation.Api.Localization.Mobile.ar.resx" Type="Non-Resx" WithCulture="false" />
+  </ItemGroup>
+
 </Project>

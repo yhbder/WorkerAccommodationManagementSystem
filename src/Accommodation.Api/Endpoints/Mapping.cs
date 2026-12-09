@@ -60,7 +60,7 @@ public static class Mapping
             r.ReportedByName, r.ReportedAt, r.DueAt, IsOverdue(r, now),
             r.TechnicianId, r.Technician?.FullName, r.Cost, r.AffectsBedAvailability,
             photos.Select(p => p.ToDto(storage)).ToList(),
-            r.Events.OrderBy(e => e.At).Select(e => new MaintenanceEventDto(e.At, e.ByName, e.Status, e.Text)).ToList());
+            r.Events.OrderBy(e => e.At).Select(e => new MaintenanceEventDto(e.At, e.ByName, e.Status, e.Text, e.Code, ServerText.Unpack(e.Args))).ToList());
 
     public static bool IsOverdue(MaintenanceRequest r, DateTimeOffset now) => r.IsOpen && r.DueAt is { } due && due < now;
 

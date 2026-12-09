@@ -2,6 +2,7 @@ using System.Globalization;
 using Accommodation.Contracts;
 using Accommodation.Contracts.Assets;
 using Accommodation.Contracts.Import;
+using Accommodation.Contracts.Setup;
 using ClosedXML.Excel;
 
 namespace Accommodation.Api.Infrastructure.Import;
@@ -42,7 +43,7 @@ public static class ImportTemplates
                 new("Floor number", true, "0 = ground floor.", "1"),
                 new("Floor name", false, "Defaults to \"Floor n\".", "First floor"),
                 new("Room number", true, "Unique within the building.", "101"),
-                new("Room type", false, $"{Names<RoomType>()}. Defaults to Standard.", "Standard"),
+                new("Room type", false, "A code or name from Setup › Room types (built-in: Standard, Supervisor, Family, Isolation). Defaults to Standard.", "Standard"),
                 new("Capacity", false, "Beds the room is built for; defaults to the number of bed rows.", "4"),
                 new("Bed code", true, "Unique within the room, e.g. A, B, 1, 2.", "A"),
                 new("Bed status", false, "Available, UnderMaintenance or OutOfService. Defaults to Available; occupied beds come from the Workers import.", "Available")
@@ -50,7 +51,7 @@ public static class ImportTemplates
         ]);
 
     public static readonly ImportDefinition Employers = new(ImportDataset.Employers, "Employers and contracts",
-        "Contracting companies and their accommodation contracts (period, contracted beds, allocated buildings). Existing employers and contract numbers are updated.",
+        "Contracting companies and their accommodation contracts (period, contracted beds or rooms, allocated buildings). Existing employers and contract numbers are updated.",
         "Contracts.Edit", "Employer", "Contracts",
         [
             new("Employers", "One row per employer.",
@@ -64,8 +65,12 @@ public static class ImportTemplates
                 new("Contract number", true, "Unique.", "CT-2026-014"),
                 new("Start date", true, "yyyy-mm-dd or an Excel date.", "2026-01-01"),
                 new("End date", true, "yyyy-mm-dd or an Excel date; not before the start.", "2026-12-31"),
-                new("Contracted beds", true, "0 to 100000.", "120"),
-                new("Buildings", false, "Building codes separated by commas (informational allocation).", "B1, B2"),
+                new("Unit", false, "Beds (default), Rooms or Specific rooms.", "Beds"),
+                new("Contracted beds", false, "Required for a contract by beds: 0 to 100000.", "120"),
+                new("Contracted rooms", false, "For a contract by rooms: 1 to 100000.", ""),
+                new("Beds per room", false, "For a contract by rooms: 1 to 50; the contracted beds are rooms × beds per room.", ""),
+                new("Rooms", false, "For a contract by specific rooms: building code/room number pairs separated by commas, e.g. B1/101, B1/102. The rooms are the employer's alone while the contract runs.", ""),
+                new("Buildings", false, "Building codes separated by commas (informational allocation; the rooms' buildings are added).", "B1, B2"),
                 new("Active", false, $"{Yes}; defaults to yes. \"no\" records a terminated contract.", "yes"),
                 new("Notes", false, "", "")
             ])
@@ -80,12 +85,12 @@ public static class ImportTemplates
                 new("Employee number", true, "Unique; the link to the HR record.", "EMP10234"),
                 new("Full name", true, "", "Rahim Uddin"),
                 new("Employer code", true, "Must exist.", "ALF"),
-                new("Nationality", false, "", "Bangladeshi"),
+                new("Nationality", false, "A code or name from Setup › Nationalities.", "Bangladeshi"),
                 new("National ID", true, "National ID or Iqama number, at least 5 characters, unique.", "2345678901"),
                 new("Phone", false, "", "0551234567"),
                 new("Expected check-out", false, "yyyy-mm-dd or an Excel date.", ""),
                 new("National ID expiry", false, "Expiry of the national ID / Iqama, yyyy-mm-dd or an Excel date.", "2027-06-30"),
-                new("Category", false, $"{Names<WorkerCategory>()}; used for bed recommendations.", "Labour"),
+                new("Category", false, "A code or name from Setup › Worker categories (built-in: Labour, Skilled, Supervisor, Driver, Staff, Other); used for bed recommendations.", "Labour"),
                 new("Shift", false, $"{Names<WorkShift>()}; used for bed recommendations.", "Day"),
                 new("Building code", false, "Fill the three bed columns to record the worker's current bed.", "B1"),
                 new("Room number", false, "", "105"),
@@ -107,8 +112,8 @@ public static class ImportTemplates
                 new("Room number", false, "Room in that building.", "105"),
                 new("Bed code", false, "Bed in that room (for bed-mounted items).", ""),
                 new("Serial number", false, "", "GR-8812-X"),
-                new("Manufacturer", false, "", "Gree"),
-                new("Model", false, "", "GWC18"),
+                new("Manufacturer", false, "A code or name from Setup › Asset manufacturers.", "Gree"),
+                new("Model", false, "A code or name from Setup › Asset models, belonging to that manufacturer.", "GWC18"),
                 new("Purchase date", false, "yyyy-mm-dd or an Excel date.", "2024-03-15"),
                 new("Purchase cost", false, "Number, SAR.", "1850"),
                 new("Warranty end", false, "yyyy-mm-dd or an Excel date; not before the purchase date.", "2026-03-15"),
@@ -126,7 +131,7 @@ public static class ImportTemplates
                 new("Room number", false, "", "105"),
                 new("Bed code", false, "", ""),
                 new("Asset tag", false, "Links the request to a registered asset.", "B1-AC-0012"),
-                new("Category", true, Names<MaintenanceCategory>(), "HVAC"),
+                new("Category", true, "A code or name from Setup › Maintenance request categories (built-in: Electrical, Plumbing, HVAC, Furniture, Civil, Cleaning, Other).", "HVAC"),
                 new("Priority", false, $"{Names<MaintenancePriority>()}. Defaults to Normal.", "High"),
                 new("Status", false, "New, Assigned, InProgress or OnHold. Defaults to New (Assigned needs a technician).", "Assigned"),
                 new("Description", true, "What is wrong, up to 2000 characters.", "AC not cooling"),
@@ -265,6 +270,15 @@ public static class ImportTemplates
             if (v is "yes" or "y" or "true" or "1" or "x") return true;
             if (v is "no" or "n" or "false" or "0") return false;
             errors.Add($"{header} must be yes or no.");
+            return null;
+        }
+        /// <summary>A code or name from a Setup reference list; the canonical code is returned.</summary>
+        public string? Lookup(LookupSet set, string header, List<string> errors, string? parentCode = null)
+        {
+            var v = Text(header);
+            if (v is null) return null;
+            if (set.TryResolve(v, out var code, parentCode)) return code;
+            errors.Add($"{header}: {set.UnknownMessage(v, parentCode)}");
             return null;
         }
         public T? Enum<T>(string header, List<string> errors, params T[] allowed) where T : struct, System.Enum

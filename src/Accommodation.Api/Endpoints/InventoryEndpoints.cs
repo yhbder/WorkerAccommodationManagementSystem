@@ -5,6 +5,7 @@ using Accommodation.Api.Infrastructure;
 using Accommodation.Contracts;
 using Accommodation.Contracts.Inventory;
 using Accommodation.Contracts.Maintenance;
+using Accommodation.Contracts.Movements;
 using Accommodation.Contracts.Workers;
 using Microsoft.EntityFrameworkCore;
 
@@ -69,6 +70,7 @@ public static class InventoryEndpoints
         var rooms = await db.Rooms.AsNoTracking()
             .Where(r => r.BuildingId == id)
             .Include(r => r.Beds).ThenInclude(b => b.Worker).ThenInclude(w => w!.Employer)
+            .Include(r => r.Beds).ThenInclude(b => b.ReservedForWorker)
             .OrderBy(r => r.Floor.Number).ThenBy(r => r.Number)
             .ToListAsync(ct);
 
@@ -88,7 +90,9 @@ public static class InventoryEndpoints
 
         var bedDtos = rooms.SelectMany(r => r.Beds.OrderBy(b => b.Code).Select(b => new BedDto(
             b.Id, r.Id, b.Code, b.Status, b.WorkerId,
-            b.Worker?.FullName, b.Worker?.EmployeeNumber, b.Worker?.Employer.Name))).ToList();
+            b.Worker?.FullName, b.Worker?.EmployeeNumber, b.Worker?.Employer.Name,
+            b.Status == BedStatus.Reserved ? b.ReservedForWorker?.FullName : null,
+            b.Status == BedStatus.Reserved ? b.ReservedForWorker?.EmployeeNumber : null))).ToList();
 
         return Results.Ok(new BuildingSnapshotDto(building, floors, roomDtos, bedDtos, clock.GetUtcNow()));
     }
@@ -201,7 +205,7 @@ public static class InventoryEndpoints
     /// written, and one SaveChanges commits the bed updates, the new requests and the line stamps together.
     /// </summary>
     private static async Task<IResult> ResolveReportAsync(Guid id, ResolveInventoryReportRequest request, HttpContext http, AppDbContext db,
-        BuildingScope scope, AttachmentStorage storage, TimeProvider clock, CancellationToken ct)
+        BuildingScope scope, AttachmentStorage storage, MovementService movements, TimeProvider clock, CancellationToken ct)
     {
         if (request.Lines is null || request.Lines.Count == 0)
             throw ApiProblemException.Validation(nameof(request.Lines), "At least one line action is required.");
@@ -247,7 +251,7 @@ public static class InventoryEndpoints
             switch (action.Action)
             {
                 case InventoryResolutionAction.Confirmed:
-                    await ApplyObservedStateAsync(line, bed, db, now, ct);
+                    await ApplyObservedStateAsync(line, bed, report, note, db, movements, now, ct);
                     break;
                 case InventoryResolutionAction.Dismissed:
                     break;
@@ -255,7 +259,7 @@ public static class InventoryEndpoints
                     var description = note ?? line.Note ?? $"Inventory count {report.CountedAt:yyyy-MM-dd}: {line.Discrepancy}";
                     var mr = MaintenanceEndpoints.NewRequest(report.Building, bed.Room, bed, MaintenanceCategory.Furniture, MaintenancePriority.Normal,
                         description, affectsBedAvailability: true, userId, userName, now,
-                        $"Raised from the inventory count of room {bed.Room.Number} on {report.CountedAt:yyyy-MM-dd} ({line.Discrepancy})");
+                        MaintenanceEvents.RaisedFromInventory(now, userId, userName, bed.Room.Number, report.CountedAt, line.Discrepancy));
                     db.MaintenanceRequests.Add(mr);
                     raised.Add(mr);
                     line.MaintenanceRequestId = mr.Id;
@@ -288,12 +292,17 @@ public static class InventoryEndpoints
     }
 
     /// <summary>
-    /// "Confirmed": the bed takes the state the clerk observed. Occupied needs a registered worker who has no
-    /// other bed (so every occupied bed keeps a known occupant); Available/Reserved release the current worker;
-    /// Under maintenance / Out of service keep the registered worker on record.
+    /// "Confirmed": the bed takes the state the clerk observed. A worker found in the bed is checked into it and a
+    /// worker registered in a bed found empty is checked out of it through the movement service, so the Movements
+    /// page, the audit and the access-control queue see what the count proved (dry-run defect D-025). Occupied needs
+    /// a registered worker who has no other bed; Under maintenance / Out of service keep the registered worker on
+    /// record and only change the bed's state.
     /// </summary>
-    private static async Task ApplyObservedStateAsync(InventoryReportLine line, Bed bed, AppDbContext db, DateTimeOffset now, CancellationToken ct)
+    private static async Task ApplyObservedStateAsync(InventoryReportLine line, Bed bed, InventoryReport report, string? note,
+        AppDbContext db, MovementService movements, DateTimeOffset now, CancellationToken ct)
     {
+        var reason = $"Inventory count of {report.CountedAt:yyyy-MM-dd} ({report.Building.Code} / {bed.Room.Number} / {bed.Code}): {line.Discrepancy}"
+                     + (note is null ? "" : $" – {note}");
         switch (line.ObservedStatus)
         {
             case BedStatus.Occupied:
@@ -308,26 +317,35 @@ public static class InventoryEndpoints
                 var worker = await db.Workers.FirstOrDefaultAsync(w => w.EmployeeNumber == number && w.IsActive, ct)
                              ?? throw ApiProblemException.Conflict("Unknown worker",
                                  $"Employee number {number} is not a registered worker. Register the worker first, or dismiss the line.");
-                if (worker.Id != bed.WorkerId)
+                if (worker.Id == bed.WorkerId) break;   // the registered worker, as the system says
+                var elsewhere = await db.Beds.Include(b => b.Room).ThenInclude(r => r.Building).FirstOrDefaultAsync(b => b.WorkerId == worker.Id, ct);
+                if (elsewhere is not null)
+                    throw ApiProblemException.Conflict("Worker has another bed",
+                        $"{worker.FullName} ({number}) is registered in {elsewhere.Room.Building.Code} room {elsewhere.Room.Number} bed {elsewhere.Code}. Move the worker from the Workers page, or dismiss the line.");
+                if (bed.WorkerId is { } registered)
                 {
-                    var elsewhere = await db.Beds.Include(b => b.Room).ThenInclude(r => r.Building).FirstOrDefaultAsync(b => b.WorkerId == worker.Id, ct);
-                    if (elsewhere is not null)
-                        throw ApiProblemException.Conflict("Worker has another bed",
-                            $"{worker.FullName} ({number}) is registered in {elsewhere.Room.Building.Code} room {elsewhere.Room.Number} bed {elsewhere.Code}. Move the worker from the Workers page, or dismiss the line.");
-                    bed.WorkerId = worker.Id;
+                    // A different worker than the registered one: the registered worker leaves the bed first.
+                    await movements.RecordFromInventoryAsync(MovementType.CheckOut, registered, null, reason, now, ct);
+                    await db.SaveChangesAsync(ct);
                 }
-                bed.Status = BedStatus.Occupied;
+                await movements.RecordFromInventoryAsync(MovementType.CheckIn, worker.Id, bed.Id, reason, now, ct);
                 break;
             case BedStatus.Available:
             case BedStatus.Reserved:
+                if (bed.WorkerId is { } occupant)
+                {
+                    await movements.RecordFromInventoryAsync(MovementType.CheckOut, occupant, null, reason, now, ct);
+                    await db.SaveChangesAsync(ct);
+                }
                 bed.WorkerId = null;
                 bed.Status = line.ObservedStatus;
+                bed.StatusChangedAt = now;
                 break;
             default:
                 bed.Status = line.ObservedStatus;
+                bed.StatusChangedAt = now;
                 break;
         }
-        bed.StatusChangedAt = now;
     }
 
     private static async Task<InventoryReportDetailDto> DetailAsync(Guid id, AppDbContext db, AttachmentStorage storage, CancellationToken ct)

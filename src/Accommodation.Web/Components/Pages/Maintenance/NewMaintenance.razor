@@ -1,6 +1,7 @@
 @page "/maintenance/new"
 @attribute [Authorize(Policy = "Maintenance.Edit")]
 @inject AccommodationApiClient Api
+@inject LookupCatalog Catalog
 @inject NavigationManager Nav
 @inject ToastService Toasts
 @inject IStringLocalizer<SharedResource> L
@@ -50,7 +51,7 @@
                 <div class="col-md-6">
                     <label class="form-label" for="cat">@L["Category"]</label>
                     <InputSelect id="cat" class="form-select" @bind-Value="Model.Category">
-                        @foreach (var c in Enum.GetValues<MaintenanceCategory>()) { <option value="@c">@L[$"MaintenanceCategory.{c}"]</option> }
+                        @foreach (var c in Catalog.Items(LookupKind.MaintenanceCategory, keep: Model.Category)) { <option value="@c.Code">@LookupCatalog.NameOf(c)</option> }
                     </InputSelect>
                 </div>
                 <div class="col-md-6">
@@ -105,6 +106,8 @@
 
     protected override async Task OnInitializedAsync()
     {
+        await Catalog.EnsureLoadedAsync();
+
         _buildings = await Api.GetMyBuildingsAsync();
         if (AssetId is { } assetId)
         {
@@ -162,7 +165,7 @@
 
     public sealed class RequestModel
     {
-        public MaintenanceCategory Category { get; set; } = MaintenanceCategory.Other;
+        public string Category { get; set; } = MaintenanceCategory.Other;
         public MaintenancePriority Priority { get; set; } = MaintenancePriority.Normal;
 
         [Required(ErrorMessageResourceType = typeof(ValidationText), ErrorMessageResourceName = nameof(ValidationText.Required))]

@@ -5,6 +5,7 @@
 @inject AppVersionService Versions
 @inject CrashReporter Crashes
 @inject ApiEnvironmentService Env
+@inject TranslationStore Translations
 
 @* Hybrid: always interactive, no render modes. Authentication state is cascaded via AddCascadingAuthenticationState(). *@
 <Router AppAssembly="typeof(MauiProgram).Assembly">
@@ -40,11 +41,13 @@
         Crashes.LastScreen = Nav.ToBaseRelativePath(Nav.Uri);
         Nav.LocationChanged += OnLocationChanged;
         Env.Changed += OnEnvChanged;              // another server may accept other versions: ask it
+        Translations.Changed += OnTranslationsChanged;
     }
 
     protected override void OnAfterRender(bool firstRender)
     {
         if (!firstRender) return;
+        _ = Translations.EnsureLoadedAsync();     // the office-edited texts; the cached copy serves until the API answers
         // Version gate: the environment is known (ApiEnvironmentService is built), the API may not be reachable (fail open).
         _ = CheckVersionAsync();
         // System back (Android): let the WebView decide - overlay, then history, else leave the app.
@@ -71,10 +74,12 @@
 
     private void OnLocationChanged(object? sender, LocationChangedEventArgs e) => Crashes.LastScreen = Nav.ToBaseRelativePath(e.Location);
     private void OnEnvChanged() => _ = CheckVersionAsync();
+    private void OnTranslationsChanged() => _ = InvokeAsync(StateHasChanged);
 
     public void Dispose()
     {
         Nav.LocationChanged -= OnLocationChanged;
         Env.Changed -= OnEnvChanged;
+        Translations.Changed -= OnTranslationsChanged;
     }
 }

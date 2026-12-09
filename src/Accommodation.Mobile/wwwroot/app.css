@@ -223,6 +223,7 @@ input, textarea, select, [contenteditable] { -webkit-user-select: text; user-sel
 .empty-state { text-align: center; padding: 3rem 1.5rem; color: var(--bs-secondary-color); }
 .empty-state i { font-size: 3rem; display: block; margin-bottom: .75rem; opacity: .6; }
 .empty-state h2 { font-size: 1.1rem; color: var(--bs-body-color); }
+.empty-state .btn i { font-size: inherit; display: inline; margin: 0; opacity: 1; }   /* a button icon is not the big state icon */
 
 .photo-strip { display: flex; gap: .5rem; overflow-x: auto; padding-bottom: .25rem; }
 .photo-thumb { position: relative; flex: 0 0 auto; width: 96px; height: 96px; border-radius: .75rem; overflow: hidden; background: var(--bs-tertiary-bg); }

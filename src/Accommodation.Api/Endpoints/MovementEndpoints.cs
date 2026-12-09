@@ -105,7 +105,8 @@ public static class MovementEndpoints
         if (employer is null) return Results.Problem(title: "Employer not found", statusCode: 404);
         var cap = await contracts.CapacityAsync(employerId, DateOnly.FromDateTime(clock.GetUtcNow().UtcDateTime), ct);
         var settings = await contracts.SettingsAsync(ct);
-        return Results.Ok(new EmployerCapacityDto(employer.Id, employer.Name, cap.Contracted, cap.Occupied, cap.Reserved, cap.Free, settings.OverContractPolicy));
+        return Results.Ok(new EmployerCapacityDto(employer.Id, employer.Name, cap.Contracted, cap.Occupied, cap.Reserved, cap.Free, settings.OverContractPolicy,
+            cap.RoomIds, cap.FreeOutsideRooms));
     }
 
     private static async Task<IResult> RequestAsync(RequestMovementRequest request, MovementService movements, AppDbContext db, CancellationToken ct)

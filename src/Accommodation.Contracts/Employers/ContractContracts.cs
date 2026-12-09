@@ -15,6 +15,23 @@ public enum ContractState
     Terminated
 }
 
+/// <summary>What a contract counts. Whichever it is, the contract's ContractedBeds holds the beds it gives.</summary>
+public enum ContractUnit
+{
+    /// <summary>A number of beds anywhere in the estate.</summary>
+    Beds,
+    /// <summary>A number of rooms of a stated size: ContractedRooms × BedsPerRoom beds, anywhere in the estate.</summary>
+    Rooms,
+    /// <summary>
+    /// Named rooms. Their beds are the contracted beds, and the rooms are the employer's alone while the contract is
+    /// in force: another employer's worker cannot be placed in them, and a room is in one such contract at a time.
+    /// </summary>
+    SpecificRooms
+}
+
+/// <summary>A room listed in a contract by specific rooms, with the beds it has today.</summary>
+public sealed record ContractRoomDto(Guid RoomId, Guid BuildingId, string BuildingCode, string RoomNumber, int Beds);
+
 /// <summary>
 /// An employer's accommodation contract: the period, the beds the employer has contracted and the buildings
 /// those beds are allocated in. The employer-level figures compare the beds in force today with actual use.
@@ -27,12 +44,20 @@ public sealed record ContractDto(
     string Number,
     DateOnly StartDate,
     DateOnly EndDate,
+    /// <summary>Beds the contract gives: typed for Beds, rooms × beds per room for Rooms, the beds in the listed rooms for SpecificRooms.</summary>
     int ContractedBeds,
+    ContractUnit Unit,
+    /// <summary>Rooms contracted; 0 for a contract by beds.</summary>
+    int ContractedRooms,
+    /// <summary>Beds per room of a contract by number of rooms; null otherwise.</summary>
+    int? BedsPerRoom,
     bool IsActive,
     ContractState State,
     /// <summary>Days until the end date; negative once expired.</summary>
     int DaysToExpiry,
     IReadOnlyList<LookupDto> Buildings,
+    /// <summary>The rooms of a contract by specific rooms; empty otherwise.</summary>
+    IReadOnlyList<ContractRoomDto> Rooms,
     string? Notes,
     /// <summary>Sum of the employer's contracts in force today.</summary>
     int EmployerContractedBeds,
@@ -52,7 +77,12 @@ public sealed record SaveContractRequest(
     int ContractedBeds,
     IReadOnlyList<Guid>? BuildingIds,
     string? Notes,
-    bool IsActive);
+    bool IsActive,
+    /// <summary>Beds (default: ContractedBeds), Rooms (ContractedRooms × BedsPerRoom) or SpecificRooms (RoomIds).</summary>
+    ContractUnit Unit = ContractUnit.Beds,
+    int ContractedRooms = 0,
+    int? BedsPerRoom = null,
+    IReadOnlyList<Guid>? RoomIds = null);
 
 /// <summary>One person at an employer. Exactly one contact per employer is primary; the API clears the previous primary when another is chosen.</summary>
 public sealed record EmployerContactDto(

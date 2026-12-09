@@ -1,4 +1,5 @@
 @inject AccommodationApiClient Api
+@inject LookupCatalog Catalog
 @inject ToastService Toasts
 @inject IStringLocalizer<SharedResource> L
 
@@ -64,12 +65,18 @@
                 </div>
                 <div class="col-md-4">
                     <label class="form-label" for="a-maker">@L["Manufacturer"] <span class="text-body-secondary small">(@L["Optional"])</span></label>
-                    <InputText id="a-maker" class="form-control" @bind-Value="Model.Manufacturer" />
+                    <InputSelect id="a-maker" class="form-select" @bind-Value="Model.Manufacturer" @bind-Value:after="OnManufacturerChanged">
+                        <option value="">—</option>
+                        @foreach (var m in Catalog.Items(LookupKind.AssetManufacturer, keep: Model.Manufacturer)) { <option value="@m.Code">@LookupCatalog.NameOf(m)</option> }
+                    </InputSelect>
                     <ValidationMessage For="() => Model.Manufacturer" />
                 </div>
                 <div class="col-md-4">
                     <label class="form-label" for="a-model">@L["Model"] <span class="text-body-secondary small">(@L["Optional"])</span></label>
-                    <InputText id="a-model" class="form-control ltr" @bind-Value="Model.Model" />
+                    <InputSelect id="a-model" class="form-select" @bind-Value="Model.Model" disabled="@string.IsNullOrEmpty(Model.Manufacturer)">
+                        <option value="">—</option>
+                        @foreach (var m in Catalog.Items(LookupKind.AssetModel, keep: Model.Model, parentCode: Model.Manufacturer)) { <option value="@m.Code">@LookupCatalog.NameOf(m)</option> }
+                    </InputSelect>
                     <ValidationMessage For="() => Model.Model" />
                 </div>
                 <div class="col-md-4">
@@ -119,6 +126,16 @@
     private BuildingSnapshotDto? _snapshot;
     private AssetModel Model { get; set; } = new();
     private EditContext _ctx = new(new AssetModel());
+
+    protected override Task OnInitializedAsync() => Catalog.EnsureLoadedAsync();
+
+    /// <summary>A model belongs to its manufacturer, so changing the make clears a model that is not one of its.</summary>
+    private void OnManufacturerChanged()
+    {
+        if (string.IsNullOrEmpty(Model.Manufacturer)) { Model.Model = null; return; }
+        if (Model.Model is { } model && Catalog.Find(LookupKind.AssetModel, model) is { } item && !string.Equals(item.ParentCode, Model.Manufacturer, StringComparison.OrdinalIgnoreCase))
+            Model.Model = null;
+    }
 
     /// <summary>Opens the dialog for a new asset (optionally pre-placed in a building/room) or to edit an existing one.</summary>
     public async Task OpenAsync(AssetDto? asset, Guid? buildingId = null, Guid? roomId = null)

@@ -337,6 +337,7 @@
   <data name="Entity.Role" xml:space="preserve"><value>Role</value></data>
   <data name="Entity.Permission" xml:space="preserve"><value>Permission</value></data>
   <data name="Entity.Worker" xml:space="preserve"><value>Worker</value></data>
+  <data name="Entity.LookupItem" xml:space="preserve"><value>Setup list item</value></data>
   <data name="Entity.Employer" xml:space="preserve"><value>Employer</value></data>
   <data name="Entity.Site" xml:space="preserve"><value>Site</value></data>
   <data name="Entity.Building" xml:space="preserve"><value>Building</value></data>
@@ -552,6 +553,20 @@
   <data name="ContractedBedsInForce" xml:space="preserve"><value>Contracted beds in force</value></data>
   <data name="ContractualGap" xml:space="preserve"><value>Contractual gap</value></data>
   <data name="ContractualGapHint" xml:space="preserve"><value>Contracted − occupied</value></data>
+  <data name="ContractUnit" xml:space="preserve"><value>Contract by</value></data>
+  <data name="ContractUnit.Beds" xml:space="preserve"><value>Beds (a number of beds)</value></data>
+  <data name="ContractUnit.Rooms" xml:space="preserve"><value>Rooms (a number of rooms)</value></data>
+  <data name="ContractUnit.SpecificRooms" xml:space="preserve"><value>Specific rooms</value></data>
+  <data name="ContractedRooms" xml:space="preserve"><value>Contracted rooms</value></data>
+  <data name="RoomsTimesBeds" xml:space="preserve"><value>= {0} contracted beds</value></data>
+  <data name="ContractedRoomsHint" xml:space="preserve"><value>The rooms are the employer's alone while the contract is in force, and their beds are the contracted beds. Pick a building, then tick its rooms.</value></data>
+  <data name="BedsCount" xml:space="preserve"><value>{0} bed(s)</value></data>
+  <data name="RoomsSummary" xml:space="preserve"><value>{0} room(s) · {1} bed(s)</value></data>
+  <data name="NoRoomsSelected" xml:space="preserve"><value>No room selected yet</value></data>
+  <data name="Remove" xml:space="preserve"><value>Remove</value></data>
+  <data name="ContractBasis.Rooms" xml:space="preserve"><value>{0} rooms × {1} beds</value></data>
+  <data name="ContractBasis.SpecificRooms" xml:space="preserve"><value>{0} specific room(s)</value></data>
+  <data name="OutsideContractedRooms" xml:space="preserve"><value>This bed is outside the rooms contracted to {0}.</value></data>
   <data name="Terminate" xml:space="preserve"><value>Terminate</value></data>
   <data name="TerminateContractConfirm" xml:space="preserve"><value>Terminate contract {0} of {1}? It is kept for history and the employer's contracted beds drop accordingly.</value></data>
   <data name="ContractSaved" xml:space="preserve"><value>Contract saved</value></data>
@@ -899,6 +914,7 @@
   <data name="BedReason.EmptyRoom" xml:space="preserve"><value>Empty room</value></data>
   <data name="BedReason.SupervisorRoom" xml:space="preserve"><value>Supervisor room</value></data>
   <data name="BedReason.IsolationRoom" xml:space="preserve"><value>Isolation room</value></data>
+  <data name="BedReason.ContractedRoom" xml:space="preserve"><value>Room contracted to {1}</value></data>
   <data name="Dataset.Structure.Hint" xml:space="preserve"><value>Sites, buildings, floors, rooms and beds. One row per bed; the hierarchy above it is created when missing and updated when the codes already exist. Occupancy is not set here (see Workers).</value></data>
   <data name="Dataset.Employers.Hint" xml:space="preserve"><value>Contracting companies and their accommodation contracts (period, contracted beds, allocated buildings). Existing employers and contract numbers are updated.</value></data>
   <data name="Dataset.Workers.Hint" xml:space="preserve"><value>Workers with their master data and, when housed today, the bed they occupy. A row whose employee number already exists is linked to that worker instead of creating a duplicate. Duplicate national IDs are rejected.</value></data>
@@ -906,6 +922,140 @@
   <data name="Dataset.Maintenance.Hint" xml:space="preserve"><value>The corrective backlog still open at cutover. Each row becomes a request numbered MR-yyyy-nnnn; a row that repeats an open request for the same room and description is skipped.</value></data>
   <data name="Login.AccountLocked" xml:space="preserve"><value>Too many wrong passwords: the account is locked for a short while. Try again later or ask your administrator to reset the password.</value></data>
   <data name="Login.TooManyAttempts" xml:space="preserve"><value>Too many attempts from this connection. Wait a minute and try again.</value></data>
+
+  <!-- Dry run 8 Dec 2026, D-014: every audit action and record type -->
+  <data name="Audit.AccountLocked" xml:space="preserve"><value>Account locked</value></data>
+  <data name="Audit.PasswordResetRequested" xml:space="preserve"><value>Password reset requested</value></data>
+  <data name="Audit.PasswordReset" xml:space="preserve"><value>Password reset</value></data>
+  <data name="Audit.PasswordResetFailed" xml:space="preserve"><value>Password reset failed</value></data>
+  <data name="Audit.DataImported" xml:space="preserve"><value>Data imported</value></data>
+  <data name="Audit.ViewSensitive" xml:space="preserve"><value>Sensitive data viewed</value></data>
+  <data name="Entity.EmployerContract" xml:space="preserve"><value>Employer contract</value></data>
+  <data name="Entity.Movement" xml:space="preserve"><value>Movement</value></data>
+  <data name="Entity.Asset" xml:space="preserve"><value>Asset</value></data>
+  <data name="Entity.MaintenanceEvent" xml:space="preserve"><value>Maintenance timeline entry</value></data>
+  <data name="Entity.AccessGroup" xml:space="preserve"><value>Access group</value></data>
+  <data name="Entity.AccessCommand" xml:space="preserve"><value>Access command</value></data>
+  <data name="Entity.Notification" xml:space="preserve"><value>Notification</value></data>
+  <data name="Entity.ReportSchedule" xml:space="preserve"><value>Report schedule</value></data>
+  <data name="Entity.SystemSettings" xml:space="preserve"><value>Settings</value></data>
+
+  <!-- D-019: the worker a Reserved bed is held for -->
+  <data name="ReservedFor" xml:space="preserve"><value>Reserved for {0}</value></data>
+
+  <!-- D-012 / D-017: server-generated texts rendered from their message code (see Helpers/ServerText.cs). {n} are the arguments the API sends. -->
+  <data name="MovementVerb.Approved" xml:space="preserve"><value>approved</value></data>
+  <data name="MovementVerb.Rejected" xml:space="preserve"><value>rejected</value></data>
+  <data name="MovementVerb.Cancelled" xml:space="preserve"><value>cancelled</value></data>
+  <data name="N.RequestAssigned.Title" xml:space="preserve"><value>{0} assigned to you</value></data>
+  <data name="N.RequestAssigned.Body" xml:space="preserve"><value>{1}: {2} Priority {3}, due {4}.</value></data>
+  <data name="N.MovementApprovalRequested.Title" xml:space="preserve"><value>{0} awaits approval</value></data>
+  <data name="N.MovementApprovalRequested.Body" xml:space="preserve"><value>{1} for {2} ({3}), from {4} to {5}, requested by {6}.</value></data>
+  <data name="N.MovementApprovalRequested.OverContract.Title" xml:space="preserve"><value>{0} awaits approval</value></data>
+  <data name="N.MovementApprovalRequested.OverContract.Body" xml:space="preserve"><value>{1} for {2} ({3}), from {4} to {5}, requested by {6}. The employer is over its contracted beds.</value></data>
+  <data name="N.BulkApprovalRequested.Title" xml:space="preserve"><value>{0} {1} movements await approval</value></data>
+  <data name="N.BulkApprovalRequested.Title.One" xml:space="preserve"><value>One {1} movement awaits approval</value></data>
+  <data name="N.BulkApprovalRequested.Body" xml:space="preserve"><value>A batch of {0} {1} movements starting with {2} was requested by {3}.</value></data>
+  <data name="N.BulkApprovalRequested.Body.One" xml:space="preserve"><value>A {1} movement ({2}) was requested by {3}.</value></data>
+  <data name="N.MovementDecided.Title" xml:space="preserve"><value>{0} {1}</value></data>
+  <data name="N.MovementDecided.Body" xml:space="preserve"><value>{2} for {3}, from {4} to {5}, was {1} by {6}.</value></data>
+  <data name="N.MovementDecided.Note.Title" xml:space="preserve"><value>{0} {1}</value></data>
+  <data name="N.MovementDecided.Note.Body" xml:space="preserve"><value>{2} for {3}, from {4} to {5}, was {1} by {6}. Note: {7}</value></data>
+  <data name="N.ReservationExpired.Title" xml:space="preserve"><value>Reservation {0} expired</value></data>
+  <data name="N.ReservationExpired.Body" xml:space="preserve"><value>The bed held for {1} at {2} was released; the worker did not check in by {3}.</value></data>
+  <data name="N.ReservationExpiring.Title" xml:space="preserve"><value>Reservation {0} expires soon</value></data>
+  <data name="N.ReservationExpiring.Body" xml:space="preserve"><value>The bed held for {1} at {2} is released at {3} unless the worker checks in.</value></data>
+  <data name="N.RequestOverdue.Title" xml:space="preserve"><value>{0} is overdue</value></data>
+  <data name="N.RequestOverdue.Body" xml:space="preserve"><value>{1}: {2} Due {3}, still {4}.</value></data>
+  <data name="N.PreventiveVisitOverdue.Title" xml:space="preserve"><value>Preventive visit overdue: {0}</value></data>
+  <data name="N.PreventiveVisitOverdue.Body" xml:space="preserve"><value>{1}: the visit due {2} has not been completed.</value></data>
+  <data name="N.ContractExpiring.Title" xml:space="preserve"><value>Contract {1} ends in {0} days</value></data>
+  <data name="N.ContractExpiring.Title.One" xml:space="preserve"><value>Contract {1} ends in one day</value></data>
+  <data name="N.ContractExpiring.Body" xml:space="preserve"><value>{2}: {3} contracted beds until {4}. Renew it or plan the check-outs.</value></data>
+  <data name="N.ContractExpired.Title" xml:space="preserve"><value>Contract {0} has expired</value></data>
+  <data name="N.ContractExpired.Body" xml:space="preserve"><value>{1}: the contract ended on {2}; housed workers no longer have a contracted bed.</value></data>
+  <data name="N.IdentityExpiring.Title" xml:space="preserve"><value>ID of {1} expires in {0} days</value></data>
+  <data name="N.IdentityExpiring.Title.One" xml:space="preserve"><value>ID of {1} expires in one day</value></data>
+  <data name="N.IdentityExpiring.Body" xml:space="preserve"><value>{1} ({2}, {3}): national ID / Iqama valid until {4}. Renew it or plan the check-out.</value></data>
+  <data name="N.IdentityExpired.Title" xml:space="preserve"><value>ID of {1} expired</value></data>
+  <data name="N.IdentityExpired.Body" xml:space="preserve"><value>{1} ({2}, {3}): national ID / Iqama expired on {4}. Renew it or plan the check-out.</value></data>
+  <data name="E.Created" xml:space="preserve"><value>Request created</value></data>
+  <data name="E.ReportedViaQr" xml:space="preserve"><value>Reported through the room QR code</value></data>
+  <data name="E.RaisedFromInventory" xml:space="preserve"><value>Raised from the inventory count of room {0} on {1} ({2})</value></data>
+  <data name="E.RaisedFromPreventive" xml:space="preserve"><value>Raised from preventive visit: {0}</value></data>
+  <data name="E.Assigned" xml:space="preserve"><value>Assigned to {0}</value></data>
+  <data name="E.StatusChanged" xml:space="preserve"><value>Status changed to {0}</value></data>
+  <data name="E.BedUnderMaintenance" xml:space="preserve"><value>Bed {0} set to under maintenance</value></data>
+  <data name="E.BedBackTo" xml:space="preserve"><value>Bed {0} back to {1}</value></data>
+  <data name="E.AssetUnderMaintenance" xml:space="preserve"><value>Asset {0} set to under maintenance</value></data>
+  <data name="E.AssetBackInService" xml:space="preserve"><value>Asset {0} back in service</value></data>
+  <data name="AccommodationSetup" xml:space="preserve"><value>Accommodation setup</value></data>
+  <data name="ActiveWorkers" xml:space="preserve"><value>Active workers</value></data>
+  <data name="ArabicName" xml:space="preserve"><value>Arabic name</value></data>
+  <data name="AssetManufacturers" xml:space="preserve"><value>Asset manufacturers</value></data>
+  <data name="AssetModels" xml:space="preserve"><value>Asset models</value></data>
+  <data name="AssetSetup" xml:space="preserve"><value>Asset setup</value></data>
+  <data name="BuiltIn" xml:space="preserve"><value>Built-in</value></data>
+  <data name="CodeFixed" xml:space="preserve"><value>The code cannot change; rename the item instead</value></data>
+  <data name="CodeHint.Text" xml:space="preserve"><value>Stored on the rows and used in import files; cannot change later</value></data>
+  <data name="CodeHint.Word" xml:space="preserve"><value>One word, letters and digits only (e.g. PestControl); stored on the rows and used in import files, cannot change later</value></data>
+  <data name="DeleteItemConfirm" xml:space="preserve"><value>Delete {0} ({1})? Nothing uses it; this cannot be undone.</value></data>
+  <data name="EditItem" xml:space="preserve"><value>Edit item</value></data>
+  <data name="InUse" xml:space="preserve"><value>In use</value></data>
+  <data name="ItemDeleted" xml:space="preserve"><value>Item deleted</value></data>
+  <data name="ItemSaved" xml:space="preserve"><value>Item saved</value></data>
+  <data name="MaintenanceCategories" xml:space="preserve"><value>Maintenance request categories</value></data>
+  <data name="MaintenanceSetup" xml:space="preserve"><value>Maintenance setup</value></data>
+  <data name="Nationalities" xml:space="preserve"><value>Nationalities</value></data>
+  <data name="NewItem" xml:space="preserve"><value>New item</value></data>
+  <data name="NoEmployers" xml:space="preserve"><value>No employers yet</value></data>
+  <data name="NoItems" xml:space="preserve"><value>No items</value></data>
+  <data name="NoItemsHint" xml:space="preserve"><value>Add the first item with the button above</value></data>
+  <data name="PageNotFound" xml:space="preserve"><value>This Setup screen does not exist</value></data>
+  <data name="RetiredHint" xml:space="preserve"><value>A retired item disappears from the lists; rows that already use it keep it</value></data>
+  <data name="RoomTypes" xml:space="preserve"><value>Room types</value></data>
+  <data name="Setup" xml:space="preserve"><value>Setup</value></data>
+  <data name="SetupHint.AssetManufacturer" xml:space="preserve"><value>Makes of the equipment in the asset register</value></data>
+  <data name="SetupHint.AssetModel" xml:space="preserve"><value>Models of each manufacturer; an asset picks the make first, then one of its models</value></data>
+  <data name="SetupHint.Employers" xml:space="preserve"><value>The contracting companies whose workers live in the camp; their contracts are managed under Contracts</value></data>
+  <data name="SetupHint.MaintenanceCategory" xml:space="preserve"><value>Categories for corrective requests, preventive plans and the public QR form; Electrical and Plumbing start at High priority from the QR form</value></data>
+  <data name="SetupHint.Nationality" xml:space="preserve"><value>The nationalities a worker can be given; the Workers import accepts these codes or names</value></data>
+  <data name="SetupHint.RoomType" xml:space="preserve"><value>Types a room can have; Supervisor and Isolation rooms are scored differently when beds are recommended</value></data>
+  <data name="SetupHint.WorkerCategory" xml:space="preserve"><value>Categories used to group workers and to recommend beds; Supervisor matches supervisor rooms</value></data>
+  <data name="SetupSubtitle" xml:space="preserve"><value>Reference lists the other screens pick from: who the workers are, what the rooms are, what gets maintained</value></data>
+  <data name="ShowRetired" xml:space="preserve"><value>Show retired</value></data>
+  <data name="SortOrder" xml:space="preserve"><value>Sort order</value></data>
+  <data name="SortOrderHint" xml:space="preserve"><value>Lists are shown from the lowest number up</value></data>
+  <data name="WorkerCategories" xml:space="preserve"><value>Worker categories</value></data>
+  <data name="WorkersSetup" xml:space="preserve"><value>Workers setup</value></data>
+  <data name="Arabic" xml:space="preserve"><value>Arabic</value></data>
+  <data name="Customized" xml:space="preserve"><value>Edited</value></data>
+  <data name="EditText" xml:space="preserve"><value>Edit text</value></data>
+  <data name="English" xml:space="preserve"><value>English</value></data>
+  <data name="Entity.LocalizationResource" xml:space="preserve"><value>Localization text</value></data>
+  <data name="KeyHint" xml:space="preserve"><value>The key is what the application asks for; it is the same wherever the text has the same meaning and cannot change</value></data>
+  <data name="Localization" xml:space="preserve"><value>Localization</value></data>
+  <data name="LocalizationNote" xml:space="preserve"><value>A change shows in the office app at once and reaches other servers and the field app within a minute. Arabic falls back to the English text while it is empty.</value></data>
+  <data name="MissingArabic" xml:space="preserve"><value>Missing Arabic</value></data>
+  <data name="Next" xml:space="preserve"><value>Next</value></data>
+  <data name="NoResults" xml:space="preserve"><value>No results</value></data>
+  <data name="PlaceholderHint" xml:space="preserve"><value>Keep the placeholders {0}; the application fills them in.</value></data>
+  <data name="Previous" xml:space="preserve"><value>Previous</value></data>
+  <data name="ResetTextConfirm" xml:space="preserve"><value>Put {0} back to the text the application shipped with?</value></data>
+  <data name="ResetToDefault" xml:space="preserve"><value>Reset to shipped text</value></data>
+  <data name="SearchKeyOrText" xml:space="preserve"><value>Key, English or Arabic text</value></data>
+  <data name="SetupHint.Localization" xml:space="preserve"><value>Every label, button, message and notification text of the apps in English and Arabic; edit a text once and it changes everywhere it is used</value></data>
+  <data name="ShippedText" xml:space="preserve"><value>As shipped</value></data>
+  <data name="ShowingRange" xml:space="preserve"><value>Showing {0}–{1} of {2}</value></data>
+  <data name="SystemSetup" xml:space="preserve"><value>System setup</value></data>
+  <data name="TextReset" xml:space="preserve"><value>Text reset to the shipped wording</value></data>
+  <data name="TextSaved" xml:space="preserve"><value>Text saved</value></data>
+  <data name="Validation.Email" xml:space="preserve"><value>Enter a valid email address</value></data>
+  <data name="Validation.MaxLength" xml:space="preserve"><value>The text is too long</value></data>
+  <data name="Validation.PasswordLength" xml:space="preserve"><value>The password must be at least 8 characters</value></data>
+  <data name="Validation.PasswordsDiffer" xml:space="preserve"><value>The passwords do not match</value></data>
+  <data name="Validation.Range" xml:space="preserve"><value>The value is out of range</value></data>
+  <data name="Validation.Required" xml:space="preserve"><value>This field is required</value></data>
   <data name="Address" xml:space="preserve"><value>Address</value></data>
   <data name="AddressLine" xml:space="preserve"><value>Address (as shown on Google Maps)</value></data>
   <data name="AddressCardHint" xml:space="preserve"><value>Pick a place from the search, click the map or drag the pin; the address and the coordinates are saved with the record. The Short Address is typed separately.</value></data>

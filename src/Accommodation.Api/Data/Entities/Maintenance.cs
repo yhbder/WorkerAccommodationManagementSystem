@@ -12,7 +12,8 @@ public sealed class MaintenanceRequest : AuditableEntity
     public Room? Room { get; set; }
     public Guid? BedId { get; set; }
     public Bed? Bed { get; set; }
-    public MaintenanceCategory Category { get; set; }
+    /// <summary>A code from Setup › Maintenance request categories (built-in codes in <see cref="MaintenanceCategory"/>).</summary>
+    public string Category { get; set; } = MaintenanceCategory.Other;
     public MaintenancePriority Priority { get; set; }
     public MaintenanceStatus Status { get; set; } = MaintenanceStatus.New;
     public string Description { get; set; } = "";
@@ -42,6 +43,9 @@ public sealed class MaintenanceEvent : AuditableEntity
     public string ByName { get; set; } = "";
     public MaintenanceStatus? Status { get; set; }
     public string Text { get; set; } = "";
+    /// <summary>Message code and JSON argument list the office app localises; null for a free-text note. Text keeps the English form.</summary>
+    public string? Code { get; set; }
+    public string? Args { get; set; }
 }
 
 /// <summary>

@@ -16,7 +16,7 @@
         <span class="avatar"><i class="bi bi-person"></i></span>
         <div class="min-w-0">
             <div class="fw-semibold">@context.User.Identity?.Name</div>
-            <div class="small text-body-secondary text-truncate">@string.Join(" · ", context.User.FindAll(AppClaimTypes.Role).Select(c => c.Value))</div>
+            <div class="small text-body-secondary text-truncate">@string.Join(" · ", context.User.FindAll(AppClaimTypes.Role).Select(c => L.RoleName(c.Value)))</div>
         </div>
     </div>
     @{ var buildings = context.User.Buildings(); }

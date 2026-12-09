@@ -1,0 +1,211 @@
+@page "/setup/localization"
+@attribute [Authorize(Policy = "Setup.View")]
+@inject AccommodationApiClient Api
+@inject LocalizationStore Store
+@inject ToastService Toasts
+@inject AuthenticationStateProvider AuthState
+@inject IStringLocalizer<SharedResource> L
+
+@*
+    Setup › Localization: every user-facing text of the apps with its English and Arabic value. The key is what the
+    code asks for and is reused wherever the meaning is the same, so one edit applies everywhere. Saving reloads the
+    process-wide store at once; other servers and the field app pick the change up within a minute.
+*@
+<PageHeader Title="@L["Localization"]" Subtitle="@L["SetupHint.Localization"]" BackHref="/setup" />
+
+<SetupTabs Section="Section" />
+
+<div class="card mb-3">
+    <div class="card-body filter-bar">
+        <div class="flex-grow-1">
+            <label class="form-label small" for="search">@L["Search"]</label>
+            <input id="search" class="form-control" @bind="_search" @bind:event="oninput" @bind:after="() => LoadAsync(0)" placeholder="@L["SearchKeyOrText"]" />
+        </div>
+        <div class="form-check form-switch align-self-end mb-2">
+            <input id="missing" class="form-check-input" type="checkbox" @bind="_missingArabic" @bind:after="() => LoadAsync(0)" />
+            <label class="form-check-label" for="missing">@L["MissingArabic"]</label>
+        </div>
+        <div class="form-check form-switch align-self-end mb-2">
+            <input id="customized" class="form-check-input" type="checkbox" @bind="_customized" @bind:after="() => LoadAsync(0)" />
+            <label class="form-check-label" for="customized">@L["Customized"]</label>
+        </div>
+    </div>
+</div>
+
+<div class="alert alert-light border small py-2"><i class="bi bi-info-circle me-1" aria-hidden="true"></i>@L["LocalizationNote"]</div>
+
+@if (_result is null)
+{
+    <Loading />
+}
+else if (!_result.Ok)
+{
+    <ApiError Status="_result.Status" Message="@_result.Message" OnRetry="() => LoadAsync(_skip)" />
+}
+else if (_result.Value!.TotalCount == 0)
+{
+    <EmptyState Icon="bi-translate" Title="@L["NoResults"]" />
+}
+else
+{
+    var page = _result.Value;
+    <div class="card table-card">
+        <div class="table-responsive">
+            <table class="table table-hover align-middle mb-0">
+                <thead>
+                    <tr>
+                        <th>@L["Key"]</th>
+                        <th>@L["English"]</th>
+                        <th>@L["Arabic"]</th>
+                        <th></th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var x in page.Items)
+                    {
+                        <tr>
+                            <td class="ltr small text-body-secondary" style="min-width: 14rem; max-width: 22rem; overflow-wrap: anywhere">@x.Key @if (x.IsCustomized) { <span class="badge text-bg-info ms-1">@L["Customized"]</span> }</td>
+                            <td dir="ltr" class="text-start">@x.English</td>
+                            <td dir="rtl" class="text-start">@(string.IsNullOrEmpty(x.Arabic) ? "—" : x.Arabic)</td>
+                            <td class="text-end text-nowrap">
+                                @if (_canEdit)
+                                {
+                                    <button type="button" class="btn btn-outline-primary btn-sm" @onclick="() => Open(x)" title="@L["Edit"]"><i class="bi bi-pencil" aria-hidden="true"></i></button>
+                                }
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+        <div class="card-footer d-flex align-items-center justify-content-between small">
+            <span>@string.Format(L["ShowingRange"], _skip + 1, Math.Min(_skip + Take, page.TotalCount), page.TotalCount)</span>
+            <div class="btn-group btn-group-sm">
+                <button type="button" class="btn btn-outline-secondary" @onclick="() => LoadAsync(_skip - Take)" disabled="@(_skip == 0)" aria-label="@L["Previous"]"><i class="bi bi-chevron-left flip-rtl"></i></button>
+                <button type="button" class="btn btn-outline-secondary" @onclick="() => LoadAsync(_skip + Take)" disabled="@(_skip + Take >= page.TotalCount)" aria-label="@L["Next"]"><i class="bi bi-chevron-right flip-rtl"></i></button>
+            </div>
+        </div>
+    </div>
+}
+
+<Modal Open="_open" OpenChanged="v => _open = v" Title="@L["EditText"]" Size="modal-lg">
+    <ChildContent>
+        @if (_editing is not null)
+        {
+            <EditForm EditContext="_ctx" OnValidSubmit="SaveAsync" FormName="localization-text" id="localization-form">
+                <DataAnnotationsValidator />
+                <div class="mb-3">
+                    <label class="form-label">@L["Key"]</label>
+                    <input class="form-control ltr" value="@_editing.Key" readonly />
+                    <div class="form-text">@L["KeyHint"]</div>
+                </div>
+                <div class="row g-3">
+                    <div class="col-md-6">
+                        <label class="form-label" for="t-en">@L["English"]</label>
+                        <InputTextArea id="t-en" class="form-control" dir="ltr" rows="4" @bind-Value="Model.English" />
+                        <ValidationMessage For="() => Model.English" />
+                        @if (_editing.English != _editing.DefaultEnglish) { <div class="form-text">@L["ShippedText"]: <span dir="ltr">@_editing.DefaultEnglish</span></div> }
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label" for="t-ar">@L["Arabic"] <span class="text-body-secondary small">(@L["Optional"])</span></label>
+                        <InputTextArea id="t-ar" class="form-control" dir="rtl" rows="4" @bind-Value="Model.Arabic" />
+                        <ValidationMessage For="() => Model.Arabic" />
+                        @if (_editing.Arabic != _editing.DefaultArabic) { <div class="form-text">@L["ShippedText"]: <span dir="rtl">@(_editing.DefaultArabic ?? "—")</span></div> }
+                    </div>
+                </div>
+                @if (Placeholders(_editing.DefaultEnglish).Any()) { <div class="form-text mt-2">@string.Format(L["PlaceholderHint"], string.Join(" ", Placeholders(_editing.DefaultEnglish)))</div> }
+                @if (_error is not null) { <div class="alert alert-danger py-2 mt-3 mb-0">@_error</div> }
+            </EditForm>
+        }
+    </ChildContent>
+    <Footer>
+        @if (_editing?.IsCustomized == true)
+        {
+            <button type="button" class="btn btn-outline-warning me-auto" @onclick="ResetAsync" disabled="@_busy">@L["ResetToDefault"]</button>
+        }
+        <button type="button" class="btn btn-outline-secondary" @onclick="() => _open = false">@L["Cancel"]</button>
+        <button type="submit" form="localization-form" class="btn btn-primary" disabled="@_busy">
+            @if (_busy) { <span class="spinner-border spinner-border-sm me-2"></span> }
+            @L["Save"]
+        </button>
+    </Footer>
+</Modal>
+
+<ConfirmDialog @ref="_confirm" />
+
+@code {
+    private const int Take = 50;
+    private static readonly SetupSection Section = SetupSections.SectionOf(SetupSections.Find("localization")!);
+
+    private ApiResult<PagedResult<LocalizationResourceDto>>? _result;
+    private bool _canEdit, _open, _busy, _missingArabic, _customized;
+    private string _search = "";
+    private int _skip;
+    private LocalizationResourceDto? _editing;
+    private string? _error;
+    private ConfirmDialog? _confirm;
+    private TextModel Model { get; set; } = new();
+    private EditContext _ctx = new(new TextModel());
+
+    protected override async Task OnInitializedAsync()
+    {
+        var user = (await AuthState.GetAuthenticationStateAsync()).User;
+        _canEdit = user.Can(Features.Setup, PermissionAction.Edit);
+        await LoadAsync(0);
+    }
+
+    private async Task LoadAsync(int skip)
+    {
+        _skip = Math.Max(0, skip);
+        _result = await Api.SearchLocalizationAsync(string.IsNullOrWhiteSpace(_search) ? null : _search.Trim(), _missingArabic, _customized, _skip, Take);
+    }
+
+    private static IEnumerable<string> Placeholders(string text) =>
+        System.Text.RegularExpressions.Regex.Matches(text, @"\{\d+\}").Select(m => m.Value).Distinct();
+
+    private void Open(LocalizationResourceDto x)
+    {
+        _editing = x; _error = null;
+        Model = new TextModel { English = x.English, Arabic = x.Arabic };
+        _ctx = new EditContext(Model);
+        _open = true;
+    }
+
+    private async Task SaveAsync()
+    {
+        if (_editing is null) return;
+        _busy = true; _error = null;
+        var r = await Api.UpdateLocalizationAsync(_editing.Key, new SaveLocalizationRequest(Model.English.Trim(), string.IsNullOrWhiteSpace(Model.Arabic) ? null : Model.Arabic.Trim()));
+        _busy = false;
+        if (!r.Ok) { _error = r.Message; return; }
+        await AfterChangeAsync(L["TextSaved"]);
+    }
+
+    private async Task ResetAsync()
+    {
+        if (_editing is null || _confirm is null) return;
+        if (!await _confirm.ShowAsync(L["ResetToDefault"], string.Format(L["ResetTextConfirm"], _editing.Key), L["ResetToDefault"])) return;
+        _busy = true; _error = null;
+        var r = await Api.ResetLocalizationAsync(_editing.Key);
+        _busy = false;
+        if (!r.Ok) { _error = r.Message; return; }
+        await AfterChangeAsync(L["TextReset"]);
+    }
+
+    private async Task AfterChangeAsync(string message)
+    {
+        _open = false;
+        await Store.RefreshAsync();          // this process shows the new wording from the next render on
+        Toasts.Success(message);
+        await LoadAsync(_skip);
+    }
+
+    public sealed class TextModel
+    {
+        [MaxLength(4000, ErrorMessageResourceType = typeof(ValidationText), ErrorMessageResourceName = nameof(ValidationText.MaxLength))]
+        public string English { get; set; } = "";
+
+        [MaxLength(4000, ErrorMessageResourceType = typeof(ValidationText), ErrorMessageResourceName = nameof(ValidationText.MaxLength))]
+        public string? Arabic { get; set; }
+    }
+}

@@ -11,8 +11,9 @@ using Microsoft.EntityFrameworkCore;
 namespace Accommodation.Api.Endpoints;
 
 /// <summary>
-/// Employer contracts (period, contracted beds, allocated buildings) and the employers themselves. Contracts are
-/// per employer, not per building, so they are estate-wide: Contracts.View / Edit / Delete decide access.
+/// Employer contracts (period, contracted beds or rooms, allocated buildings) and the employers themselves. Contracts
+/// are per employer, not per building, so they are estate-wide: Contracts.View / Edit / Delete decide access. A
+/// contract by specific rooms keeps those rooms for the employer; the movement service enforces that.
 /// </summary>
 public static class ContractEndpoints
 {
@@ -40,7 +41,9 @@ public static class ContractEndpoints
     }
 
     private static IQueryable<EmployerContract> Loaded(AppDbContext db) =>
-        db.EmployerContracts.AsNoTracking().Include(c => c.Employer).Include(c => c.Buildings).ThenInclude(b => b.Building);
+        db.EmployerContracts.AsNoTracking().Include(c => c.Employer).Include(c => c.Buildings).ThenInclude(b => b.Building)
+            .Include(c => c.Rooms).ThenInclude(r => r.Room).ThenInclude(r => r.Building)
+            .Include(c => c.Rooms).ThenInclude(r => r.Room).ThenInclude(r => r.Beds);
 
     private static async Task<IResult> ListAsync(Guid? employerId, bool? includeInactive, int? expiringWithinDays, bool? expiringOnly, int? skip, int? take,
         AppDbContext db, ContractService contracts, TimeProvider clock, CancellationToken ct)
@@ -93,7 +96,7 @@ public static class ContractEndpoints
     private static async Task<IResult> CreateAsync(SaveContractRequest request, AppDbContext db, ContractService contracts, TimeProvider clock, CancellationToken ct)
     {
         var c = new EmployerContract { Id = Guid.NewGuid() };
-        await ApplyAsync(c, request, db, ct);
+        await ApplyAsync(c, request, db, contracts, ct);
         db.EmployerContracts.Add(c);
         await SaveAndRefreshAsync(c, db, contracts, clock, ct);
         return Results.Created($"/api/contracts/{c.Id}", await ReloadDtoAsync(c.Id, db, contracts, clock, ct));
@@ -101,10 +104,10 @@ public static class ContractEndpoints
 
     private static async Task<IResult> UpdateAsync(Guid id, SaveContractRequest request, AppDbContext db, ContractService contracts, TimeProvider clock, CancellationToken ct)
     {
-        var c = await db.EmployerContracts.Include(x => x.Buildings).FirstOrDefaultAsync(x => x.Id == id, ct);
+        var c = await db.EmployerContracts.Include(x => x.Buildings).Include(x => x.Rooms).FirstOrDefaultAsync(x => x.Id == id, ct);
         if (c is null) return Results.Problem(title: "Contract not found", statusCode: 404);
         var previousEmployer = c.EmployerId;
-        await ApplyAsync(c, request, db, ct);
+        await ApplyAsync(c, request, db, contracts, ct);
         await SaveAndRefreshAsync(c, db, contracts, clock, ct, previousEmployer);
         return Results.Ok(await ReloadDtoAsync(c.Id, db, contracts, clock, ct));
     }
@@ -118,18 +121,45 @@ public static class ContractEndpoints
         return Results.NoContent();
     }
 
-    private static async Task ApplyAsync(EmployerContract c, SaveContractRequest r, AppDbContext db, CancellationToken ct)
+    private static async Task ApplyAsync(EmployerContract c, SaveContractRequest r, AppDbContext db, ContractService contracts, CancellationToken ct)
     {
         var number = r.Number?.Trim() ?? "";
         if (number.Length == 0) throw ApiProblemException.Validation(nameof(r.Number), "Contract number is required.");
         if (number.Length > 50) throw ApiProblemException.Validation(nameof(r.Number), "Contract number must be at most 50 characters.");
         if (r.EndDate < r.StartDate) throw ApiProblemException.Validation(nameof(r.EndDate), "The end date must not be before the start date.");
-        if (r.ContractedBeds is < 0 or > 100_000) throw ApiProblemException.Validation(nameof(r.ContractedBeds), "Contracted beds must be between 0 and 100000.");
+        if (!Enum.IsDefined(r.Unit)) throw ApiProblemException.Validation(nameof(r.Unit), "The contract is by beds, by a number of rooms or by specific rooms.");
         if (r.Notes is { Length: > 2000 }) throw ApiProblemException.Validation(nameof(r.Notes), "Notes must be at most 2000 characters.");
         if (!await db.Employers.AnyAsync(e => e.Id == r.EmployerId, ct)) throw ApiProblemException.Validation(nameof(r.EmployerId), "Employer not found.");
         if (await db.EmployerContracts.AnyAsync(x => x.Number == number && x.Id != c.Id, ct)) throw ApiProblemException.Conflict("Contract number already in use");
 
-        var buildingIds = (r.BuildingIds ?? []).Distinct().ToList();
+        // What the contract counts. A contract by specific rooms keeps each room for one employer at a time, so the
+        // rooms must be free of any other active contract that overlaps the period.
+        var roomIds = r.Unit == ContractUnit.SpecificRooms ? (r.RoomIds ?? []).Distinct().ToList() : [];
+        var rooms = new List<Room>();
+        switch (r.Unit)
+        {
+            case ContractUnit.Beds:
+                if (r.ContractedBeds is < 0 or > 100_000) throw ApiProblemException.Validation(nameof(r.ContractedBeds), "Contracted beds must be between 0 and 100000.");
+                break;
+            case ContractUnit.Rooms:
+                if (r.ContractedRooms is < 1 or > 100_000) throw ApiProblemException.Validation(nameof(r.ContractedRooms), "Contracted rooms must be between 1 and 100000.");
+                if (r.BedsPerRoom is null or < 1 or > 50) throw ApiProblemException.Validation(nameof(r.BedsPerRoom), "Beds per room must be between 1 and 50.");
+                break;
+            case ContractUnit.SpecificRooms:
+                if (roomIds.Count == 0) throw ApiProblemException.Validation(nameof(r.RoomIds), "Choose at least one room.");
+                rooms = await db.Rooms.Include(x => x.Building).Where(x => roomIds.Contains(x.Id)).ToListAsync(ct);
+                if (rooms.Count != roomIds.Count) throw ApiProblemException.Validation(nameof(r.RoomIds), "One or more rooms do not exist.");
+                var taken = await contracts.RoomConflictsAsync(roomIds, c.Id, r.StartDate, r.EndDate, ct);
+                if (taken.Count > 0)
+                {
+                    var names = taken.Select(t => { var room = rooms.First(x => x.Id == t.RoomId); return $"{room.Building.Code}/{room.Number} ({t.Contract.Number}, {t.Contract.Employer.Name}, until {t.Contract.EndDate:yyyy-MM-dd})"; });
+                    throw ApiProblemException.Conflict("Room already contracted", $"A room is in one contract at a time. Already contracted for part of this period: {string.Join("; ", names)}.");
+                }
+                break;
+        }
+
+        // The allocated buildings stay informational; a contract by specific rooms always lists the rooms' buildings.
+        var buildingIds = (r.BuildingIds ?? []).Concat(rooms.Select(x => x.BuildingId)).Distinct().ToList();
         var known = await db.Buildings.Where(b => buildingIds.Contains(b.Id)).Select(b => b.Id).ToListAsync(ct);
         if (known.Count != buildingIds.Count) throw ApiProblemException.Validation(nameof(r.BuildingIds), "One or more buildings do not exist.");
 
@@ -137,9 +167,16 @@ public static class ContractEndpoints
         c.Number = number;
         c.StartDate = r.StartDate;
         c.EndDate = r.EndDate;
-        c.ContractedBeds = r.ContractedBeds;
+        c.Unit = r.Unit;
+        c.ContractedBeds = r.Unit == ContractUnit.Beds ? r.ContractedBeds : 0;
+        c.ContractedRooms = r.Unit == ContractUnit.Rooms ? r.ContractedRooms : 0;
+        c.BedsPerRoom = r.Unit == ContractUnit.Rooms ? r.BedsPerRoom : null;
         c.Notes = string.IsNullOrWhiteSpace(r.Notes) ? null : r.Notes.Trim();
         c.IsActive = r.IsActive;
+        c.Rooms.RemoveAll(x => !roomIds.Contains(x.RoomId));
+        foreach (var id in roomIds.Where(id => c.Rooms.All(x => x.RoomId != id)))
+            c.Rooms.Add(new ContractRoom { ContractId = c.Id, RoomId = id });
+        await contracts.RecomputeContractedBedsAsync(c, ct);
         c.Buildings.RemoveAll(b => !buildingIds.Contains(b.BuildingId));
         foreach (var id in buildingIds.Where(id => c.Buildings.All(b => b.BuildingId != id)))
             c.Buildings.Add(new ContractBuilding { ContractId = c.Id, BuildingId = id });
@@ -172,9 +209,12 @@ public static class ContractEndpoints
         return items.Select(c =>
         {
             var cap = caps[c.EmployerId];
-            return new ContractDto(c.Id, c.EmployerId, c.Employer.Code, c.Employer.Name, c.Number, c.StartDate, c.EndDate, c.ContractedBeds, c.IsActive,
+            return new ContractDto(c.Id, c.EmployerId, c.Employer.Code, c.Employer.Name, c.Number, c.StartDate, c.EndDate, c.ContractedBeds,
+                c.Unit, c.ContractedRooms, c.BedsPerRoom, c.IsActive,
                 ContractService.StateOf(c, today, settings.ContractExpiryWarningDays), c.EndDate.DayNumber - today.DayNumber,
                 c.Buildings.OrderBy(b => b.Building.Code).Select(b => new LookupDto(b.BuildingId, b.Building.Code, b.Building.Name)).ToList(),
+                c.Rooms.OrderBy(r => r.Room.Building.Code).ThenBy(r => r.Room.Number)
+                    .Select(r => new ContractRoomDto(r.RoomId, r.Room.BuildingId, r.Room.Building.Code, r.Room.Number, r.Room.Beds.Count)).ToList(),
                 c.Notes, cap.Contracted, cap.Occupied, cap.Reserved, cap.Contracted - cap.Occupied);
         }).ToList();
     }

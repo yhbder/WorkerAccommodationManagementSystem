@@ -6,6 +6,7 @@ using Accommodation.Api.Infrastructure;
 using Accommodation.Contracts;
 using Accommodation.Contracts.Inventory;
 using Accommodation.Contracts.Movements;
+using Accommodation.Contracts.Setup;
 using Microsoft.EntityFrameworkCore;
 
 namespace Accommodation.Api.Endpoints;
@@ -223,19 +224,20 @@ public static class EstateEndpoints
 
     // ---- Rooms -------------------------------------------------------------------------------------
 
-    private static async Task<IResult> CreateRoomAsync(Guid id, SaveRoomRequest r, AppDbContext db, BuildingScope scope, CancellationToken ct)
+    private static async Task<IResult> CreateRoomAsync(Guid id, SaveRoomRequest r, AppDbContext db, BuildingScope scope, LookupService lookups, CancellationToken ct)
     {
         var building = await ScopedBuildingAsync(id, db, scope, ct);
         var number = ValidateRoom(r);
         var floor = await db.Floors.FirstOrDefaultAsync(f => f.Id == r.FloorId && f.BuildingId == id, ct) ?? throw ApiProblemException.Validation(nameof(r.FloorId), "Floor does not belong to the building.");
         if (await db.Rooms.AnyAsync(x => x.BuildingId == id && x.Number == number, ct)) throw ApiProblemException.Conflict("Room already exists", $"Building {building.Code} already has room {number}.");
-        var room = new Room { Id = Guid.NewGuid(), BuildingId = id, FloorId = floor.Id, Number = number, Type = r.Type, Capacity = r.Capacity, QrToken = NewQrToken(building.Code, number) };
+        var type = await lookups.ResolveAsync(LookupKind.RoomType, r.Type, nameof(r.Type), required: true, ct);
+        var room = new Room { Id = Guid.NewGuid(), BuildingId = id, FloorId = floor.Id, Number = number, Type = type!, Capacity = r.Capacity, QrToken = NewQrToken(building.Code, number) };
         db.Rooms.Add(room);
         await db.SaveChangesAsync(ct);
         return Results.Created($"/api/estate/rooms/{room.Id}", new RoomDto(room.Id, room.FloorId, room.BuildingId, room.Number, room.Type, room.Capacity, 0, BedStatus.OutOfService, room.QrToken));
     }
 
-    private static async Task<IResult> UpdateRoomAsync(Guid id, SaveRoomRequest r, AppDbContext db, BuildingScope scope, CancellationToken ct)
+    private static async Task<IResult> UpdateRoomAsync(Guid id, SaveRoomRequest r, AppDbContext db, BuildingScope scope, LookupService lookups, CancellationToken ct)
     {
         var room = await db.Rooms.Include(x => x.Building).Include(x => x.Beds).FirstOrDefaultAsync(x => x.Id == id, ct) ?? throw ApiProblemException.NotFound("Room not found");
         EnsureScope(scope, room.Building);
@@ -243,7 +245,7 @@ public static class EstateEndpoints
         if (!await db.Floors.AnyAsync(f => f.Id == r.FloorId && f.BuildingId == room.BuildingId, ct)) throw ApiProblemException.Validation(nameof(r.FloorId), "Floor does not belong to the building.");
         if (await db.Rooms.AnyAsync(x => x.BuildingId == room.BuildingId && x.Number == number && x.Id != id, ct)) throw ApiProblemException.Conflict("Room already exists");
         if (r.Capacity < room.Beds.Count) throw ApiProblemException.Validation(nameof(r.Capacity), $"The room has {room.Beds.Count} bed(s); remove beds before lowering the capacity.");
-        room.FloorId = r.FloorId; room.Number = number; room.Type = r.Type; room.Capacity = r.Capacity;
+        room.FloorId = r.FloorId; room.Number = number; room.Type = (await lookups.ResolveAsync(LookupKind.RoomType, r.Type, nameof(r.Type), required: true, ct))!; room.Capacity = r.Capacity;
         await db.SaveChangesAsync(ct);
         return Results.Ok(new RoomDto(room.Id, room.FloorId, room.BuildingId, room.Number, room.Type, room.Capacity, room.Beds.Count(b => b.Status == BedStatus.Occupied), Mapping.RoomStatus(room.Beds), room.QrToken));
     }
@@ -267,7 +269,6 @@ public static class EstateEndpoints
         var number = r.Number?.Trim() ?? "";
         if (number.Length is 0 or > 20) throw ApiProblemException.Validation(nameof(r.Number), "Room number is required (at most 20 characters).");
         if (r.Capacity is < 1 or > 50) throw ApiProblemException.Validation(nameof(r.Capacity), "Capacity must be between 1 and 50.");
-        if (!Enum.IsDefined(r.Type)) throw ApiProblemException.Validation(nameof(r.Type), "Unknown room type.");
         return number;
     }
 
@@ -394,9 +395,16 @@ public static class EstateEndpoints
 
     // ---- Recommendations ---------------------------------------------------------------------------
 
-    private static async Task<IResult> RecommendAsync(Guid workerId, Guid? buildingId, int? take, AppDbContext db, BuildingScope scope, CancellationToken ct)
+    private static async Task<IResult> RecommendAsync(Guid workerId, Guid? buildingId, int? take, AppDbContext db, BuildingScope scope, TimeProvider clock, CancellationToken ct)
     {
         var worker = await db.Workers.AsNoTracking().Include(w => w.Employer).FirstOrDefaultAsync(w => w.Id == workerId, ct) ?? throw ApiProblemException.NotFound("Worker not found");
+        // Rooms kept for one employer by a contract in force: another employer's worker is never sent there, and the
+        // employer's own worker is sent there first.
+        var today = DateOnly.FromDateTime(clock.GetUtcNow().UtcDateTime);
+        var contracted = (await db.ContractRooms.AsNoTracking()
+                .Where(r => r.Contract.Unit == Accommodation.Contracts.Employers.ContractUnit.SpecificRooms && r.Contract.IsActive && r.Contract.StartDate <= today && r.Contract.EndDate >= today)
+                .Select(r => new { r.RoomId, r.Contract.EmployerId }).ToListAsync(ct))
+            .GroupBy(r => r.RoomId).ToDictionary(g => g.Key, g => g.Select(x => x.EmployerId).ToList());
         var roomsQuery = db.Rooms.AsNoTracking().Include(r => r.Building).Include(r => r.Beds).ThenInclude(b => b.Worker)
             .Where(r => r.Building.IsActive && r.Beds.Any(b => b.Status == BedStatus.Available || (b.Status == BedStatus.Reserved && b.ReservedForWorkerId == workerId)));
         if (!scope.All) roomsQuery = roomsQuery.Where(r => scope.Codes.Contains(r.Building.Code));
@@ -406,6 +414,8 @@ public static class EstateEndpoints
         var result = new List<BedRecommendationDto>();
         foreach (var room in rooms)
         {
+            var holders = contracted.GetValueOrDefault(room.Id);
+            if (holders is not null && !holders.Contains(worker.EmployerId)) continue;
             var occupants = room.Beds.Where(b => b.Worker is not null).Select(b => b.Worker!).ToList();
             var sameEmployer = occupants.Count(o => o.EmployerId == worker.EmployerId);
             var otherEmployer = occupants.Count - sameEmployer;
@@ -420,6 +430,7 @@ public static class EstateEndpoints
             {
                 var score = 0; var reasons = new List<BedReasonDto>();
                 if (bed.Status == BedStatus.Reserved) { score += 100; reasons.Add(new("ReservedForWorker")); }
+                if (holders is not null) { score += 80; reasons.Add(new("ContractedRoom", 0, worker.Employer.Name)); }
                 if (sameEmployer > 0) { score += 50 + Math.Min(30, (sameEmployer - 1) * 10); reasons.Add(new("SameEmployer", sameEmployer, worker.Employer.Name)); }
                 if (otherEmployer > 0) { score -= 30; reasons.Add(new("OtherEmployer", otherEmployer)); }
                 if (sameCategory > 0) { score += 20; reasons.Add(new("SameCategory", sameCategory, worker.Category.ToString())); }

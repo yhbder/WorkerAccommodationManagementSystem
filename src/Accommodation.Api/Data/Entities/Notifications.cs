@@ -24,6 +24,9 @@ public sealed class Notification : AuditableEntity
     public DateTimeOffset? EmailSentAt { get; set; }
     public string? EmailError { get; set; }
     public string? DedupeKey { get; set; }
+    /// <summary>Message code and JSON argument list the office app localises; Title/Body keep the English text for e-mails and old clients.</summary>
+    public string? Code { get; set; }
+    public string? Args { get; set; }
 }
 
 /// <summary>A saved report run that is rendered and e-mailed on a schedule by the dispatcher.</summary>

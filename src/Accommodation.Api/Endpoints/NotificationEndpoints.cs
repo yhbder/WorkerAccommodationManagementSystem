@@ -77,5 +77,5 @@ public static class NotificationEndpoints
         return Results.Ok(new MyPreferencesDto(user.EmailNotifications));
     }
 
-    public static NotificationDto ToDto(Notification n) => new(n.Id, n.Type, n.Title, n.Body, n.Link, n.CreatedAt, n.ReadAt, n.EmailStatus);
+    public static NotificationDto ToDto(Notification n) => new(n.Id, n.Type, n.Title, n.Body, n.Link, n.CreatedAt, n.ReadAt, n.EmailStatus, n.Code, Infrastructure.ServerText.Unpack(n.Args));
 }

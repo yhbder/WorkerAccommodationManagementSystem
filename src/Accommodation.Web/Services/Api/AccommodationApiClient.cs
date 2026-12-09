@@ -14,6 +14,7 @@ using Accommodation.Contracts.Notifications;
 using Accommodation.Contracts.Public;
 using Accommodation.Contracts.Reports;
 using Accommodation.Contracts.Settings;
+using Accommodation.Contracts.Setup;
 using Accommodation.Contracts.Workers;
 
 namespace Accommodation.Web.Services.Api;
@@ -267,7 +268,35 @@ public sealed class AccommodationApiClient(HttpClient http)
     public Task<ApiResult<SystemSettingsDto>> SaveSettingsAsync(SaveSystemSettingsRequest request, CancellationToken ct = default) =>
         SendAsync<SaveSystemSettingsRequest, SystemSettingsDto>(HttpMethod.Put, "api/settings", request, null, ct);
 
+    // ---- Setup reference lists ----------------------------------------------------------------------
+    public async Task<List<LookupItemDto>> GetLookupsAsync(CancellationToken ct = default) =>
+        await GetAsync<List<LookupItemDto>>("api/setup/lookups", ct) ?? [];
+
+    public Task<ApiResult<List<LookupItemDto>>> GetLookupsAsync(LookupKind kind, CancellationToken ct = default) =>
+        GetResultAsync<List<LookupItemDto>>($"api/setup/lookups/{kind}", ct);
+
+    public Task<ApiResult<LookupItemDto>> CreateLookupAsync(LookupKind kind, SaveLookupItemRequest request, CancellationToken ct = default) =>
+        SendAsync<SaveLookupItemRequest, LookupItemDto>(HttpMethod.Post, $"api/setup/lookups/{kind}", request, Guid.NewGuid(), ct);
+
+    public Task<ApiResult<LookupItemDto>> UpdateLookupAsync(LookupKind kind, Guid id, SaveLookupItemRequest request, CancellationToken ct = default) =>
+        SendAsync<SaveLookupItemRequest, LookupItemDto>(HttpMethod.Put, $"api/setup/lookups/{kind}/{id}", request, null, ct);
+
+    public Task<ApiResult<Unit>> DeleteLookupAsync(LookupKind kind, Guid id, CancellationToken ct = default) =>
+        SendAsync<Unit>(HttpMethod.Delete, $"api/setup/lookups/{kind}/{id}", ct);
+
+    // ---- Setup › Localization (the bundle itself is read by LocalizationStore on the plain client) -----
+    public Task<ApiResult<PagedResult<LocalizationResourceDto>>> SearchLocalizationAsync(string? search, bool missingArabic, bool customized, int skip, int take, CancellationToken ct = default) =>
+        GetResultAsync<PagedResult<LocalizationResourceDto>>("api/setup/localization" + Query(("search", search), ("missingArabic", missingArabic ? "true" : null), ("customized", customized ? "true" : null), ("skip", skip.ToString()), ("take", take.ToString())), ct);
+
+    public Task<ApiResult<LocalizationResourceDto>> UpdateLocalizationAsync(string key, SaveLocalizationRequest request, CancellationToken ct = default) =>
+        SendAsync<SaveLocalizationRequest, LocalizationResourceDto>(HttpMethod.Put, $"api/setup/localization/{Uri.EscapeDataString(key)}", request, null, ct);
+
+    public Task<ApiResult<LocalizationResourceDto>> ResetLocalizationAsync(string key, CancellationToken ct = default) =>
+        SendAsync<LocalizationResourceDto>(HttpMethod.Post, $"api/setup/localization/{Uri.EscapeDataString(key)}/reset", ct);
+
     // ---- Public QR form (anonymous; the circuit has no session, so no bearer token is sent) ----------
+    public async Task<List<LookupItemDto>> GetPublicMaintenanceCategoriesAsync(CancellationToken ct = default) =>
+        await GetAsync<List<LookupItemDto>>("api/public/maintenance-categories", ct) ?? [];
     public Task<ApiResult<PublicRoomDto>> GetPublicRoomAsync(string token, CancellationToken ct = default) =>
         GetResultAsync<PublicRoomDto>($"api/public/rooms/{Uri.EscapeDataString(token)}", ct);
 

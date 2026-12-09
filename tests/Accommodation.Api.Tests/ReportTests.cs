@@ -39,6 +39,8 @@ public sealed class ReportTests(ApiFactory factory)
         Assert.Contains("\nPlans\n", csv.Replace("\r", ""));
         Assert.Contains("\nVisits\n", csv.Replace("\r", ""));
         Assert.Contains("Split AC filter cleaning,B1,", csv);                       // seeded plan row
+        Assert.Contains(",Air conditioning,", csv);                                 // the category reads as in the UI, not "HVAC"
+        Assert.DoesNotContain(",HVAC,", csv);
         Assert.Contains("Active plans,", csv);
 
         using var completed = await faisal.GetAsync("api/reports/preventive-maintenance?status=Completed&format=csv");

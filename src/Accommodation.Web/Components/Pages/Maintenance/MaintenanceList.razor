@@ -1,6 +1,7 @@
 @page "/maintenance"
 @attribute [Authorize(Policy = "Maintenance.View")]
 @inject AccommodationApiClient Api
+@inject LookupCatalog Catalog
 @inject AuthenticationStateProvider AuthState
 @inject IStringLocalizer<SharedResource> L
 
@@ -72,7 +73,7 @@ else
                     @if (context.IsOverdue) { <span class="badge text-bg-danger ms-1">@L["Overdue"]</span> }
                 </TemplateColumn>
                 <TemplateColumn Title="@L["Building"]"><span class="ltr">@context.BuildingCode@(context.RoomNumber is null ? "" : $" / {context.RoomNumber}")</span></TemplateColumn>
-                <TemplateColumn Title="@L["Category"]"><i class="bi @StatusCss.Icon(context.Category) me-1 text-body-secondary" aria-hidden="true"></i>@L[$"MaintenanceCategory.{context.Category}"]</TemplateColumn>
+                <TemplateColumn Title="@L["Category"]"><i class="bi @StatusCss.CategoryIcon(context.Category) me-1 text-body-secondary" aria-hidden="true"></i>@Catalog.Name(LookupKind.MaintenanceCategory, context.Category)</TemplateColumn>
                 <TemplateColumn Title="@L["Description"]"><span class="d-inline-block text-truncate" style="max-width: 320px;" title="@context.Description">@context.Description</span></TemplateColumn>
                 <TemplateColumn Title="@L["Priority"]"><span class="@StatusCss.For(context.Priority)">@L[$"MaintenancePriority.{context.Priority}"]</span></TemplateColumn>
                 <TemplateColumn Title="@L["Status"]"><StatusBadge Maintenance="context.Status" Small="true" /></TemplateColumn>
@@ -108,6 +109,8 @@ else
 
     protected override async Task OnInitializedAsync()
     {
+        await Catalog.EnsureLoadedAsync();
+
         var user = (await AuthState.GetAuthenticationStateAsync()).User;
         _isTechnician = user.IsTechnician();
         _filter.AssignedToMe = _isTechnician;

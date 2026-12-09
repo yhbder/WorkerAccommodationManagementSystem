@@ -2,6 +2,7 @@
 @attribute [Authorize(Policy = "Workers.View")]
 @using Accommodation.Web.Components.Pages.Movements
 @inject AccommodationApiClient Api
+@inject LookupCatalog Catalog
 @inject ToastService Toasts
 @inject AuthenticationStateProvider AuthState
 @inject IStringLocalizer<SharedResource> L
@@ -62,7 +63,7 @@ else
             <QuickGrid Items="page.Items.AsQueryable()" Theme="bootstrap" Class="table table-hover align-middle mb-0">
                 <PropertyColumn Property="@(w => w.EmployeeNumber)" Title="@L["EmployeeNumber"]" Sortable="true" Class="ltr" />
                 <PropertyColumn Property="@(w => w.FullName)" Title="@L["FullName"]" Sortable="true" />
-                <PropertyColumn Property="@(w => w.Nationality)" Title="@L["Nationality"]" />
+                <TemplateColumn Title="@L["Nationality"]">@Catalog.Name(LookupKind.Nationality, context.Nationality)</TemplateColumn>
                 <TemplateColumn Title="@L["NationalId"]">
                     <span class="ltr">@context.NationalId</span>
                     @if (context.NationalIdExpiry is { } exp)
@@ -142,6 +143,8 @@ else
 
     protected override async Task OnInitializedAsync()
     {
+        await Catalog.EnsureLoadedAsync();
+
         var user = (await AuthState.GetAuthenticationStateAsync()).User;
         _canEdit = user.Can(Features.Workers, PermissionAction.Edit);
         _canDelete = user.Can(Features.Workers, PermissionAction.Delete);

@@ -2,6 +2,7 @@
 @page "/maintenance/preventive/plans/{Id:guid}"
 @attribute [Authorize(Policy = "Maintenance.View")]
 @inject AccommodationApiClient Api
+@inject LookupCatalog Catalog
 @inject NavigationManager Nav
 @inject ToastService Toasts
 @inject IStringLocalizer<SharedResource> L
@@ -41,7 +42,7 @@ else
                             <div class="col-md-4">
                                 <label class="form-label" for="cat">@L["Category"]</label>
                                 <InputSelect id="cat" class="form-select" @bind-Value="Model.Category">
-                                    @foreach (var c in Enum.GetValues<MaintenanceCategory>()) { <option value="@c">@L[$"MaintenanceCategory.{c}"]</option> }
+                                    @foreach (var c in Catalog.Items(LookupKind.MaintenanceCategory, keep: Model.Category)) { <option value="@c.Code">@LookupCatalog.NameOf(c)</option> }
                                 </InputSelect>
                             </div>
                             <div class="col-12">
@@ -172,6 +173,8 @@ else
 
     protected override async Task OnInitializedAsync()
     {
+        await Catalog.EnsureLoadedAsync();
+
         if (AuthTask is not null) _canEdit = (await AuthTask).User.Can("Maintenance.Edit");
         _buildings = await Api.GetMyBuildingsAsync();
         _technicians = await Api.GetTechniciansAsync();
@@ -251,7 +254,7 @@ else
         [MaxLength(2000, ErrorMessageResourceType = typeof(ValidationText), ErrorMessageResourceName = nameof(ValidationText.MaxLength))]
         public string? Description { get; set; }
 
-        public MaintenanceCategory Category { get; set; } = MaintenanceCategory.Other;
+        public string Category { get; set; } = MaintenanceCategory.Other;
 
         [MaxLength(100, ErrorMessageResourceType = typeof(ValidationText), ErrorMessageResourceName = nameof(ValidationText.MaxLength))]
         public string? AssetTag { get; set; }

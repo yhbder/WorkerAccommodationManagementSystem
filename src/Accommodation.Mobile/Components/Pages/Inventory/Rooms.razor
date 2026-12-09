@@ -1,6 +1,7 @@
 @page "/inventory/floors/{FloorId:guid}"
 @attribute [Authorize(Policy = "Inventory.View")]
 @inject InventoryStore Inventory
+@inject LookupStore Lookups
 @inject IStringLocalizer<SharedResource> L
 
 <AppBar Title="@Title" Subtitle="@_building?.Name" ShowBack="true" BackHref="@(_floor is null ? "/inventory" : $"/inventory/buildings/{_floor.BuildingId}")" />
@@ -24,7 +25,7 @@ else
             var p = _progress.GetValueOrDefault(r.RoomId);
             <ListItem Href="@($"/inventory/rooms/{r.RoomId}")">
                 <Leading><span class="avatar ltr">@r.Number</span></Leading>
-                <Primary>@L["Room"] <span class="ltr">@r.Number</span> · @L[$"RoomType.{r.Type}"]</Primary>
+                <Primary>@L["Room"] <span class="ltr">@r.Number</span> · @Lookups.Name(LookupKind.RoomType, r.Type)</Primary>
                 <Secondary>@r.Capacity @L["Beds"] · @L["Counted"]: @p.counted / @p.total@(p.discrepancies > 0 ? $" · {L["Discrepancies"]}: {p.discrepancies}" : "")</Secondary>
                 <Trailing>
                     @if (p.discrepancies > 0) { <span class="chip chip-sm" style="--chip: var(--bs-danger)"><i class="bi bi-exclamation-triangle"></i> @p.discrepancies</span> }
@@ -53,6 +54,7 @@ else
 
     protected override async Task OnParametersSetAsync()
     {
+        await Lookups.EnsureLoadedAsync();
         _floor = await Inventory.GetFloorAsync(FloorId);
         if (_floor is not null) await Inventory.EnsureBuildingAsync(_floor.BuildingId);   // throttled live refresh
         _building = _floor is null ? null : await Inventory.GetBuildingAsync(_floor.BuildingId);

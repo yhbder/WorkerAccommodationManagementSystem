@@ -15,7 +15,7 @@ public sealed record PublicPhoto(string Base64Content, string ContentType, strin
 
 /// <summary>A fault reported from the room's QR code without an account. At most three photos.</summary>
 public sealed record PublicIssueRequest(
-    MaintenanceCategory Category,
+    string Category,
     string Description,
     string? ReporterName,
     string? ReporterPhone,

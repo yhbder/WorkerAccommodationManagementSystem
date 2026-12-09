@@ -13,7 +13,7 @@ public sealed class PreventivePlan : AuditableEntity
     public Guid Id { get; set; }
     public string Title { get; set; } = "";
     public string? Description { get; set; }
-    public MaintenanceCategory Category { get; set; }
+    public string Category { get; set; } = MaintenanceCategory.Other;
     public Guid BuildingId { get; set; }
     public Building Building { get; set; } = null!;
     public Guid? RoomId { get; set; }

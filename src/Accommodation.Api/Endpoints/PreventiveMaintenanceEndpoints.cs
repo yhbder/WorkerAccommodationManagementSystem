@@ -5,6 +5,7 @@ using Accommodation.Api.Infrastructure;
 using Accommodation.Contracts;
 using Accommodation.Contracts.Common;
 using Accommodation.Contracts.Maintenance;
+using Accommodation.Contracts.Setup;
 using Microsoft.EntityFrameworkCore;
 
 namespace Accommodation.Api.Endpoints;
@@ -56,7 +57,7 @@ public static class PreventiveMaintenanceEndpoints
         return scope.All ? q : q.Where(p => scope.Codes.Contains(p.Building.Code));
     }
 
-    private static async Task<IResult> ListPlansAsync(string? buildingCode, MaintenanceCategory? category, bool? includeInactive, int? skip, int? take,
+    private static async Task<IResult> ListPlansAsync(string? buildingCode, string? category, bool? includeInactive, int? skip, int? take,
         AppDbContext db, BuildingScope scope, CancellationToken ct)
     {
         var q = ScopedPlans(db, scope);
@@ -65,7 +66,7 @@ public static class PreventiveMaintenanceEndpoints
             if (!scope.Allows(buildingCode)) throw ApiProblemException.Forbidden("Building outside your scope");
             q = q.Where(p => p.Building.Code == buildingCode);
         }
-        if (category is { } c) q = q.Where(p => p.Category == c);
+        if (!string.IsNullOrWhiteSpace(category)) q = q.Where(p => p.Category == category);
         if (includeInactive != true) q = q.Where(p => p.IsActive);
 
         var pageTake = Math.Clamp(take is null or <= 0 ? 25 : take.Value, 1, 200);
@@ -96,11 +97,11 @@ public static class PreventiveMaintenanceEndpoints
         return x is null ? Results.Problem(title: "Preventive plan not found", statusCode: 404) : Results.Ok(ToDto(x.Plan, x.Open, x.Completed));
     }
 
-    private static async Task<IResult> CreatePlanAsync(SavePreventivePlanRequest request, HttpContext http, AppDbContext db, BuildingScope scope, TimeProvider clock, CancellationToken ct)
+    private static async Task<IResult> CreatePlanAsync(SavePreventivePlanRequest request, HttpContext http, AppDbContext db, BuildingScope scope, TimeProvider clock, LookupService lookups, CancellationToken ct)
     {
         var now = clock.GetUtcNow();
         var plan = new PreventivePlan { Id = Guid.NewGuid(), CreatedAt = now, CreatedByUserId = http.User.UserId() };
-        var related = await ApplyAsync(plan, request, db, scope, now, ct);
+        var related = await ApplyAsync(plan, request, db, scope, now, lookups, ct);
         db.PreventivePlans.Add(plan);
         await PreventiveScheduling.EnsureOpenOccurrenceAsync(db, plan, now, ct);
         await db.SaveChangesAsync(ct);
@@ -109,14 +110,14 @@ public static class PreventiveMaintenanceEndpoints
         return Results.Created($"/api/maintenance/preventive/plans/{plan.Id}", ToDto(plan, plan.IsActive ? 1 : 0, 0));
     }
 
-    private static async Task<IResult> UpdatePlanAsync(Guid id, SavePreventivePlanRequest request, AppDbContext db, BuildingScope scope, TimeProvider clock, CancellationToken ct)
+    private static async Task<IResult> UpdatePlanAsync(Guid id, SavePreventivePlanRequest request, AppDbContext db, BuildingScope scope, TimeProvider clock, LookupService lookups, CancellationToken ct)
     {
         var plan = await db.PreventivePlans.Include(p => p.Building).FirstOrDefaultAsync(p => p.Id == id, ct);
         if (plan is null) return Results.Problem(title: "Preventive plan not found", statusCode: 404);
         if (!scope.Allows(plan.Building.Code)) throw ApiProblemException.Forbidden("Building outside your scope");
 
         var now = clock.GetUtcNow();
-        var related = await ApplyAsync(plan, request, db, scope, now, ct);
+        var related = await ApplyAsync(plan, request, db, scope, now, lookups, ct);
 
         // A visit nobody has started yet follows the new schedule, technician and checklist; one in progress is kept.
         var scheduled = await db.PreventiveOccurrences.Where(o => o.PlanId == plan.Id && o.Status == PreventiveOccurrenceStatus.Scheduled).ToListAsync(ct);
@@ -148,8 +149,9 @@ public static class PreventiveMaintenanceEndpoints
     /// Validates and copies the request onto the plan (shared by create and update). Only foreign keys are set:
     /// the returned (untracked) related entities are attached for the response after the save.
     /// </summary>
-    private static async Task<(Building Building, Room? Room, AppUser? Technician)> ApplyAsync(PreventivePlan plan, SavePreventivePlanRequest request, AppDbContext db, BuildingScope scope, DateTimeOffset now, CancellationToken ct)
+    private static async Task<(Building Building, Room? Room, AppUser? Technician)> ApplyAsync(PreventivePlan plan, SavePreventivePlanRequest request, AppDbContext db, BuildingScope scope, DateTimeOffset now, LookupService lookups, CancellationToken ct)
     {
+        var category = (await lookups.ResolveAsync(LookupKind.MaintenanceCategory, request.Category, nameof(request.Category), required: true, ct))!;
         if (string.IsNullOrWhiteSpace(request.Title))
             throw ApiProblemException.Validation(nameof(request.Title), "Title is required.");
         if (request.Title.Trim().Length > 200)
@@ -184,7 +186,7 @@ public static class PreventiveMaintenanceEndpoints
 
         plan.Title = request.Title.Trim();
         plan.Description = string.IsNullOrWhiteSpace(request.Description) ? null : request.Description.Trim();
-        plan.Category = request.Category;
+        plan.Category = category;
         plan.BuildingId = building.Id;
         plan.RoomId = room?.Id;
         plan.AssetTag = string.IsNullOrWhiteSpace(request.AssetTag) ? null : request.AssetTag.Trim();
@@ -405,17 +407,17 @@ public static class PreventiveMaintenanceEndpoints
             TechnicianId = technicianId,
             AffectsBedAvailability = request.AffectsBedAvailability
         };
-        mr.Events.Add(new MaintenanceEvent { Id = Guid.NewGuid(), At = now, ByUserId = userId, ByName = userName, Status = MaintenanceStatus.New, Text = $"Raised from preventive visit: {plan.Title}" });
+        mr.Events.Add(MaintenanceEvents.RaisedFromPreventive(now, userId, userName, plan.Title));
         if (technicianId is not null)
         {
             var techName = (await db.Users.AsNoTracking().Where(u => u.Id == technicianId).Select(u => u.FullName).FirstOrDefaultAsync(ct)) ?? "technician";
-            mr.Events.Add(new MaintenanceEvent { Id = Guid.NewGuid(), At = now, ByUserId = userId, ByName = userName, Status = MaintenanceStatus.Assigned, Text = $"Assigned to {techName}" });
+            mr.Events.Add(MaintenanceEvents.Assigned(now, userId, userName, techName, MaintenanceStatus.Assigned));
         }
         if (request.AffectsBedAvailability && bed is not null && bed.Status is BedStatus.Available or BedStatus.Reserved)
         {
             bed.Status = BedStatus.UnderMaintenance;
             bed.StatusChangedAt = now;
-            mr.Events.Add(new MaintenanceEvent { Id = Guid.NewGuid(), At = now, ByUserId = userId, ByName = userName, Text = $"Bed {bed.Code} set to Under maintenance" });
+            mr.Events.Add(MaintenanceEvents.BedUnderMaintenance(now, userId, userName, bed.Code));
         }
 
         db.MaintenanceRequests.Add(mr);

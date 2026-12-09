@@ -38,8 +38,8 @@
                         <button type="button" class="dropdown-item d-flex gap-2 py-2 text-wrap @(n.ReadAt is null ? "fw-semibold" : "text-body-secondary")" @onclick="() => OpenItemAsync(n)">
                             <i class="bi @StatusCss.Icon(n.Type) mt-1 @(n.ReadAt is null ? "text-primary" : "")" aria-hidden="true"></i>
                             <span class="flex-grow-1">
-                                <span class="d-block">@n.Title</span>
-                                <span class="d-block small fw-normal text-body-secondary text-truncate" style="max-width: 20rem;">@n.Body</span>
+                                <span class="d-block">@L.NotificationTitle(n)</span>
+                                <span class="d-block small fw-normal text-body-secondary text-truncate" style="max-width: 20rem;">@L.NotificationBody(n)</span>
                                 <span class="d-block small fw-normal text-body-secondary"><DateText Offset="n.CreatedAt" Format="g" /></span>
                             </span>
                         </button>

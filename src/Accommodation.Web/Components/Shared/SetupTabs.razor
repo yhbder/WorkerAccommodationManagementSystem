@@ -1,0 +1,13 @@
+@inject IStringLocalizer<SharedResource> L
+
+@* The screens of one Setup section as pills, so a user moves between a section's lists without the sidebar. *@
+<ul class="nav nav-pills mb-3 gap-1">
+    @foreach (var s in Section.Screens)
+    {
+        <li class="nav-item"><NavLink class="nav-link" href="@s.Href" Match="NavLinkMatch.All"><i class="bi @s.Icon me-1" aria-hidden="true"></i>@L[s.TitleKey]</NavLink></li>
+    }
+</ul>
+
+@code {
+    [Parameter, EditorRequired] public SetupSection Section { get; set; } = null!;
+}

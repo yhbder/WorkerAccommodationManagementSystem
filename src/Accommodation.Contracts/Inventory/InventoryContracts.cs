@@ -26,7 +26,7 @@ public sealed record RoomDto(
     Guid FloorId,
     Guid BuildingId,
     string Number,
-    RoomType Type,
+    string Type,
     int Capacity,
     int OccupiedBeds,
     BedStatus Status,
@@ -40,7 +40,10 @@ public sealed record BedDto(
     Guid? WorkerId,
     string? WorkerName,
     string? WorkerEmployeeNumber,
-    string? EmployerName);
+    string? EmployerName,
+    /// <summary>The worker a Reserved bed is held for (null when the bed is not reserved or is reserved generically).</summary>
+    string? ReservedForName = null,
+    string? ReservedForEmployeeNumber = null);
 
 /// <summary>Everything a device needs to run an offline room-by-room inventory of one building.</summary>
 public sealed record BuildingSnapshotDto(
